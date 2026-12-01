@@ -53,15 +53,17 @@ cmdkey /delete:192.168.0.100
 백업 직전에 세션을 연결하고, 백업 종료 후 세션을 안전하게 해제하는 방식입니다.
 
 ```cmd
-:: 1. NAS 공유 폴더 세션 임시 연결
-net use "\\192.168.0.100\Backup" "MyNasPassword123!" /user:"admin" /persistent:no
+:: 1. NAS 공유 폴더 세션 임시 연결 (대화형 * 프롬프트로 평문 비밀번호 노출 차단)
+net use "\\192.168.0.100\Backup" * /user:"admin" /persistent:no
 
-:: 2. Robocopy 고속 동기화 수행
-robocopy "C:\MyData" "\\192.168.0.100\Backup" /MIR /MT:16 /ZB /FFT /R:2 /W:5
+:: 2. Robocopy 고속 동기화 수행 (/ZB 배제로 SMB 권한 행 방지)
+robocopy "C:\MyData" "\\192.168.0.100\Backup" /MIR /FFT /R:2 /W:5
 
 :: 3. 백업 완료 후 임시 세션 해제
 net use "\\192.168.0.100\Backup" /delete /y
 ```
+
+> **🔒 보안 안내 (v2.20.0+)**: RoboBackup Studio 앱 내부에서 실행할 때는 `ProcessStartInfo.ArgumentList`로 자격 증명이 안전하게 전달되며, 클립보드 복사/배치 파일 출력 시 비밀번호는 자동으로 마스킹(`<NAS_PASSWORD_입력>` 또는 `*`)되어 디스크나 클립보드에 평문이 남지 않습니다.
 
 ---
 
@@ -71,7 +73,11 @@ net use "\\192.168.0.100\Backup" /delete /y
 
 1. **/FFT (FAT File Times)**:
    - Linux SMB 파일 시스템과 Windows NTFS 간의 **2초 타임스탬프 오차**를 허용하여, 변경되지 않은 파일이 계속해서 불필요하게 다시 복사되는 현상을 완벽 방지합니다.
-2. **/ZB (Restartable Backup Mode)**:
-   - 복사 도중 일시적인 네트워크 끊김이나 대용량 파일 전송 중단 시 처음부터 다시 받지 않고 끊긴 지점부터 이어받기를 수행합니다.
+2. **/ZB (Restartable Backup Mode) & NAS 호환성**:
+   - 일반 로컬 디스크에서는 중단 지점 이어받기를 지원하지만, **일부 Samba/Synology NAS에서는 `SeBackupPrivilege` 권한 협상 중 지연/행(Hang)이 발생할 수 있으므로** RoboBackup Studio 이지 마법사는 UNC(`\\`) 경로 감지 시 `/ZB`를 자동 배제합니다.
 3. **/R:2 /W:5 (재시도 횟수 및 대기시간)**:
-   - 기본값(/R:1,000,000 /W:30)은 네트워크 불안정 시 프로세스가 멈춘 것처럼 보일 수 있습니다. NAS 백업 시에는 **2회 재시도, 5초 대기**로 설정하는 것이 안전합니다.
+   - 기본값(`/R:1,000,000 /W:30`)은 네트워크 불안정 시 프로세스가 멈춘 것처럼 보일 수 있습니다. NAS 백업 시에는 **2회 재시도, 5초 대기**로 설정하는 것이 안전합니다.
+4. **방화벽 예외 (`netsh advfirewall`), `RoboVault` DPAPI, 이지 마법사 사전 인증 & 배치 종료코드 가드 (`v2.20.5`)**:
+   - Windows Defender 방화벽에 `RoboBackup Studio v2.20.5` 이름으로 SMB(445/139) 인바운드·아웃바운드 허용 규칙을 원클릭 등록할 수 있으며, `RoboVault`는 `CredWriteW`/`CryptProtectData`로 암호를 격리 보관하고 UNC 경로 감지 시 `/ZB`를 자동 해제합니다.
+   - **초보자 안심 마법사 NAS 사전 인증 (`v2.20.5`)**: 마법사 2단계에서 NAS 아이디/비밀번호(`cmdkey` / `net use`)를 미리 입력·테스트하면 `[폴더 찾기]`, `/L` 시뮬레이션, 본 백업 실행 전 SMB 세션이 자동 연결되어 접속 폴더 미연결 오류를 방지합니다(오류 1219 기존 세션 충돌 자동 정리 포함).
+   - `cmdkey` / `net use` NAS 배치 스크립트(`.bat`) 또한 평문 비밀번호 없이 `dir "\\server\share" >nul 2>&1 || net use ... *` 및 `if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7` 조건을 사용하여 안전하게 작동합니다.

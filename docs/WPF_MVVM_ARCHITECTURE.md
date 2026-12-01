@@ -21,16 +21,15 @@ Windows 환경에서 Robocopy 유틸리티를 GUI 기반으로 래핑하고, **W
 
 | 구성 요소 | 역할 | 상세 설명 |
 | :--- | :--- | :--- |
-| **Model** | 데이터 및 설정을 표현하는 클래스 | `BackupJob`, `CopyOption`, `LogEntry` 등 경로, 옵션, 로그 상태를 관리 |
-| **View (XAML)** | 사용자 인터페이스 | `TextBox`, `CheckBox`, `Button`, `ListView`를 통해 사용자 입력을 받고 ViewModel과 바인딩 |
-| **ViewModel** | UI와 백엔드 로직 연결 | `ICommand` (RelayCommand)로 동작 제어, `ObservableCollection<string>`으로 실시간 로그 바인딩 |
-| **Service** | Robocopy 프로세스 비동기 제어 | `Process.Start()`, `StandardOutput.ReadLineAsync()` 스트림 파싱 담당 |
+| **Model** | 데이터 및 설정을 표현하는 클래스 | `BackupJob`, `RobocopySummaryReport`, `BackupTelemetryPoint`, `ScheduledTaskItem` 등 상태 관리 |
+| **View (XAML)** | 사용자 인터페이스 | `MainWindow.xaml` — 테마 aware 바인딩, 읽기 전용 속성은 반드시 `Mode=OneWay` 명시 |
+| **ViewModel** | UI와 백엔드 로직 연결 | `MainViewModel` — `ICommand` (RelayCommand), `/MIR` `/L` 사전 검증 모달, 텔레메트리 관리 |
+| **Core / Service** | 안전성 검증 & 프로세스 제어 | `RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `RoboBackupWindowsService` |
 
 ### 🧩 메커니즘 상세
-- **명령 바인딩 (Command Binding)**: "복사 시작", "복사 중지", "로그 파일 저장", "로그 청소" 등 버튼 동작을 ViewModel의 `ICommand`로 연결합니다.
-- **실시간 로그 스트리밍**: Robocopy의 콘솔 출력을 비동기로 읽어 `ObservableCollection<string>`에 추가하고 UI에 반영합니다.
-- **설정 저장 (Persistence)**: 사용자 지정 소스/대상 경로 및 옵션을 `Settings.json` 파일이나 `Properties.Settings`로 자동 저장 및 복원합니다.
-- **비동기 처리 (`async/await`)**: `Process.StandardOutput.ReadLineAsync()`를 통해 백업 중에도 UI 멈춤(Freezing)이 없습니다.
+- **명령 바인딩 (Command Binding)**: 실행, `/L` 시뮬레이션, 중지, 로그 저장, 스케줄러 제어 등 버튼 동작을 `RelayCommand`로 연결합니다.
+- **비동기 stdout/stderr EOF 동기화**: `OutputDataReceived`/`ErrorDataReceived` 이벤트를 `TaskCompletionSource`로 완료 대기(`await Task.WhenAll(outputTcs.Task, errorTcs.Task)`)하고 `Dispatcher.InvokeAsync(..., DispatcherPriority.Background)`로 UI 큐를 플러시하여 요약 테이블 누락을 원천 방지합니다.
+- **중앙 명령 빌더 & 안전 가드레일**: `BackupSafetyValidator.ValidatePaths()`와 `/MIR` 실행 전 `/L` 드라이런 게이트 통과 후 `RobocopyCommandBuilder.BuildArguments()`로 실행 인수를 조립합니다.
 
 ---
 
@@ -40,9 +39,11 @@ Windows 환경에서 Robocopy 유틸리티를 GUI 기반으로 래핑하고, **W
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.IO;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
+using RoboBackupStudio.Core;
 
 namespace RoboBackupStudio.ViewModels
 {
@@ -50,60 +51,49 @@ namespace RoboBackupStudio.ViewModels
     {
         private string _sourcePath = @"C:\Source";
         private string _destinationPath = @"D:\Target";
-        private string _options = "/MIR /MT:16 /ZB /FFT /R:2 /W:5";
+        private bool _isMir = true;
         private bool _isBusy;
 
-        public string SourcePath
-        {
-            get => _sourcePath;
-            set { _sourcePath = value; OnPropertyChanged(); }
-        }
+        public string SourcePath { get => _sourcePath; set { _sourcePath = value; OnPropertyChanged(); } }
+        public string DestinationPath { get => _destinationPath; set { _destinationPath = value; OnPropertyChanged(); } }
+        public bool IsMir { get => _isMir; set { _isMir = value; OnPropertyChanged(); } }
+        public bool IsBusy { get => _isBusy; set { _isBusy = value; OnPropertyChanged(); } }
 
-        public string DestinationPath
-        {
-            get => _destinationPath;
-            set { _destinationPath = value; OnPropertyChanged(); }
-        }
-
-        public string Options
-        {
-            get => _options;
-            set { _options = value; OnPropertyChanged(); }
-        }
-
-        public bool IsBusy
-        {
-            get => _isBusy;
-            set { _isBusy = value; OnPropertyChanged(); }
-        }
-
-        public ObservableCollection<string> Logs { get; } = new ObservableCollection<string>();
-
+        public ObservableCollection<string> Logs { get; } = new();
         public ICommand RunCommand { get; }
-        public ICommand ClearLogCommand { get; }
 
         public RobocopyViewModel()
         {
             RunCommand = new RelayCommand(async () => await RunRobocopyAsync(), () => !IsBusy);
-            ClearLogCommand = new RelayCommand(() => Logs.Clear());
         }
 
         private async Task RunRobocopyAsync()
         {
-            if (string.IsNullOrWhiteSpace(SourcePath) || string.IsNullOrWhiteSpace(DestinationPath))
+            // 1. 경로 안전성(자기포함/드라이브 루트/시스템 폴더) 사전 검증
+            var validation = BackupSafetyValidator.ValidatePaths(SourcePath, DestinationPath, IsMir);
+            if (!validation.IsValid)
             {
-                Logs.Add("[경고] 원본 및 대상 경로를 올바르게 입력해주세요.");
+                Logs.Add($"[안전 차단] {validation.GetSummaryMessage()}");
                 return;
             }
 
+            var options = new RobocopyCommandBuilder.RobocopyCommandOptions
+            {
+                SourcePath = SourcePath,
+                DestinationPath = DestinationPath,
+                IsMir = IsMir,
+                Threads = 16,
+                IsZb = true,
+                IsFft = true,
+                RetryCount = 2,
+                WaitTime = 5
+            };
+
+            // 2. 중앙 빌더로 후행 역슬래시(\") 깨짐 및 중복 플래그 없이 인수 생성
+            string arguments = RobocopyCommandBuilder.BuildArguments(options);
+            var oemEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
+
             IsBusy = true;
-            Logs.Add($"[{DateTime.Now:HH:mm:ss}] Robocopy 백업 시작...");
-
-            // ⚠️ 경로 공백 예외 처리를 위해 쌍따옴표(" ")로 감싸기
-            string safeSource = $"\"{SourcePath.TrimEnd('\\')}\"";
-            string safeDest = $"\"{DestinationPath.TrimEnd('\\')}\"";
-            string arguments = $"{safeSource} {safeDest} {Options}";
-
             try
             {
                 var processInfo = new ProcessStartInfo
@@ -114,39 +104,40 @@ namespace RoboBackupStudio.ViewModels
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    StandardOutputEncoding = System.Text.Encoding.Default
+                    StandardOutputEncoding = oemEncoding,
+                    StandardErrorEncoding = oemEncoding
                 };
 
-                using (var process = new Process { StartInfo = processInfo })
+                using var process = new Process { StartInfo = processInfo, EnableRaisingEvents = true };
+                var outputClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var errorClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                process.OutputDataReceived += (_, e) =>
                 {
-                    process.Start();
-
-                    while (!process.StandardOutput.EndOfStream)
+                    if (e.Data == null) { outputClosed.TrySetResult(true); return; }
+                    Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                     {
-                        string line = await process.StandardOutput.ReadLineAsync();
-                        if (!string.IsNullOrEmpty(line))
-                        {
-                            // UI 스레드 보호 및 로그 출력
-                            App.Current.Dispatcher.Invoke(() =>
-                            {
-                                Logs.Add(line);
+                        Logs.Add(e.Data);
+                        if (Logs.Count > 2000) Logs.RemoveAt(0);
+                    }), DispatcherPriority.Background);
+                };
 
-                                // ⚠️ 로그 크기 과다 방지: 최대 1,000줄 유지 후 정리
-                                if (Logs.Count > 1000)
-                                {
-                                    Logs.RemoveAt(0);
-                                }
-                            });
-                        }
-                    }
+                process.ErrorDataReceived += (_, e) =>
+                {
+                    if (e.Data == null) { errorClosed.TrySetResult(true); return; }
+                    Application.Current?.Dispatcher?.BeginInvoke(new Action(() => Logs.Add($"[ERR] {e.Data}")), DispatcherPriority.Background);
+                };
 
-                    await Task.Run(() => process.WaitForExit());
-                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] 백업 작업 완료. Exit Code: {process.ExitCode}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Logs.Add($"[오류 발생] {ex.Message}");
+                process.Start();
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+
+                await Task.WhenAll(process.WaitForExitAsync(), outputClosed.Task, errorClosed.Task);
+                await Application.Current!.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+                // 3. 5-비트 종료코드 정밀 분석 (음수 -1 오판 방지)
+                var analysis = RobocopyExitCodeAnalyzer.Analyze(process.ExitCode);
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] {analysis.Title} (Code: {analysis.ExitCode} | {analysis.BitmaskSummary})");
             }
             finally
             {
@@ -159,36 +150,35 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 아키텍처 특성 (v1.2.0)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.5)
 
-1. **오래된 파일 자동 정리 엔진 (Auto Cleanup Engine)**
-   - `DirectoryInfo.GetFiles()` 수집 후 `LastWriteTime` 기준으로 오름차순 정렬(오래된 파일 순).
-   - **기간 기준 (Days)**: `DateTime.Now.AddDays(-Days)` 보다 이전 파일 추출.
-   - **용량 기준 (Size)**: 총 누적 파일 용량이 목표 GB 초과 시, 오래된 파일부터 순차적으로 차감 목록에 추가.
-   - **미리보기 스캔 (`ScanCleanupFilesCommand`) & 안전 삭제 (`ExecuteCleanupCommand`)**로 사용자 실수 방지.
-
-2. **윈도우 작업 스케줄러 상태 조회 및 원클릭 삭제**
-   - `schtasks /query /tn "RoboBackupStudio_AutoSync" /fo LIST` 로 현재 등록 상태 비동기 파싱.
-   - `schtasks /delete /tn "RoboBackupStudio_AutoSync" /f` 를 통해 UI 상에서 즉시 스케줄 제거.
-   - `DatePicker` 및 `ComboBox` (시/분)를 통한 직관적인 시작 시점 연동.
-
-3. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**
-   - `/ZB` 사용 시 `SeBackupPrivilege` 권한이 없으면 Robocopy Exit Code 16 리턴.
-   - 이를 자동 감지하여 `/ZB` 해제 후 자동 재시도 팝업 제공 및 `RestartAsAdminCommand`로 `Verb = "runas"` 재시작 지원.
-   - `app.manifest`에 `requireAdministrator` 명시하여 실행 파일 클릭 시 UAC 승인 창 자동 요청.
+1. **초보자 안심 마법사 NAS 사전 접속 인증 & SMB 선행 연결 (`v2.20.5`)**:
+   - 이지 백업 마법사 2단계에서 NAS 아이디/비밀번호(`EasyWizardNasUsername`/`EasyWizardNasPassword`, `cmdkey`/`net use`)를 미리 입력·테스트하며, `[폴더 찾기]`, 단계 이동, `/L` 시뮬레이션 및 `RunRobocopyAsync()` 실행 직전 `AuthenticateSmbShareAsync()`로 SMB 세션을 자동 연결(오류 1219 충돌 세션 정리 후 재시도 포함)해 공유 폴더 미연결 오류를 차단합니다.
+2. **`/L` Dry-Run 시뮬레이션, `/MIR` 삭제 사전검증 & 동시 실행 재진입 가드 (`v2.20.4`)**:
+   - `/MIR` 실행 시 `BackupSafetyValidator.RunDryRunAsync()`로 삭제 예정(`*EXTRA`) 파일/폴더와 용량을 먼저 계산하고, 취소(`_dryRunCts.Cancel()`) 시 실제 백업으로 넘어가지 않도록 즉시 차단합니다.
+   - `RunRobocopyAsync()` 진입부 `if (IsRobocopyRunning) return;` 및 `RoboSyncWatch.SyncTriggered`의 `!IsBusy && !IsRobocopyRunning` 이중 검사로 백업 실행 중 중복 트리거·경합을 원천 차단합니다.
+3. **영구 설정 자동 저장 (`Auto-save settings`) & 테마·종료 플러시 (`v2.20.2~v2.20.3`)**:
+   - `AutoSaveProfileSnapshot` DTO를 `%LocalAppData%\RoboBackupStudio\autosave_profile.json`에 주기적(5초 `DispatcherTimer` + 변경 디바운스) 저장 및 재시작 시 자동 복원(`ApplyLoadedAutoSaveTheme()` 포함)하며, 창 종료(`MainWindow_Closing`) 및 트레이 최소화 시 `FlushAutoSaveIfPending()`으로 보류 중인 변경 사항을 즉시 플러시합니다.
+4. **프로필 모드·스레드·프리셋 양방향 동기화 정합성 (`v2.20.3`)**:
+   - `IsMt16` setter가 `_threads = value ? 16 : 1`을 즉시 동기화하여 `RobocopyCommandBuilder`의 `/MT:` 우선순위와 UI 체크박스를 일치시키며, `IsMir`/`IsE`/`IsS` 상호 배타 및 `ApplyPreset()` 플래그 구성을 XAML 버튼 레이블과 100% 일치시킵니다.
+5. **오래된 파일 자동 정리 엔진 (Auto Cleanup Engine)**:
+   - 기간 기준(`Days`) 및 용량 기준(`Size`) 자동정리를 지원하며, `BackupSafetyValidator.IsDriveRootOrSystemFolder()`(및 React `isDangerousCleanupPath()`)로 드라이브 루트(`C:\`)나 시스템 폴더에 `Remove-Item` 스케줄이 등록되는 것을 방지합니다.
+6. **윈도우 작업 스케줄러 & Windows 서비스 (`RoboBackupService`)**:
+   - `ArgumentList` 분리 실행과 로케일 안전 `/sd` 날짜 포맷을 지원하며, 서비스 실패 배치는 `Queue\Failed`로 격리 보존됩니다.
+7. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**:
+   - `/ZB` 사용 시 `SeBackupPrivilege` 권한이 없으면 Robocopy Exit Code 16을 감지해 `/ZB` 해제 재시도 또는 UAC 관리자 재시작(`RestartAsAdminCommand`)을 안내합니다.
 
 ---
 
 ## 5. ⚠️ 주요 주의사항 및 해결 방안
 
-### ① 관리자 권한 (UAC Elevation) 처리
-- `/ZB` (재개 가능 및 백업 권한) 옵션 사용 시 윈도우 관리자 권한이 필수적입니다.
-- **해결책**: Visual Studio 프로젝트 manifest (`app.manifest`) 설정에서 `<requestedExecutionLevel level="requireAdministrator" />`로 설정하고, `RoboBackupStudio.csproj`에 `<ApplicationManifest>app.manifest</ApplicationManifest>`를 포함합니다.
+### ① XAML 바인딩 `Mode` 및 `ThemeCardHeaderForeground` 규약
+- 읽기 전용(Getter-only) 속성(`AnalyticsPeakSpeedMbps`, `SpeedProgressRatio` 등)을 `ProgressBar.Value` 등에 바인딩할 때는 반드시 `Mode=OneWay`를 명시하여 `RangeBase.Value` `TwoWay` 런타임 예외를 방지합니다.
+- 카드 제목 전경색은 반드시 `MainViewModel`에 실존하는 `ThemeCardHeaderForeground` 또는 `ThemeTextPrimary`를 사용합니다.
 
-### ② 경로 공백 처리 (`" "`)
-- 경로에 공백이 포함된 경우(`C:\Program Files\...`) Robocopy 인수가 분할되는 문제를 방지해야 합니다.
-- **해결책**: 소스 및 대상 경로를 항상 `"{Path}"` 형태의 쌍따옴표로 감싸서 전달합니다.
+### ② 경로 따옴표 및 후행 역슬래시 (`\"`) 이스케이프 방지
+- 경로 끝이 `\`인 상태로 큰따옴표(`"C:\Backup\"`)로 감싸면 Windows CLI 파서가 `\"`를 리터럴 따옴표로 오인해 인수가 망가집니다.
+- **해결책**: `RobocopyCommandBuilder.FormatRobocopyPath()` 및 `FormatFilterToken()`으로 후행 역슬래시를 안전 정규화(`C:\Backup`)합니다(드라이브 루트 `C:\`는 `C:\.` 또는 `"C:\\"` 처리).
 
-### ③ 메모리 누수 방지 및 로그 자동 정리 (Log Buffer Management)
-- 대용량 파일 수백만 개 복사 시 `ObservableCollection` 메모리가 계속 증가할 수 있습니다.
-- **해결책**: UI 표시 로그의 최대 줄 수(예: 2,000줄)를 제한하고, 전체 로그는 디스크 파일(`robocopy_backup.log`)로 직접 스트리밍 저장합니다.
+### ③ 다국어 OEM 콘솔 인코딩 & 비동기 EOF 플러시
+- `Program.cs` 진입점에 `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`를 등록하고 `RobocopyCommandBuilder.GetSafeOemEncoding()`을 사용하여 한국어(CP949) 및 영문 Windows 모두 로그 깨짐을 방지합니다.

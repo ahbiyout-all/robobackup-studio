@@ -4,11 +4,47 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.17.9 (2026-10-30)
+- **최신 릴리즈 버전**: v2.20.5 (2026-12-01)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-01] - [v2.20.5] 초보자 안심 백업 마법사 NAS 사전 인증(아이디/패스워드) & SMB 폴더 미연결 방지 구현
+- **C# WPF 이지 마법사 및 실행기 NAS 사전 연결 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml`)**: 마법사 2단계 NAS 계정(ID/PW)·`cmdkey`/`net use` 사전 인증 패널 신설, `[폴더 찾기]`/단계 이동/`/L` 시뮬레이션/`RunRobocopyAsync()` 실행 전 `ArgumentList` 기반 SMB 자동 연결 및 1219 세션 충돌 정리 재시도 적용, 메인 프로필 `NasAuth` 동기화 및 무평문 `.bat` SMB 연결 프리앰블 추가.
+- **React 웹 프리뷰 이지 마법사 듀얼 동기화 (`src/components/EasyBackupWizardModal.tsx`)**: NAS 아이디/비밀번호(눈 아이콘 토글)·`cmdkey`/`net_use` 테스트·2단계 자동 연결 확인·`currentJob.nasAuth` 및 `robobackup_nas_credentials` 동기화·`.bat` SMB 사전 연결 스크립트 반영.
+- **`docs/` 전체 문서 및 버전 메타데이터 `v2.20.5` 일괄 동기화**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `src/`, `README.md` 및 `docs/` 최신화.
+
+### [2026-12-01] - [v2.20.4] 자아성찰(Deep Audit) 동시성·보안 이스케이프·자동정리·리포트 결함 수정 & `docs/` 전체 문서 최신화
+- **C# WPF 동시 실행·실시간 감시 경합 차단 (`ViewModels/MainViewModel.cs`)**: `RunRobocopyAsync()` 최상단 `if (IsRobocopyRunning) return;` 재진입 가드 추가 및 `_syncWatcher.SyncTriggered`의 `!IsBusy && !IsRobocopyRunning` 이중 검사 보강.
+- **React 이지 마법사·코어 위자드·스케줄러 정합성 수정 (`EasyBackupWizardModal.tsx`, `CoreDllWizardModal.tsx`, `robocopy.ts`, `TaskScheduler.tsx`)**: 이지 마법사 `.bat` 중앙 빌더(`buildRobocopyCommand`) 및 `escapeBatchEcho`·`GEQ 0 LEQ 7` 통합, `RoboSyncWatch` `setInterval` 정리, `RoboVault` UNC `/ZB` 해제, `resolveScheduleTaskName()` 중앙 통일.
+- **자동정리 보안 가드·이스케이프 & 라이브 러너 요약 보정 (`AutoCleanup.tsx`, `LiveRunner.tsx`)**: 드라이브 루트/시스템 폴더 차단, PowerShell `-LiteralPath`·`''` 및 XML 이스케이프·옵션 동기화, `formatElapsedHms` (`H:MM:SS`) 및 제외 바이트(`bytesSkipped`) 실측 반영.
+- **`docs/` 전체 문서 및 버전 메타데이터 `v2.20.4` 일괄 동기화**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `src/`, `README.md` 및 `docs/` 12종 최신화.
+
+### [2026-11-27] - [v2.20.3] 자아성찰(Deep Audit) 결함 일괄 수정 & `docs/` 전체 문서 최신화
+- **C# WPF 프리셋·스레드·자동 저장 결함 수리 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml.cs`, `MainWindow.xaml`)**: `IsMt16`/`Threads` 양방향 동기화, `IsMir`/`IsE`/`IsS` 상호 배타 교정, `ApplyPreset`(`incremental`, `safe_test`, `high_speed_mirror`, `lan_nas`) 플래그·UI 정합성 수정, `AutoSaveProfileSnapshot`에 `CurrentTheme` 영구 저장·복원 추가 및 종료/트레이 최소화 시 `FlushAutoSaveIfPending()` 즉시 플러시 연동.
+- **React 웹 프리뷰 배치/스케줄러/프리셋 결함 수정 (`src/utils/robocopy.ts`, `src/components/JobDesigner.tsx`)**: `generateNasBatchScript()` `if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7` 음수 차단 적용, `generateSchtasksCommand()` 순수 한글 작업명 폴백(`RoboBackup_DefaultTask`) 추가, `JobDesigner.tsx` `inferStandardPresetId` + `useMemo` 기반 프리셋 하이라이트 동기화.
+- **`docs/` 전체 문서 및 버전 메타데이터 `v2.20.3` 일괄 동기화**: `CORE_DLL_ARCHITECTURE.md`, `WPF_MVVM_ARCHITECTURE.md`, `ROBOCOPY_FLAGS_GUIDE.md`, `TASK_SCHEDULER_GUIDE.md`, `NAS_AUTHENTICATION_GUIDE.md`, `CSHARP_WPF_RECOMMENDATION.md`, `THIRD_PARTY_LICENSES.md`, `README.md`, `PATCH_NOTES.md`, `GOOGLE_BLOGGER_*` 및 `.csproj`/`build.bat`/`installer.iss`/`src/` 전체 버전 최신화.
+
+### [2026-11-27] - [v2.20.2] 백업 프로필 자동 저장(`Auto-save settings`) 영구 토글 구현
+- **React 웹 프리뷰 (`src/App.tsx`, `src/components/JobDesigner.tsx`)**: JobDesigner 탭에 `Auto-save settings` 영구 토글 추가, `localStorage`(`robobackup_autosave_enabled`, `robobackup_profile_autosave`) 기반 변경 디바운스 및 10초 주기 자동 저장/복원 구현.
+- **C# WPF 데스크탑 앱 (`MainWindow.xaml`, `ViewModels/MainViewModel.cs`)**: `%LocalAppData%\RoboBackupStudio\autosave_profile.json` 영구 저장 및 `DispatcherTimer` 주기적 프로필 스냅샷 저장/복원, `IsAutoSaveEnabled`/`SaveProfileNowCommand` XAML 바인딩 구현.
+
+### [2026-11-27] - [v2.20.1] 자아성찰(Deep Audit) 결함 일괄 수정 & `docs/` 전체 문서 최신화
+- **C# WPF 런타임·안전성·배치 스크립트 결함 수리**: `MainWindow.xaml` line 776 `ThemeForeground` 누락 바인딩 교정, `SystemTrayNotifier` 음수 종료코드 오판 수정, `RunRobocopyAsync` `/MIR` `/L` 취소 경합 차단, `EnqueueServiceJobAsync`/`RegisterTaskAsync`/`TaskScheduler.tsx` `.bat` `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7` 및 VSS(`setlocal enabledelayedexpansion` + 한/영 매칭 + `mklink /d` 마운트/정리) 수리.
+- **프로세스/자동정리/마법사 하드닝**: `BackupSafetyValidator.IsDriveRootOrSystemFolder()` 기반 자동정리 안전 차단 추가, `schtasks`/`netsh` `ArgumentList` 전환, `GetSafeOemEncoding()` 통일, `EasyWizard` 중앙 빌더/이스케이프 통합, Updater `User-Agent` 동적 버전 적용.
+- **`docs/` 기술 문서 전면 개편**: `CORE_DLL_ARCHITECTURE.md`, `WPF_MVVM_ARCHITECTURE.md`, `ROBOCOPY_FLAGS_GUIDE.md`, `TASK_SCHEDULER_GUIDE.md`, `NAS_AUTHENTICATION_GUIDE.md`, `CSHARP_WPF_RECOMMENDATION.md`, `README.md`, `PATCH_NOTES.md`, `GOOGLE_BLOGGER_*`를 `v2.20.1` 스펙으로 완전 갱신.
+
+### [2026-11-15] - [v2.20.0] Windows 데스크탑 앱 안전성 및 보안 아키텍처 대폭 강화 (MINOR)
+- **중앙 명령줄 빌더 (`Core/RobocopyCommandBuilder.cs`)**: `/MT:{Threads}` 중복 플래그 제거, `/XF`·`/XD` 따옴표 및 후행 역슬래시(`\"`) 깨짐 방지, `/RH:HHMM-HHMM` 정규식 검증, 배치/PowerShell 인젝션 이스케이프 및 안전 OEM 인코딩 지원.
+- **`/L` 시뮬레이션 & `/MIR` 삭제 가드 (`Core/BackupSafetyValidator.cs`)**: 자기 포함/시스템 폴더/루트 미러링 차단, 비동기 `/L` 드라이런 스캔 및 `*EXTRA` 영구 삭제 대상 확인 모달(최대 30건 미리보기) 도입.
+- **Robocopy 5-비트 종료코드 정밀 분석 (`Core/RobocopyExitCodeAnalyzer.cs`) & stdout EOF 동기화**: `-1` 프로세스 오류를 성공으로 오판하던 버그 수정, 비트마스크 진단·권장 조치·배지 색상 UI 바인딩 추가, `DispatcherPriority.Background` 큐 플러시로 요약 통계 누락 해결.
+- **인수 리스트(`ArgumentList`) 전환 & 서비스 실패 큐 격리**: `RoboVssProvider`, `RoboBackupWindowsService`, `schtasks`, `cmdkey`/`net use` 셸 인젝션 차단, 실패 배치 스크립트 `Queue\Failed` 격리 및 클립보드 스크립트 비밀번호 마스킹.
+
+### [2026-11-15] - [v2.19.3] 코드베이스 자가 점검(Self-Reflection Audit) 및 런타임/스케줄러/UI 버그 일괄 수정
+- **C# WPF 작업 스케줄러 및 메타데이터 수정**: `ViewModels/MainViewModel.cs` 내 `schtasks /sd` Windows 로케일 날짜 포맷 오류 해결 및 `HOURLY`/`WEEKLY`/`MONTHLY` 인수 조립 보완, `Core/SystemTrayNotifier.cs` 동적 버전 참조 적용, `installer.iss` 버전 동기화.
+- **스케줄러 CLI & XML 정밀도 개선 (`src/utils/robocopy.ts`, `TaskScheduler.tsx`)**: 매주 요일(`weeklyDays`) UI 및 명령어 반영, Task XML `<ScheduleByWeek>` 및 XML 이스케이프(`escapeXml`), `\${robocopyCmd}` 템플릿 보간 수정.
+- **네이티브 브라우저 대화상자(`alert`/`confirm`/`prompt`) 전면 제거**: `src/` 내 15개 호출을 인앱 토스트·배너·인라인 확인 UI로 전환하여 iFrame 안정성 확보.
 
 ### [2026-10-30] - [v2.17.9] 문서 시스템 전면 최신화 및 안정화 배포
 - **문서 동기화**: `README.md`, `PATCH_NOTES.md`, `WorkLog.md` 및 블로거용 문서들을 실시간 오류 알림 기능 포함하여 v2.17.9 기준으로 일괄 갱신.

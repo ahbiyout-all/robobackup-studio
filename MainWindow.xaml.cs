@@ -60,6 +60,7 @@ namespace RoboBackupStudio
             {
                 if (DataContext is MainViewModel mainVm)
                 {
+                    mainVm.FlushAutoSaveIfPending(stopTimer: true);
                     mainVm.TrayNotifier?.Dispose();
                 }
             }
@@ -67,6 +68,7 @@ namespace RoboBackupStudio
 
         private void HideToTray(MainViewModel vm)
         {
+            vm.FlushAutoSaveIfPending(stopTimer: false);
             Hide();
             vm.TrayNotifier?.NotifyMinimizedToTray();
         }
@@ -84,6 +86,7 @@ namespace RoboBackupStudio
             _isExitingFromTray = true;
             if (DataContext is MainViewModel vm)
             {
+                vm.FlushAutoSaveIfPending(stopTimer: true);
                 vm.TrayNotifier?.Dispose();
             }
             Application.Current.Shutdown();

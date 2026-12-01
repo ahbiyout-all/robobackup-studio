@@ -153,7 +153,7 @@
 <div class="rb-container">
     <!-- Header -->
     <div class="rb-header">
-        <span class="rb-version-badge">v2.19.1 STABLE</span>
+        <span class="rb-version-badge">v2.20.5 STABLE</span>
         <h1>RoboBackup Studio</h1>
         <p>Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 솔루션</p>
     </div>
@@ -190,13 +190,12 @@
         </div>
 
         <!-- Recent Updates -->
-        <h2 class="rb-section-title">📢 최신 업데이트 (v2.19.1)</h2>
+        <h2 class="rb-section-title">📢 최신 업데이트 (v2.20.5)</h2>
         <div class="rb-update-box">
             <ul style="margin: 0; padding-left: 20px;">
-                <li><strong>WPF 런타임 프로그레스바 바인딩 예외 긴급 패치:</strong> 읽기 전용 텔레메트리 속성 바인딩 시 발생하던 RangeBase.Value 예외를 Mode=OneWay로 완벽 해결</li>
-                <li><strong>Recharts 성능 분석 센터 신설:</strong> 실시간 전송 속도(Mbps / MB/s) 및 누적 처리 파일 수의 시계열 차트 시각화</li>
-                <li><strong>과거 백업 실행 이력 비교:</strong> 과거 백업 세션 간 평균 속도, 피크 속도, 처리 파일 수 비교 차트 및 텔레메트리 보존</li>
-                <li><strong>텔레메트리 데이터 CSV/JSON 내보내기:</strong> 원시 성능 측정 데이터를 엑셀 및 JSON 파일로 즉시 다운로드</li>
+                <li><strong>초보자 안심 마법사 NAS 사전 인증(아이디/패스워드) 탑재:</strong> 마법사 2단계에서 NAS 계정과 <code>cmdkey</code>/<code>net use</code> 방식을 미리 입력·검증하고 <code>[폴더 찾기]</code>·<code>/L</code> 시뮬레이션·실행 직전 SMB 세션을 자동 선행 연결해 공유 폴더 미연결 오류 원천 차단</li>
+                <li><strong>메인 NAS 프로필 연동 &amp; 무평문 <code>.bat</code> 사전 연결:</strong> 마법사 입력 계정을 메인 작업 프로필에 즉시 동기화하며, 내보낸 배치 파일(<code>.bat</code>)에도 비밀번호 평문 노출 없이 안전한 SMB 세션 연결 절차를 자동 삽입</li>
+                <li><strong>동시성 재진입 차단·안전 가드레일 &amp; 자동 저장:</strong> <code>RunRobocopyAsync()</code> 재진입 가드, <code>/MIR</code> 실행 전 <code>/L</code> 삭제 사전검증, 5-비트 종료코드 정밀 분석 및 <code>Auto-save settings</code> 영구 프로필 저장 지원</li>
             </ul>
         </div>
 
@@ -215,8 +214,8 @@
         <h2 class="rb-section-title">📊 버전 정보</h2>
         <table class="rb-info-table">
             <tr><th>제품명</th><td>RoboBackup Studio</td></tr>
-            <tr><th>현재 버전</th><td>v2.19.1 Stable</td></tr>
-            <tr><th>출시일</th><td>2026-11-09</td></tr>
+            <tr><th>현재 버전</th><td>v2.20.5 Stable</td></tr>
+            <tr><th>출시일</th><td>2026-12-01</td></tr>
             <tr><th>개발자</th><td>AhBiYout</td></tr>
         </table>
 
@@ -239,6 +238,14 @@
         <!-- Full Update History -->
         <h2 class="rb-section-title">📜 전체 업데이트 기록 (주요 기능)</h2>
         <div class="rb-history-list">
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.5</span> 초보자 안심 마법사 NAS 사전 인증(아이디/패스워드, cmdkey/net use 자동 연결, 무평문 .bat SMB 프리앰블) 구현 및 공유 폴더 미연결 방지</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.4</span> 자아성찰(Deep Audit) 동시성 재진입 가드·이지 마법사 배치/UNC·자동정리 루트 차단/이스케이프·리포트 H:MM:SS 보정 및 전체 문서 최신화</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.3</span> 자아성찰(Deep Audit) 스레드/프리셋/테마 저장·NAS 배치/한글 작업명 결함 수정 및 전체 기술 문서 최신화</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.2</span> 백업 프로필 자동 저장(Auto-save settings) 영구 토글 구현 (localStorage + C# WPF %LocalAppData% JSON)</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.1</span> 자아성찰(Deep Audit) 런타임·배치·VSS·XAML 결함 일괄 수정 및 전체 기술 문서 최신화</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.0</span> 데스크탑 앱 안전성 및 보안 아키텍처 강화 (/L 드라이런·/MIR 삭제 가드, 명령줄/인수 이스케이프, 5-비트 종료코드 분석기)</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.19.3</span> 코드베이스 자가 점검 버그 일괄 수정 (schtasks 로케일/XML 이스케이프, 요일 선택 UI, 인앱 알림 전환)</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.19.2</span> 작업 스케줄러 매시간 실행(Hourly) 옵션 탑재 및 C# WPF 듀얼 동기화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.19.1</span> WPF 런타임 프로그레스바 바인딩 예외(RangeBase.Value) 긴급 패치 및 듀얼 동기화 안정화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.19.0</span> Recharts 기반 실시간 성능 분석(Performance Analytics) 센터 신설 및 텔레메트리 히스토리 보관</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.18.1</span> 백업 상세 분석 텍스트 리포트(.txt) 자동 생성 및 다운로드 기능 탑재</div>

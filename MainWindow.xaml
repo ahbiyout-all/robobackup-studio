@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.19.1 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.20.5 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.18.1 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.5 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -242,6 +242,26 @@
             <TabItem Header="🎯 백업 프로필 설계">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,16,0,0">
+
+                        <!-- Persistent Auto-Save Settings Bar (v2.20.2) -->
+                        <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,10" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="10,4" Margin="0,0,10,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
+                                        <TextBlock Text="{Binding AutoSaveStatusText}" Foreground="{Binding ThemeAccentBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Button Command="{Binding SaveProfileNowCommand}" Content="💾 지금 저장" Background="#0f766e" Foreground="White" Padding="12,5" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="현재 백업 프로필 상태를 로컬 설정 파일에 즉시 저장합니다."/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox IsChecked="{Binding IsAutoSaveEnabled}" Margin="0" VerticalAlignment="Center" Cursor="Hand" ToolTip="원본/대상 경로 및 Robocopy 플래그 변경 시 로컬 설정 파일에 주기적으로 자동 저장합니다.">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="💾 Auto-save settings (프로필 자동 저장)" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="  · 변경 시 로컬 백업 프로필 자동 보관" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                         
                         <!-- Presets Bar with Advanced Combinations Toggle -->
                         <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="16" Margin="0,0,0,16" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
@@ -503,6 +523,8 @@
                                     <CheckBox Content="/FFT (FAT 파일시스템 2초 시간오차 허용)" IsChecked="{Binding IsFft}"/>
                                     <CheckBox Content="/XO (기존 파일 제외 - 변경된 파일만 복사)" IsChecked="{Binding IsXo}"/>
                                     <CheckBox Content="/NP (진행률 퍼센트 표시 안 함 - 속도 극대화)" IsChecked="{Binding IsNp}"/>
+                                    <CheckBox Content="/L (실제 복사 없이 시뮬레이션 전용)" IsChecked="{Binding IsListOnly}" Foreground="#38bdf8" ToolTip="실제 파일 복사나 삭제 없이 예정된 작업 목록만 계산하여 출력합니다."/>
+                                    <CheckBox Content="🛡️ /MIR 삭제 사전검증" IsChecked="{Binding EnableMirrorDryRunGuard}" Foreground="#fbbf24" FontWeight="SemiBold" ToolTip="/MIR 미러링 실행 전 /L 드라이런으로 대상 폴더 삭제 목록을 먼저 스캔하고 사용자 승인을 받습니다."/>
                                     <CheckBox Content="🛡️ Auto VSS (열린 파일/DB 섀도 스냅샷 자동 생성)" IsChecked="{Binding IsServiceAutoVssEnabled}" Foreground="#38bdf8" FontWeight="SemiBold" ToolTip="백업 시작 전 볼륨 섀도 복사본(VSS)을 생성하여 Excel, Word, Outlook PST, SQL Server MDF 등 사용 중인 파일의 잠금 에러를 100% 방지하고 완료 후 자동 환수합니다."/>
                                 </WrapPanel>
 
@@ -710,6 +732,7 @@
                                 <!-- Idle / Ready State Controls -->
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding IsNotRobocopyRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Button Command="{Binding CopyCommandTextCommand}" Content="📋 명령어 복사" Width="120" Height="42" Background="#334155" Foreground="White" FontSize="12" FontWeight="SemiBold" BorderThickness="0" Margin="0,0,10,0" Cursor="Hand"/>
+                                    <Button Command="{Binding RunDryRunCommand}" Content="🧪 /L 시뮬레이션" Width="140" Height="42" Background="#0369a1" Foreground="White" FontSize="12" FontWeight="Bold" BorderThickness="0" Margin="0,0,10,0" Cursor="Hand" ToolTip="실제 파일 복사/삭제 없이 /L 모드로 예정 변경 및 삭제 목록만 안전하게 미리 검증합니다."/>
                                     <Button Command="{Binding RunCommand}" Content="▶ 백업 실행 시작" Width="160" Height="42" Background="#10b981" Foreground="White" FontSize="14" FontWeight="Bold" BorderThickness="0" Cursor="Hand"/>
                                 </StackPanel>
 
@@ -762,6 +785,7 @@
 
                                     <!-- When Idle / Stopped -->
                                     <StackPanel Orientation="Horizontal" Visibility="{Binding IsNotRobocopyRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <Button Command="{Binding RunDryRunCommand}" Content="🧪 /L 시뮬레이션" Height="38" Padding="14,0" Background="#0369a1" Foreground="White" FontSize="12" FontWeight="Bold" BorderThickness="0" Margin="0,0,8,0" Cursor="Hand" ToolTip="실제 파일 복사/삭제 없이 /L 모드로 예정 변경 및 삭제 목록만 안전하게 미리 검증합니다."/>
                                         <Button Command="{Binding RunCommand}" Content="▶ 백업 실행 시작" Height="38" Padding="18,0" Background="#10b981" Foreground="White" FontSize="13" FontWeight="Bold" BorderThickness="0" Cursor="Hand" ToolTip="설정된 Robocopy 파라미터로 즉시 실시간 동기화를 시작합니다."/>
                                     </StackPanel>
                                 </StackPanel>
@@ -769,7 +793,7 @@
                                 <!-- Left: Status Info & Active File -->
                                 <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                                        <TextBlock Text="⚡ 실시간 백업 컨트롤러" Foreground="{Binding ThemeForeground}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0"/>
+                                        <TextBlock Text="⚡ 실시간 백업 컨트롤러" Foreground="{Binding ThemeCardHeaderForeground, FallbackValue='#f8fafc'}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0"/>
                                         <Border Background="{Binding LiveRunnerStatusBadgeColor}" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding LiveRunnerStatusText}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                                         </Border>
@@ -887,12 +911,12 @@
                                                 <TextBlock Text="최종 백업 통계 대시보드 리포트" Foreground="#f8fafc" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
                                                 
                                                 <!-- Status Badge -->
-                                                <Border Background="#065f46" CornerRadius="6" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <Border Background="{Binding SummaryReport.ExitCodeBadgeColor, FallbackValue='#065f46'}" CornerRadius="6" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding SummaryReport.ExitCodeTitle}" Foreground="#34d399" FontSize="11" FontWeight="Bold"/>
-                                                        <TextBlock Text=" (코드: " Foreground="#a7f3d0" FontSize="11"/>
+                                                        <TextBlock Text="{Binding SummaryReport.ExitCodeTitle}" Foreground="#ffffff" FontSize="11" FontWeight="Bold"/>
+                                                        <TextBlock Text=" (코드: " Foreground="#f1f5f9" FontSize="11"/>
                                                         <TextBlock Text="{Binding SummaryReport.ExitCode}" Foreground="#ffffff" FontSize="11" FontWeight="Bold"/>
-                                                        <TextBlock Text=")" Foreground="#a7f3d0" FontSize="11"/>
+                                                        <TextBlock Text=")" Foreground="#f1f5f9" FontSize="11"/>
                                                     </StackPanel>
                                                 </Border>
 
@@ -1054,16 +1078,24 @@
                                             </Border>
 
                                             <!-- Bottom Diagnosis Bar -->
-                                            <Border Background="#0f172a" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
-                                                <DockPanel>
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <TextBlock Text="💡 상세 진단: " Foreground="#94a3b8" FontSize="11" FontWeight="Bold"/>
-                                                        <TextBlock Text="{Binding SummaryReport.ExitCodeDescription}" Foreground="#cbd5e1" FontSize="11"/>
+                                            <Border Background="#0f172a" CornerRadius="6" Padding="10,8" Margin="0,8,0,0" BorderThickness="1" BorderBrush="#1e293b">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="💡 상세 진단: " Foreground="#94a3b8" FontSize="11" FontWeight="Bold"/>
+                                                            <TextBlock Text="{Binding SummaryReport.ExitCodeDescription}" Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#64748b" FontSize="10" VerticalAlignment="Center">
+                                                            <Run Text="분당 전송 속도: "/><Run Text="{Binding SummaryReport.SpeedMegaBytesPerMin}" Foreground="#a5b4fc"/>
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                        <TextBlock Text="🧬 비트마스크: " Foreground="#64748b" FontSize="10" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding SummaryReport.ExitCodeBitmaskSummary}" Foreground="#38bdf8" FontSize="10" Margin="0,0,12,0"/>
+                                                        <TextBlock Text="👉 권장 조치: " Foreground="#64748b" FontSize="10" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding SummaryReport.ExitCodeRecommendedAction}" Foreground="#fbbf24" FontSize="10"/>
                                                     </StackPanel>
-                                                    <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#64748b" FontSize="10" VerticalAlignment="Center">
-                                                        <Run Text="분당 전송 속도: "/><Run Text="{Binding SummaryReport.SpeedMegaBytesPerMin}" Foreground="#a5b4fc"/>
-                                                    </TextBlock>
-                                                </DockPanel>
+                                                </StackPanel>
                                             </Border>
                                         </StackPanel>
                                     </StackPanel>
@@ -1391,7 +1423,7 @@
                                                         <TextBlock Text="버전 정보 포함 앱 이름 자동 등록" Foreground="#a7f3d0" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.16.0')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.20.5')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                                     <TextBlock Text="등록 대상 규칙 명칭: " Foreground="#64748b" FontSize="11"/>
                                                     <TextBlock Text="{Binding FirewallRuleBaseName}" Foreground="#60a5fa" FontSize="11" FontWeight="Bold"/>
@@ -1924,7 +1956,7 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="🧩 엔터프라이즈 전용 코어 DLL 모듈 스위트" Foreground="#f8fafc" FontSize="16" FontWeight="Bold"/>
                                         <Border Background="#10b981" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                            <TextBlock Text="v2.16.0 Core Suite &amp; Wizard Studio" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.5 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="Robocopy 실행 전후의 안전성과 성능을 극대화하는 5대 고성능 순수 C# 네이티브 코어 엔진 모듈입니다. 모듈별 단계별 마법사로 안전하게 설정하세요." Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
@@ -2339,7 +2371,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 순수 창작 5대 코어 DLL 아키텍처 &amp; 세부 동작 원리 명세서" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.16.0 Core Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.5 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2497,8 +2529,71 @@
                     <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.17.2 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.5 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
+
+        <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
+        <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsDryRunReviewOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
+            <Border Background="#0f172a" BorderBrush="#f59e0b" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="760" MaxHeight="680">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                            <Border Background="#d97706" CornerRadius="6" Padding="8,3" Margin="0,0,10,0">
+                                <TextBlock Text="🛡️ /L 드라이런 사전 안전 검증" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                            </Border>
+                            <TextBlock Text="미러링(/MIR) 대상 삭제 경고 및 실행 승인" Foreground="#f8fafc" FontSize="17" FontWeight="Bold"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding DryRunSummaryHeadline}" Foreground="#fbbf24" FontSize="13" FontWeight="Bold" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- Copy vs Delete Stat Cards -->
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#1e293b" CornerRadius="8" Padding="12" Margin="0,0,6,0" BorderThickness="1" BorderBrush="#334155">
+                            <StackPanel>
+                                <TextBlock Text="📦 복사 예정 (Copy)" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding DryRunCopyCountText}" Foreground="#34d399" FontSize="15" FontWeight="Bold" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#450a0a" CornerRadius="8" Padding="12" Margin="6,0,0,0" BorderThickness="1" BorderBrush="#dc2626">
+                            <StackPanel>
+                                <TextBlock Text="🗑️ 영구 삭제 예정 (*EXTRA Purge)" Foreground="#fca5a5" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding DryRunDeleteCountText}" Foreground="#f87171" FontSize="15" FontWeight="Bold" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Details & Sample Deletion Paths -->
+                    <Border Grid.Row="2" Background="#020617" CornerRadius="10" Padding="14" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#334155">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DryRunSummaryDetails}" Foreground="#cbd5e1" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <TextBlock Text="🔍 삭제 예정 주요 경로 샘플 (최대 30건):" Foreground="#f87171" FontSize="11" FontWeight="Bold" Margin="0,0,0,6" Visibility="{Binding DryRunHasDeletions, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            <TextBox Text="{Binding DryRunDeletePreviewText, Mode=OneWay}" IsReadOnly="True" TextWrapping="NoWrap" Background="#0b1120" Foreground="#fca5a5" BorderBrush="#7f1d1d" BorderThickness="1" FontFamily="Consolas" FontSize="11" Padding="8" Height="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Action Buttons -->
+                    <DockPanel Grid.Row="3">
+                        <TextBlock DockPanel.Dock="Left" Text="💡 삭제 항목이 예상과 다르면 반드시 취소 후 제외 패턴(/XD, /XF)을 확인하세요." Foreground="#94a3b8" FontSize="11" VerticalAlignment="Center"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Command="{Binding CancelDryRunProceedCommand}" Content="✕ 취소 (안전 중단)" Background="#334155" Foreground="#f8fafc" Padding="16,9" Margin="0,0,8,0" BorderThickness="0" FontWeight="SemiBold" Cursor="Hand"/>
+                            <Button Command="{Binding ConfirmDryRunProceedCommand}" Content="⚠️ 삭제 승인 및 백업 실행" Background="#dc2626" Foreground="White" Padding="18,9" BorderThickness="0" FontWeight="Bold" Cursor="Hand"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
 
         <!-- Easy Backup Wizard Modal Overlay (v2.12.0) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsEasyWizardOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9997">
@@ -2634,10 +2729,53 @@
 
                                     <!-- Destination Folder -->
                                     <TextBlock Text="🎯 대상 폴더 (Destination - 저장될 백업 폴더)" Foreground="#60a5fa" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
-                                    <DockPanel Margin="0,0,0,16">
+                                    <DockPanel Margin="0,0,0,12">
                                         <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseTargetCommand}" Content="📁 폴더 찾기" Background="#2563eb" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
                                         <TextBox Text="{Binding EasyWizardTargetPath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
                                     </DockPanel>
+
+                                    <!-- NAS Pre-Authentication Panel (v2.20.5) -->
+                                    <Border Background="#172554" BorderBrush="#3b82f6" BorderThickness="1.5" CornerRadius="10" Padding="14" Margin="0,0,0,12"
+                                            Visibility="{Binding IsEasyWizardNasSectionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <TextBlock DockPanel.Dock="Left" Text="🔑 NAS 네트워크 공유 폴더 사전 접속 인증 (연결 끊김 방지)" Foreground="#93c5fd" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                <Border DockPanel.Dock="Right" Background="#0f172a" CornerRadius="6" Padding="8,3" HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding EasyWizardNasShareDisplay}" Foreground="#60a5fa" FontSize="11" FontFamily="Consolas"/>
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="백업 시작 전이나 [폴더 찾기] 단계에서 미리 NAS 아이디/비밀번호로 SMB 세션을 열어 접속 폴더 미연결 오류를 원천 차단합니다." Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="12"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="👤 NAS 접속 아이디 (Username)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                    <TextBox Text="{Binding EasyWizardNasUsername, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 로그인 계정명을 입력하세요. (예: admin)"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="🔒 NAS 접속 패스워드 (Password)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                    <TextBox Text="{Binding EasyWizardNasPassword, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 계정 비밀번호를 입력하세요."/>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <DockPanel Margin="0,0,0,8">
+                                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <RadioButton IsChecked="{Binding IsEasyWizardNasCmdkey, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔑 cmdkey 영구 등록 + SMB 연결 (권장)" Foreground="#e2e8f0" FontSize="11" Margin="0,0,14,0" VerticalContentAlignment="Center"/>
+                                                    <RadioButton IsChecked="{Binding IsEasyWizardNasNetUse, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔗 net use 임시 세션 연결" Foreground="#e2e8f0" FontSize="11" VerticalContentAlignment="Center"/>
+                                                </StackPanel>
+                                                <Button DockPanel.Dock="Right" Command="{Binding EasyWizardTestNasCommand}" Content="{Binding EasyWizardNasTestButtonText}" Background="#2563eb" Foreground="White" FontWeight="Bold" FontSize="11" Padding="12,6" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right"/>
+                                            </DockPanel>
+
+                                            <Border Background="{Binding EasyWizardNasStatusBg}" BorderBrush="{Binding EasyWizardNasStatusBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7"
+                                                    Visibility="{Binding HasEasyWizardNasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <TextBlock Text="{Binding EasyWizardNasStatusText}" Foreground="{Binding EasyWizardNasStatusFg}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
 
                                     <!-- Warning Banner if invalid path -->
                                     <Border Background="#450a0a" BorderBrush="#ef4444" BorderThickness="1.5" CornerRadius="8" Padding="12" Visibility="{Binding HasPathWarning, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -2753,7 +2891,12 @@
                                 <!-- STEP 5: 백업 실행 및 연동 -->
                                 <StackPanel Visibility="{Binding EasyStep5Active, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <TextBlock Text="모든 백업 설정이 완벽하게 준비되었습니다!" Foreground="#f8fafc" FontSize="16" FontWeight="Bold" Margin="0,0,0,6"/>
-                                    <TextBlock Text="원하시는 작업 방식을 선택하세요. 즉시 시작하거나, 자동 예약을 걸거나, 원클릭 실행 파일로 저장할 수 있습니다." Foreground="#94a3b8" FontSize="12" Margin="0,0,0,16"/>
+                                    <TextBlock Text="원하시는 작업 방식을 선택하세요. 즉시 시작하거나, 자동 예약을 걸거나, 원클릭 실행 파일로 저장할 수 있습니다." Foreground="#94a3b8" FontSize="12" Margin="0,0,0,12"/>
+
+                                    <Border Background="#172554" BorderBrush="#3b82f6" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,12"
+                                            Visibility="{Binding IsEasyWizardNasSectionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding EasyWizardNasSummaryText}" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </Border>
 
                                     <StackPanel Margin="0,0,0,10">
                                         <!-- Action 1: 즉시 실행 -->
@@ -2948,7 +3091,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersion, FallbackValue='v2.16.10'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersion, FallbackValue='v2.20.5'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -2957,7 +3100,7 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, FallbackValue='v2.16.10'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, FallbackValue='v2.20.5'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>

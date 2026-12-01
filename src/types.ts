@@ -18,7 +18,7 @@ export interface RobocopyLogEntry {
 export interface ScheduleConfig {
   enabled: boolean;
   taskName?: string;
-  frequency: 'interval' | 'daily' | 'weekly' | 'logon';
+  frequency: 'interval' | 'daily' | 'weekly' | 'logon' | 'hourly';
   intervalMinutes: number;
   dailyTime: string; // "14:30"
   weeklyDays: string[]; // ["Mon", "Wed", "Fri"]
@@ -207,7 +207,7 @@ export interface RegisteredTaskItem {
   displayName: string;
   sourcePath: string;
   targetPath: string;
-  frequency: 'daily' | 'weekly' | 'interval' | 'logon';
+  frequency: 'daily' | 'weekly' | 'interval' | 'logon' | 'hourly';
   timeInfo: string;
   status: 'Ready' | 'Running' | 'Disabled' | 'Queued';
   nextRunTime: string;

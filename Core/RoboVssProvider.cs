@@ -29,6 +29,8 @@ namespace RoboBackupStudio.Core
 
         public VssSnapshotInfo? CurrentSnapshot => _currentSnapshot;
 
+        private static readonly Regex DriveLetterRegex = new(@"^[A-Za-z]:$", RegexOptions.Compiled);
+
         /// <summary>
         /// 지정한 드라이브(예: "C:")의 볼륨 섀도 스냅샷을 생성합니다.
         /// 절대 임의의 Mock 경로를 반환하지 않으며, 실패 시 IsActive=false 및 ErrorMessage를 반환합니다.
@@ -38,34 +40,42 @@ namespace RoboBackupStudio.Core
             if (string.IsNullOrWhiteSpace(driveLetter))
                 throw new ArgumentException("드라이브 문자를 지정해야 합니다.", nameof(driveLetter));
 
-            driveLetter = driveLetter.Trim().TrimEnd('\\');
-            if (driveLetter.Length == 1) driveLetter += ":";
+            driveLetter = driveLetter.Trim().TrimEnd('\\', '/');
+            if (driveLetter.Length == 1 && char.IsLetter(driveLetter[0]))
+            {
+                driveLetter += ":";
+            }
 
-            var info = new VssSnapshotInfo { SourceDrive = driveLetter };
+            if (!DriveLetterRegex.IsMatch(driveLetter))
+                throw new ArgumentException($"유효하지 않은 드라이브 문자 형식입니다: {driveLetter}", nameof(driveLetter));
+
+            string safeDrive = driveLetter.ToUpperInvariant();
+            var info = new VssSnapshotInfo { SourceDrive = safeDrive };
 
             await Task.Run(() =>
             {
                 try
                 {
-                    // 1단계: Windows Server 표준 vssadmin create shadow 시도
+                    // 1단계: Windows Server 표준 vssadmin create shadow 시도 (ArgumentList 사용)
                     var psi = new ProcessStartInfo
                     {
-                        FileName = "vssadmin",
-                        Arguments = $"create shadow /for={driveLetter}",
+                        FileName = "vssadmin.exe",
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };
+                    psi.ArgumentList.Add("create");
+                    psi.ArgumentList.Add("shadow");
+                    psi.ArgumentList.Add($"/for={safeDrive}");
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
                         string output = proc.StandardOutput.ReadToEnd();
-                        string error = proc.StandardError.ReadToEnd();
+                        _ = proc.StandardError.ReadToEnd();
                         proc.WaitForExit();
 
-                        // 영문 및 한글 Windows vssadmin 출력 정규식 매칭
                         var matchVolume = Regex.Match(output, @"(?:Shadow Copy Volume Name|섀도 복사본 볼륨 이름)\s*:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
                         if (matchVolume.Success)
                         {
@@ -73,16 +83,17 @@ namespace RoboBackupStudio.Core
                         }
 
                         var matchId = Regex.Match(output, @"(?:Shadow Copy ID|섀도 복사본 ID)\s*:\s*\{?([a-fA-F0-9-]+)\}?", RegexOptions.IgnoreCase);
-                        if (matchId.Success)
+                        if (matchId.Success && Guid.TryParse(matchId.Groups[1].Value.Trim(), out Guid parsedId))
                         {
-                            info.ShadowId = matchId.Groups[1].Value.Trim();
+                            info.ShadowId = parsedId.ToString("D");
                         }
                     }
 
                     // 2단계: vssadmin 실패 시 (Windows 10/11 클라이언트 OS), PowerShell WMI Win32_ShadowCopy 시도
                     if (string.IsNullOrEmpty(info.ShadowCopyVolume))
                     {
-                        string psCmd = $"$r = (Get-WmiObject -List Win32_ShadowCopy).Create('{driveLetter}\\', 'ClientAccessible'); " +
+                        string escapedDriveRoot = RobocopyCommandBuilder.EscapePowerShellSingleQuoted($"{safeDrive}\\");
+                        string psCmd = $"$r = (Get-WmiObject -List Win32_ShadowCopy).Create('{escapedDriveRoot}', 'ClientAccessible'); " +
                                        "if ($r.ReturnValue -eq 0) { " +
                                        "  $s = Get-WmiObject Win32_ShadowCopy | Where-Object { $_.ID -eq $r.ShadowID }; " +
                                        "  Write-Output ('SHADOW_VOL:' + $s.DeviceObject); " +
@@ -92,12 +103,17 @@ namespace RoboBackupStudio.Core
                         var psiPs = new ProcessStartInfo
                         {
                             FileName = "powershell.exe",
-                            Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{psCmd}\"",
                             RedirectStandardOutput = true,
                             RedirectStandardError = true,
                             UseShellExecute = false,
                             CreateNoWindow = true
                         };
+                        psiPs.ArgumentList.Add("-NoProfile");
+                        psiPs.ArgumentList.Add("-NonInteractive");
+                        psiPs.ArgumentList.Add("-ExecutionPolicy");
+                        psiPs.ArgumentList.Add("Bypass");
+                        psiPs.ArgumentList.Add("-Command");
+                        psiPs.ArgumentList.Add(psCmd);
 
                         using var procPs = Process.Start(psiPs);
                         if (procPs != null)
@@ -112,9 +128,9 @@ namespace RoboBackupStudio.Core
                             }
 
                             var mId = Regex.Match(psOutput, @"SHADOW_ID:\{?([a-fA-F0-9\-]+)\}?", RegexOptions.IgnoreCase);
-                            if (mId.Success)
+                            if (mId.Success && Guid.TryParse(mId.Groups[1].Value.Trim(), out Guid parsedPsId))
                             {
-                                info.ShadowId = mId.Groups[1].Value.Trim();
+                                info.ShadowId = parsedPsId.ToString("D");
                             }
                         }
                     }
@@ -123,17 +139,23 @@ namespace RoboBackupStudio.Core
                     if (!string.IsNullOrEmpty(info.ShadowCopyVolume))
                     {
                         string tempMount = Path.Combine(Path.GetTempPath(), $"RoboVss_{Guid.NewGuid():N}");
-                        string targetDevice = info.ShadowCopyVolume.EndsWith("\\") ? info.ShadowCopyVolume : (info.ShadowCopyVolume + "\\");
+                        string targetDevice = info.ShadowCopyVolume.EndsWith("\\", StringComparison.Ordinal)
+                            ? info.ShadowCopyVolume
+                            : (info.ShadowCopyVolume + "\\");
 
                         var linkPsi = new ProcessStartInfo
                         {
                             FileName = "cmd.exe",
-                            Arguments = $"/c mklink /d \"{tempMount}\" \"{targetDevice}\"",
                             RedirectStandardOutput = true,
                             RedirectStandardError = true,
                             UseShellExecute = false,
                             CreateNoWindow = true
                         };
+                        linkPsi.ArgumentList.Add("/c");
+                        linkPsi.ArgumentList.Add("mklink");
+                        linkPsi.ArgumentList.Add("/d");
+                        linkPsi.ArgumentList.Add(tempMount);
+                        linkPsi.ArgumentList.Add(targetDevice);
 
                         using var linkProc = Process.Start(linkPsi);
                         linkProc?.WaitForExit(3000);
@@ -214,40 +236,56 @@ namespace RoboBackupStudio.Core
 
             await Task.Run(() =>
             {
-                // 1. 임시 마운트 심볼릭 링크 안전 제거 (링크만 삭제, 원본 볼륨 손상 없음)
+                // 1. 임시 마운트 심볼릭 링크 안전 제거 (Temp 디렉터리 내 RoboVss_ 접두어 검증 필수)
                 if (!string.IsNullOrEmpty(mountPoint))
                 {
                     try
                     {
-                        var rmPsi = new ProcessStartInfo
+                        string tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\', '/');
+                        string fullMount = Path.GetFullPath(mountPoint).TrimEnd('\\', '/');
+                        string dirName = Path.GetFileName(fullMount);
+                        if (fullMount.StartsWith(tempRoot + "\\", StringComparison.OrdinalIgnoreCase) &&
+                            dirName.StartsWith("RoboVss_", StringComparison.OrdinalIgnoreCase))
                         {
-                            FileName = "cmd.exe",
-                            Arguments = $"/c rmdir \"{mountPoint}\"",
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true,
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        };
-                        using var rmProc = Process.Start(rmPsi);
-                        rmProc?.WaitForExit(3000);
+                            var rmPsi = new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                RedirectStandardOutput = true,
+                                RedirectStandardError = true,
+                                UseShellExecute = false,
+                                CreateNoWindow = true
+                            };
+                            rmPsi.ArgumentList.Add("/c");
+                            rmPsi.ArgumentList.Add("rmdir");
+                            rmPsi.ArgumentList.Add(fullMount);
+
+                            using var rmProc = Process.Start(rmPsi);
+                            rmProc?.WaitForExit(3000);
+                        }
                     }
                     catch { }
                 }
 
-                // 2. VSS 스냅샷 삭제 (vssadmin 및 WMI 병행)
-                if (!string.IsNullOrEmpty(shadowId))
+                // 2. VSS 스냅샷 삭제 (GUID 화이트리스트 검증 완료 후 vssadmin 및 WMI 병행)
+                if (Guid.TryParse(shadowId, out Guid validGuid))
                 {
+                    string canonicalId = validGuid.ToString("D");
+
                     try
                     {
                         var psi = new ProcessStartInfo
                         {
-                            FileName = "vssadmin",
-                            Arguments = $"delete shadows /shadow={{{shadowId}}} /quiet",
+                            FileName = "vssadmin.exe",
                             RedirectStandardOutput = true,
                             RedirectStandardError = true,
                             UseShellExecute = false,
                             CreateNoWindow = true
                         };
+                        psi.ArgumentList.Add("delete");
+                        psi.ArgumentList.Add("shadows");
+                        psi.ArgumentList.Add($"/shadow={{{canonicalId}}}");
+                        psi.ArgumentList.Add("/quiet");
+
                         using var proc = Process.Start(psi);
                         proc?.WaitForExit(4000);
                     }
@@ -258,12 +296,18 @@ namespace RoboBackupStudio.Core
                         var psiPs = new ProcessStartInfo
                         {
                             FileName = "powershell.exe",
-                            Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"(Get-WmiObject Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{{{shadowId}}}' -or $_.ID -eq '{shadowId}' }}).Delete()\"",
                             RedirectStandardOutput = true,
                             RedirectStandardError = true,
                             UseShellExecute = false,
                             CreateNoWindow = true
                         };
+                        psiPs.ArgumentList.Add("-NoProfile");
+                        psiPs.ArgumentList.Add("-NonInteractive");
+                        psiPs.ArgumentList.Add("-ExecutionPolicy");
+                        psiPs.ArgumentList.Add("Bypass");
+                        psiPs.ArgumentList.Add("-Command");
+                        psiPs.ArgumentList.Add($"(Get-WmiObject Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{{{canonicalId}}}' -or $_.ID -eq '{canonicalId}' }}).Delete()");
+
                         using var procPs = Process.Start(psiPs);
                         procPs?.WaitForExit(4000);
                     }

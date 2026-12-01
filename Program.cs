@@ -12,6 +12,12 @@ namespace RoboBackupStudio
         [STAThread]
         public static void Main(string[] args)
         {
+            try
+            {
+                System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            }
+            catch { }
+
             // Register process-level unhandled exception handler
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {

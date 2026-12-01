@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Folder, 
   FolderOutput, 
@@ -24,7 +24,8 @@ import {
   Filter,
   CheckCircle2,
   AlertCircle,
-  FileCheck
+  FileCheck,
+  Save
 } from 'lucide-react';
 import { RobocopyFlags, BackupJob, PresetProfile, ScannedFileInfo } from '../types';
 import { buildRobocopyCommand, PRESET_PROFILES, DEFAULT_FLAGS, isUncPath, evaluateFileExclusions } from '../utils/robocopy';
@@ -37,6 +38,10 @@ interface JobDesignerProps {
   onStartJob: () => void;
   onSaveJob: () => void;
   onOpenEasyWizard?: () => void;
+  autoSaveEnabled?: boolean;
+  onToggleAutoSave?: (enabled: boolean) => void;
+  lastAutoSavedAt?: string | null;
+  isAutoSaveDirty?: boolean;
 }
 
 // Predefined exclusion presets
@@ -145,18 +150,80 @@ export const ADVANCED_MASTER_PRESETS = [
   },
 ];
 
+function inferStandardPresetId(flags: RobocopyFlags): string {
+  const hasListOnly = (flags.customFlags || '').toUpperCase().split(/\s+/).includes('/L');
+  if (hasListOnly || flags.copyAll || flags.runHours || (flags.ipg ?? 0) > 0) {
+    return '';
+  }
+  if (flags.mirror && flags.backupMode && (flags.customFlags || '').includes('/COPY:DATSOU')) {
+    return 'system_image';
+  }
+  if (
+    flags.mirror &&
+    !flags.backupMode &&
+    flags.restartableBackupMode &&
+    flags.threads === 8 &&
+    flags.retryCount === 5 &&
+    flags.waitTime === 10 &&
+    flags.fft
+  ) {
+    return 'nas_network';
+  }
+  if (
+    !flags.mirror &&
+    flags.copySubdirsWithEmpty &&
+    !flags.purge &&
+    flags.threads === 8 &&
+    flags.restartableBackupMode &&
+    flags.retryCount === 3 &&
+    flags.waitTime === 5 &&
+    flags.fft
+  ) {
+    return 'safe_incremental';
+  }
+  if (
+    !flags.mirror &&
+    flags.copySubdirsWithEmpty &&
+    flags.threads === 32 &&
+    flags.retryCount === 1 &&
+    flags.waitTime === 2 &&
+    flags.fft
+  ) {
+    return 'documents_photos';
+  }
+  if (
+    flags.mirror &&
+    !flags.backupMode &&
+    flags.restartableBackupMode &&
+    flags.threads === 16 &&
+    flags.retryCount === 2 &&
+    (flags.waitTime === 3 || flags.waitTime === 5) &&
+    flags.fft
+  ) {
+    return 'fast_mirror';
+  }
+  return '';
+}
+
 export const JobDesigner: React.FC<JobDesignerProps> = ({
   currentJob,
   setCurrentJob,
   onStartJob,
   onSaveJob,
   onOpenEasyWizard,
+  autoSaveEnabled = true,
+  onToggleAutoSave,
+  lastAutoSavedAt = null,
+  isAutoSaveDirty = false,
 }) => {
   const [copied, setCopied] = useState(false);
   const [dragActiveSource, setDragActiveSource] = useState(false);
   const [dragActiveTarget, setDragActiveTarget] = useState(false);
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('fast_mirror');
   const [selectedMasterPresetId, setSelectedMasterPresetId] = useState<string | null>(null);
+  const selectedPresetId = useMemo(
+    () => (selectedMasterPresetId ? '' : inferStandardPresetId(currentJob.flags)),
+    [currentJob.flags, selectedMasterPresetId]
+  );
   
   // Collapsible view toggles for cleaner UI
   const [showAdvancedPresets, setShowAdvancedPresets] = useState<boolean>(false);
@@ -174,7 +241,6 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   };
 
   const applyPreset = (preset: PresetProfile) => {
-    setSelectedPresetId(preset.id);
     setSelectedMasterPresetId(null);
     const isNasPreset = preset.id === 'nas_network';
     setCurrentJob((prev) => ({
@@ -189,7 +255,6 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
 
   const applyMasterPreset = (master: typeof ADVANCED_MASTER_PRESETS[0]) => {
     setSelectedMasterPresetId(master.id);
-    setSelectedPresetId('');
     setCurrentJob((prev) => ({
       ...prev,
       flags: {
@@ -200,6 +265,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   };
 
   const updateFlag = <K extends keyof RobocopyFlags>(key: K, value: RobocopyFlags[K]) => {
+    setSelectedMasterPresetId(null);
     setCurrentJob((prev) => ({
       ...prev,
       flags: {
@@ -210,6 +276,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   };
 
   const handleApplyPresetFlags = (partialFlags: Partial<RobocopyFlags>) => {
+    setSelectedMasterPresetId(null);
     setCurrentJob((prev) => ({
       ...prev,
       flags: {
@@ -222,6 +289,9 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   const [fileSearchTerm, setFileSearchTerm] = useState('');
   const [fileFilterTab, setFileFilterTab] = useState<'all' | 'included' | 'excluded'>('all');
   const [isInspectorExpanded, setIsInspectorExpanded] = useState(true);
+  const [nasDesignerNotice, setNasDesignerNotice] = useState<string | null>(null);
+  const [isNasPathEditorOpen, setIsNasPathEditorOpen] = useState(false);
+  const [nasPathDraft, setNasPathDraft] = useState('');
 
   // Drag and drop handlers with real file analysis
   const handleSourceDragOver = (e: React.DragEvent) => {
@@ -366,6 +436,68 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
               <span>실시간 테스트 실행</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Persistent Auto-Save Settings & Active Profile Header */}
+      <div className="p-4 rounded-2xl bg-slate-900/75 border border-slate-800 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-3">
+          <label htmlFor="job-profile-name" className="text-xs font-bold text-slate-300 whitespace-nowrap flex items-center space-x-1.5">
+            <Layers className="w-4 h-4 text-blue-400" />
+            <span>작업 프로필 이름</span>
+          </label>
+          <input
+            id="job-profile-name"
+            type="text"
+            value={currentJob.name}
+            onChange={(e) => setCurrentJob((prev) => ({ ...prev, name: e.target.value }))}
+            placeholder="백업 프로필 이름을 입력하세요"
+            className="flex-1 max-w-md px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
+          <div className="flex items-center space-x-3 px-3.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div className="text-left">
+              <div className="text-xs font-bold text-slate-200">Auto-save settings (설정 자동 저장)</div>
+              <div className="text-[11px] text-slate-400">
+                {autoSaveEnabled
+                  ? isAutoSaveDirty
+                    ? '변경 사항 감지됨 · 잠시 후 localStorage 자동 저장...'
+                    : lastAutoSavedAt
+                    ? `localStorage 자동 저장 완료 (${lastAutoSavedAt})`
+                    : '변경 시 localStorage에 주기적으로 자동 저장됨'
+                  : '자동 저장 꺼짐 (수동 저장만 동작)'}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoSaveEnabled}
+              aria-label="Auto-save settings"
+              data-testid="autosave-settings-toggle"
+              onClick={() => onToggleAutoSave?.(!autoSaveEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/60 ${
+                autoSaveEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                  autoSaveEnabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSaveJob}
+            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold transition-colors"
+            title="현재 백업 프로필 상태를 localStorage에 즉시 저장합니다."
+          >
+            <Save className="w-3.5 h-3.5 text-emerald-400" />
+            <span>지금 저장</span>
+          </button>
         </div>
       </div>
 
@@ -626,7 +758,8 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
                     nasAddress += '\\';
                   }
                   setCurrentJob(prev => ({ ...prev, targetPath: nasAddress }));
-                  alert(`백업 대상 폴더가 NAS 주소로 설정되었습니다:\n${nasAddress}`);
+                  setNasDesignerNotice(`백업 대상 폴더가 NAS 주소로 설정되었습니다: ${nasAddress}`);
+                  setTimeout(() => setNasDesignerNotice(null), 4000);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40 text-xs font-bold transition-colors flex items-center space-x-1"
                 title="NAS 네트워크 UNC 주소(\\192.168.219.112\data\)를 대상 폴더로 지정"
@@ -643,20 +776,8 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
                   if (defaultAddress.startsWith('\\\\') && !defaultAddress.endsWith('\\')) {
                     defaultAddress += '\\';
                   }
-                  const selected = prompt("NAS 백업 대상 폴더 경로를 입력하거나 지정하세요:\n(규칙: 끝에 역슬래시 \\ 자동 보장)", defaultAddress);
-                  if (selected && selected.trim()) {
-                    let formatted = selected.trim();
-                    if (!formatted.startsWith('\\\\')) {
-                      formatted = '\\\\' + formatted.replace(/^[/\\]+/, '');
-                    }
-                    const parts = formatted.replace(/^\\\\/, '').split(/[\\/]/).filter(Boolean);
-                    if (parts.length === 1) {
-                      formatted = `\\\\${parts[0]}\\data\\`;
-                    } else if (!formatted.endsWith('\\')) {
-                      formatted += '\\';
-                    }
-                    setCurrentJob(prev => ({ ...prev, targetPath: formatted }));
-                  }
+                  setNasPathDraft(defaultAddress);
+                  setIsNasPathEditorOpen(prev => !prev);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-colors flex items-center space-x-1"
                 title="NAS 네트워크 주소(\\192.168.219.112\data\) 내의 백업 대상 폴더 선택 및 지정"
@@ -690,6 +811,54 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
               </label>
             </div>
           </div>
+
+          {nasDesignerNotice && (
+            <div className="p-2.5 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-xs text-indigo-200 flex items-center justify-between animate-fadeIn">
+              <span>🌐 {nasDesignerNotice}</span>
+              <button type="button" onClick={() => setNasDesignerNotice(null)} className="text-indigo-300 hover:text-white font-bold px-1">✕</button>
+            </div>
+          )}
+
+          {isNasPathEditorOpen && (
+            <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-2 animate-fadeIn">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-emerald-300">🌐 NAS 백업 대상 폴더 경로 입력 (끝 역슬래시 \ 자동 보장)</span>
+                <button type="button" onClick={() => setIsNasPathEditorOpen(false)} className="text-slate-400 hover:text-white font-bold">✕</button>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={nasPathDraft}
+                  onChange={(e) => setNasPathDraft(e.target.value)}
+                  placeholder="예: \\192.168.219.112\data\"
+                  className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (nasPathDraft.trim()) {
+                      let formatted = nasPathDraft.trim();
+                      if (!formatted.startsWith('\\\\')) {
+                        formatted = '\\\\' + formatted.replace(/^[/\\]+/, '');
+                      }
+                      const parts = formatted.replace(/^\\\\/, '').split(/[\\/]/).filter(Boolean);
+                      if (parts.length === 1) {
+                        formatted = `\\\\${parts[0]}\\data\\`;
+                      } else if (!formatted.endsWith('\\')) {
+                        formatted += '\\';
+                      }
+                      setCurrentJob(prev => ({ ...prev, targetPath: formatted }));
+                      setNasDesignerNotice(`NAS 백업 대상 폴더가 적용되었습니다: ${formatted}`);
+                      setIsNasPathEditorOpen(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+                >
+                  적용
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3">
             <input

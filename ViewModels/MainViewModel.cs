@@ -25,7 +25,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.19.1 - High Performance Robocopy GUI & C# WPF Suite)
+    /// RoboBackup Studio MainViewModel (v2.20.5 - High Performance Robocopy GUI & Auto-Save Profile Engine)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public class MainViewModel : ViewModelBase
@@ -92,6 +92,29 @@ namespace RoboBackupStudio.ViewModels
         private string _currentSpeedText = "0.0 MB/s";
         private string _estimatedRemainingTimeText = "-";
         private Process? _currentProcess;
+        private CancellationTokenSource? _dryRunCts;
+        private TaskCompletionSource<bool>? _dryRunApprovalTcs;
+
+        // Safety & /L Dry-Run Pre-Verification State (v2.20.0)
+        private bool _isListOnly = false;
+        private bool _enableMirrorDryRunGuard = true;
+        private bool _isDryRunReviewOpen = false;
+        private bool _dryRunHasDeletions = false;
+        private string _dryRunSummaryHeadline = "";
+        private string _dryRunSummaryDetails = "";
+        private string _dryRunCopyCountText = "0개";
+        private string _dryRunDeleteCountText = "0개";
+        private string _dryRunDeletePreviewText = "";
+
+        // Persistent Auto-Save Settings State (v2.20.2)
+        private bool _isAutoSaveEnabled = true;
+        private string _autoSaveStatusText = "자동 저장 대기 중";
+        private bool _hasPendingAutoSave = false;
+        private bool _isHydratingAutoSave = false;
+        private bool _isViewModelInitialized = false;
+        private DateTime _lastProfileChangeUtc = DateTime.MinValue;
+        private readonly System.Windows.Threading.DispatcherTimer _autoSaveTimer;
+        private readonly object _autoSaveFileLock = new object();
 
         // Live Realtime Metrics & Interruption Recovery (New v2.11.7)
         private DateTime _syncStartTime = DateTime.Now;
@@ -142,6 +165,68 @@ namespace RoboBackupStudio.ViewModels
         }
 
         public string SummaryToggleText => IsSummaryExpanded ? "🔼 접기" : "🔽 펼치기";
+
+        public bool IsListOnly
+        {
+            get => _isListOnly;
+            set
+            {
+                if (_isListOnly != value)
+                {
+                    _isListOnly = value;
+                    OnPropertyChanged();
+                    UpdateCommand();
+                }
+            }
+        }
+
+        public bool EnableMirrorDryRunGuard
+        {
+            get => _enableMirrorDryRunGuard;
+            set { _enableMirrorDryRunGuard = value; OnPropertyChanged(); }
+        }
+
+        public bool IsDryRunReviewOpen
+        {
+            get => _isDryRunReviewOpen;
+            set { _isDryRunReviewOpen = value; OnPropertyChanged(); }
+        }
+
+        public bool DryRunHasDeletions
+        {
+            get => _dryRunHasDeletions;
+            set { _dryRunHasDeletions = value; OnPropertyChanged(); }
+        }
+
+        public string DryRunSummaryHeadline
+        {
+            get => _dryRunSummaryHeadline;
+            set { _dryRunSummaryHeadline = value; OnPropertyChanged(); }
+        }
+
+        public string DryRunSummaryDetails
+        {
+            get => _dryRunSummaryDetails;
+            set { _dryRunSummaryDetails = value; OnPropertyChanged(); }
+        }
+
+        public string DryRunCopyCountText
+        {
+            get => _dryRunCopyCountText;
+            set { _dryRunCopyCountText = value; OnPropertyChanged(); }
+        }
+
+        public string DryRunDeleteCountText
+        {
+            get => _dryRunDeleteCountText;
+            set { _dryRunDeleteCountText = value; OnPropertyChanged(); }
+        }
+
+        public string DryRunDeletePreviewText
+        {
+            get => _dryRunDeletePreviewText;
+            set { _dryRunDeletePreviewText = value; OnPropertyChanged(); }
+        }
 
         public bool IsAutoScrollEnabled
         {
@@ -385,6 +470,9 @@ namespace RoboBackupStudio.ViewModels
 
             // Command Registrations
             RunCommand = new RelayCommand(async _ => await RunRobocopyAsync(), _ => !IsRobocopyRunning);
+            RunDryRunCommand = new RelayCommand(async _ => await RunDryRunPreviewAsync(), _ => !IsRobocopyRunning);
+            ConfirmDryRunProceedCommand = new RelayCommand(_ => { IsDryRunReviewOpen = false; _dryRunApprovalTcs?.TrySetResult(true); });
+            CancelDryRunProceedCommand = new RelayCommand(_ => { IsDryRunReviewOpen = false; _dryRunApprovalTcs?.TrySetResult(false); });
             StopCommand = new RelayCommand(_ => StopRobocopy(), _ => IsRobocopyRunning);
             TogglePauseRobocopyCommand = new RelayCommand(_ => TogglePauseRobocopy(), _ => IsRobocopyRunning);
             DismissBusyOverlayCommand = new RelayCommand(_ => { IsBusy = false; IsNasBusy = false; });
@@ -502,12 +590,13 @@ namespace RoboBackupStudio.ViewModels
             WizardRunSimulationCommand = new RelayCommand(async _ => await RunWizardSimulationAsync(), _ => !WizardIsSimulating);
             WizardApplyToMainJobCommand = new RelayCommand(_ => ApplyWizardSettingsToMainJob());
 
-            // Easy Backup Wizard Commands (v2.12.0)
+            // Easy Backup Wizard Commands (v2.12.0 & v2.20.5 NAS Pre-Auth)
             OpenEasyWizardCommand = new RelayCommand(_ => OpenEasyWizard());
             CloseEasyWizardCommand = new RelayCommand(_ => IsEasyWizardOpen = false);
             EasyWizardSelectPurposeCommand = new RelayCommand(param => SelectEasyWizardPurpose(param?.ToString() ?? "usb"));
             EasyWizardBrowseSourceCommand = new RelayCommand(_ => BrowseEasyWizardSource());
-            EasyWizardBrowseTargetCommand = new RelayCommand(_ => BrowseEasyWizardTarget());
+            EasyWizardBrowseTargetCommand = new RelayCommand(async _ => await BrowseEasyWizardTargetAsync());
+            EasyWizardTestNasCommand = new RelayCommand(async _ => await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: true), _ => !EasyWizardIsTestingNas);
             EasyWizardNextStepCommand = new RelayCommand(async _ => await EasyWizardNextStepAsync());
             EasyWizardPrevStepCommand = new RelayCommand(_ => { if (EasyWizardStep > 1) EasyWizardStep--; });
             EasyWizardRunSimCommand = new RelayCommand(async _ => await RunEasyWizardSimulationAsync(), _ => !EasyWizardIsSimulating);
@@ -527,12 +616,31 @@ namespace RoboBackupStudio.ViewModels
             ExportTelemetryJsonCommand = new RelayCommand(_ => ExportTelemetryJson());
             SwitchToAnalyticsTabCommand = new RelayCommand(_ => SelectedTabIndex = 2);
 
+            // Auto-Save Profile Command & Periodic Timer (v2.20.2)
+            SaveProfileNowCommand = new RelayCommand(_ => SaveProfileSnapshotNow(isManual: true));
+            _autoSaveTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(5)
+            };
+            _autoSaveTimer.Tick += (_, _) =>
+            {
+                if (_isViewModelInitialized && IsAutoSaveEnabled && _hasPendingAutoSave &&
+                    (DateTime.UtcNow - _lastProfileChangeUtc).TotalMilliseconds >= 800)
+                {
+                    SaveProfileSnapshotNow(isManual: false);
+                }
+            };
+            _autoSaveTimer.Start();
+
             HoursList = Enumerable.Range(0, 24).Select(h => $"{h:D2}시 ({h}시)").ToList();
             MinutesList = Enumerable.Range(0, 60).Where(m => m % 5 == 0).Select(m => $"{m:D2}분").ToList();
 
+            LoadAutoSaveProfile();
             InitializeThemes();
+            ApplyLoadedAutoSaveTheme();
             InitializeSampleTelemetry();
             UpdateCommand();
+            _isViewModelInitialized = true;
 
             // Asynchronously run initial background checks to ensure UI renders instantly without blocking
             Task.Run(async () =>
@@ -596,31 +704,73 @@ namespace RoboBackupStudio.ViewModels
         public bool IsMir
         {
             get => _isMir;
-            set { _isMir = value; OnPropertyChanged(); UpdateCommand(); OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty)); }
+            set
+            {
+                _isMir = value;
+                if (value)
+                {
+                    _isE = false;
+                    _isS = false;
+                    OnPropertyChanged(nameof(IsE));
+                    OnPropertyChanged(nameof(IsS));
+                    OnPropertyChanged(nameof(IsCopySubdirectoriesNoEmpty));
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty));
+                UpdateCommand();
+            }
         }
 
         public bool IsE
         {
             get => _isE;
-            set { _isE = value; OnPropertyChanged(); UpdateCommand(); OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty)); }
+            set
+            {
+                _isE = value;
+                if (value)
+                {
+                    _isMir = false;
+                    _isS = false;
+                    OnPropertyChanged(nameof(IsMir));
+                    OnPropertyChanged(nameof(IsS));
+                    OnPropertyChanged(nameof(IsCopySubdirectoriesNoEmpty));
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty));
+                UpdateCommand();
+            }
         }
 
         public bool IsS
         {
             get => _isS;
-            set { _isS = value; OnPropertyChanged(); UpdateCommand(); OnPropertyChanged(nameof(IsCopySubdirectoriesNoEmpty)); }
+            set
+            {
+                _isS = value;
+                if (value)
+                {
+                    _isMir = false;
+                    _isE = false;
+                    OnPropertyChanged(nameof(IsMir));
+                    OnPropertyChanged(nameof(IsE));
+                    OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty));
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCopySubdirectoriesNoEmpty));
+                UpdateCommand();
+            }
         }
 
         public bool IsCopySubdirectoriesWithEmpty
         {
-            get => IsE || IsMir;
-            set { IsE = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsCopySubdirectoriesWithEmpty)); }
+            get => IsE;
+            set { IsE = value; OnPropertyChanged(); }
         }
 
         public bool IsCopySubdirectoriesNoEmpty
         {
             get => IsS;
-            set { IsS = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsCopySubdirectoriesNoEmpty)); }
+            set { IsS = value; OnPropertyChanged(); }
         }
 
         public bool IsXc
@@ -632,7 +782,14 @@ namespace RoboBackupStudio.ViewModels
         public bool IsMt16
         {
             get => _isMt16;
-            set { _isMt16 = value; OnPropertyChanged(); UpdateCommand(); }
+            set
+            {
+                _isMt16 = value;
+                _threads = value ? 16 : 1;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Threads));
+                UpdateCommand();
+            }
         }
 
         public bool IsZb
@@ -1744,6 +1901,40 @@ namespace RoboBackupStudio.ViewModels
         // Windows Defender Firewall Management Commands (v2.11.1)
         public ICommand RegisterFirewallCommand { get; }
         public ICommand UnregisterFirewallCommand { get; }
+        public ICommand SaveProfileNowCommand { get; }
+
+        public bool IsAutoSaveEnabled
+        {
+            get => _isAutoSaveEnabled;
+            set
+            {
+                if (_isAutoSaveEnabled != value)
+                {
+                    _isAutoSaveEnabled = value;
+                    OnPropertyChanged();
+                    if (!_isHydratingAutoSave)
+                    {
+                        if (value)
+                        {
+                            SaveProfileSnapshotNow(isManual: false);
+                        }
+                        else
+                        {
+                            _hasPendingAutoSave = false;
+                            AutoSaveStatusText = "자동 저장 꺼짐 (수동 저장만 동작)";
+                            PersistAutoSavePreferenceOnly(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        public string AutoSaveStatusText
+        {
+            get => _autoSaveStatusText;
+            set { _autoSaveStatusText = value; OnPropertyChanged(); }
+        }
+
         public ICommand CheckFirewallStatusCommand { get; }
 
         #region Dynamic Application Version & Windows Defender Firewall Integration (v2.11.1)
@@ -1767,7 +1958,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.17.2";
+            return "v2.20.5";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -2308,32 +2499,52 @@ namespace RoboBackupStudio.ViewModels
                 IsBusy = true;
                 BusyMessage = "Windows 방화벽에 버전 정보 포함 앱 예외 규칙 등록 중...";
 
+                string safeExe = exePath.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                string safeInRule = FirewallInboundRuleName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                string safeOutRule = FirewallOutboundRuleName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                string descIn = $"{FirewallRuleBaseName.Replace("\"", "")} High-Speed Robocopy Inbound Network Access";
+                string descOut = $"{FirewallRuleBaseName.Replace("\"", "")} High-Speed Robocopy Outbound Network Access";
+
+                async Task RunNetshAsync(params string[] netshArgs)
+                {
+                    if (IsAdmin)
+                    {
+                        var psi = new ProcessStartInfo("netsh.exe")
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        foreach (var a in netshArgs) psi.ArgumentList.Add(a);
+                        using var p = Process.Start(psi);
+                        if (p != null) await p.WaitForExitAsync();
+                    }
+                    else
+                    {
+                        string joined = string.Join(" ", netshArgs.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+                        var psi = new ProcessStartInfo("netsh.exe", joined)
+                        {
+                            Verb = "runas",
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        using var p = Process.Start(psi);
+                        if (p != null) await p.WaitForExitAsync();
+                    }
+                }
+
                 // 1. Delete any existing matching rule first to prevent duplicates
                 try
                 {
-                    var psiDelIn = new ProcessStartInfo("netsh.exe", $"advfirewall firewall delete rule name=\"{FirewallInboundRuleName}\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                    using var p1 = Process.Start(psiDelIn);
-                    if (p1 != null) await p1.WaitForExitAsync();
-
-                    var psiDelOut = new ProcessStartInfo("netsh.exe", $"advfirewall firewall delete rule name=\"{FirewallOutboundRuleName}\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                    using var p2 = Process.Start(psiDelOut);
-                    if (p2 != null) await p2.WaitForExitAsync();
+                    await RunNetshAsync("advfirewall", "firewall", "delete", "rule", $"name={safeInRule}");
+                    await RunNetshAsync("advfirewall", "firewall", "delete", "rule", $"name={safeOutRule}");
                 }
                 catch { }
 
                 // 2. Add Inbound Rule with explicit version in name
-                string descIn = $"{FirewallRuleBaseName} High-Speed Robocopy Inbound Network Access";
-                string argsIn = $"advfirewall firewall add rule name=\"{FirewallInboundRuleName}\" dir=in action=allow program=\"{exePath}\" enable=yes profile=any description=\"{descIn}\"";
-                var psiAddIn = new ProcessStartInfo("netsh.exe", argsIn) { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                using var pAddIn = Process.Start(psiAddIn);
-                if (pAddIn != null) await pAddIn.WaitForExitAsync();
+                await RunNetshAsync("advfirewall", "firewall", "add", "rule", $"name={safeInRule}", "dir=in", "action=allow", $"program={safeExe}", "enable=yes", "profile=any", $"description={descIn}");
 
                 // 3. Add Outbound Rule with explicit version in name
-                string descOut = $"{FirewallRuleBaseName} High-Speed Robocopy Outbound Network Access";
-                string argsOut = $"advfirewall firewall add rule name=\"{FirewallOutboundRuleName}\" dir=out action=allow program=\"{exePath}\" enable=yes profile=any description=\"{descOut}\"";
-                var psiAddOut = new ProcessStartInfo("netsh.exe", argsOut) { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                using var pAddOut = Process.Start(psiAddOut);
-                if (pAddOut != null) await pAddOut.WaitForExitAsync();
+                await RunNetshAsync("advfirewall", "firewall", "add", "rule", $"name={safeOutRule}", "dir=out", "action=allow", $"program={safeExe}", "enable=yes", "profile=any", $"description={descOut}");
 
                 await Task.Delay(600);
                 CheckFirewallStatus(false);
@@ -2377,13 +2588,41 @@ namespace RoboBackupStudio.ViewModels
                 IsBusy = true;
                 BusyMessage = "Windows 방화벽 예외 규칙 삭제 중...";
 
-                var psiDelIn = new ProcessStartInfo("netsh.exe", $"advfirewall firewall delete rule name=\"{FirewallInboundRuleName}\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                using var p1 = Process.Start(psiDelIn);
-                if (p1 != null) await p1.WaitForExitAsync();
+                string safeInRule = FirewallInboundRuleName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                string safeOutRule = FirewallOutboundRuleName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
 
-                var psiDelOut = new ProcessStartInfo("netsh.exe", $"advfirewall firewall delete rule name=\"{FirewallOutboundRuleName}\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-                using var p2 = Process.Start(psiDelOut);
-                if (p2 != null) await p2.WaitForExitAsync();
+                async Task DeleteRuleAsync(string ruleName)
+                {
+                    if (IsAdmin)
+                    {
+                        var psi = new ProcessStartInfo("netsh.exe")
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        psi.ArgumentList.Add("advfirewall");
+                        psi.ArgumentList.Add("firewall");
+                        psi.ArgumentList.Add("delete");
+                        psi.ArgumentList.Add("rule");
+                        psi.ArgumentList.Add($"name={ruleName}");
+                        using var p = Process.Start(psi);
+                        if (p != null) await p.WaitForExitAsync();
+                    }
+                    else
+                    {
+                        var psi = new ProcessStartInfo("netsh.exe", $"advfirewall firewall delete rule name=\"{ruleName}\"")
+                        {
+                            Verb = "runas",
+                            UseShellExecute = true,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        using var p = Process.Start(psi);
+                        if (p != null) await p.WaitForExitAsync();
+                    }
+                }
+
+                await DeleteRuleAsync(safeInRule);
+                await DeleteRuleAsync(safeOutRule);
 
                 await Task.Delay(500);
                 CheckFirewallStatus(false);
@@ -2487,9 +2726,10 @@ namespace RoboBackupStudio.ViewModels
 
         public async Task EnqueueServiceJobAsync()
         {
-            if (string.IsNullOrWhiteSpace(SourcePath) || string.IsNullOrWhiteSpace(DestinationPath))
+            var validation = BackupSafetyValidator.ValidatePaths(SourcePath, DestinationPath, IsMir);
+            if (!validation.IsValid)
             {
-                MessageBox.Show("원본 폴더와 대상 폴더 경로를 먼저 지정해주세요.", "경고", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"⚠️ 서비스 큐 작업 경로 안전 검증 실패:\n\n{validation.GetSummaryMessage()}", "경고", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -2504,9 +2744,15 @@ namespace RoboBackupStudio.ViewModels
                         Directory.CreateDirectory(queueDir);
                     }
 
-                    string taskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "ManualJob" : BackupTaskName;
-                    string fileName = $"Job_{DateTime.Now:yyyyMMdd_HHmmss}_{taskName}.bat";
+                    string rawTaskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "ManualJob" : BackupTaskName.Trim();
+                    string taskName = rawTaskName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                    string safeTaskName = string.Concat(taskName.Split(Path.GetInvalidFileNameChars()));
+                    if (string.IsNullOrWhiteSpace(safeTaskName)) safeTaskName = "ManualJob";
+
+                    string fileName = $"Job_{DateTime.Now:yyyyMMdd_HHmmss}_{safeTaskName}.bat";
                     string jobBatPath = Path.Combine(queueDir, fileName);
+
+                    UpdateCommand();
 
                     string srcDrive = "";
                     string srcRelative = "";
@@ -2524,61 +2770,83 @@ namespace RoboBackupStudio.ViewModels
 
                     string vssPreamble = "";
                     string vssPostamble = "";
-                    string batchRobocopyCmd = RobocopyCommand;
+                    string batchRobocopyCmd = RobocopyCommandBuilder.EscapeBatchCommandLine(RobocopyCommand);
 
                     if (IsServiceAutoVssEnabled && !string.IsNullOrWhiteSpace(srcDrive) && srcDrive.Length == 2 && srcDrive[1] == ':')
                     {
+                        string safeRel = RobocopyCommandBuilder.EscapeBatchCommandLine(srcRelative);
+                        string safeSrcFallback = RobocopyCommandBuilder.EscapeBatchCommandLine(SourcePath);
+                        string vssSourceValue = string.IsNullOrEmpty(safeRel) ? "!VSS_LINK!" : $"!VSS_LINK!\\{safeRel}";
                         vssPreamble =
                             ":: --------------------------------------------------------------------\r\n" +
                             $":: [VSS Auto Pre-flight Engine] Create Volume Shadow Snapshot for {srcDrive}\r\n" +
                             ":: --------------------------------------------------------------------\r\n" +
                             $"echo [ROBOBACKUP] [VSS] Requesting Volume Shadow Copy snapshot for {srcDrive}...\r\n" +
-                            "set SHADOW_ID=\r\n" +
-                            "set SHADOW_VOL=\r\n" +
-                            $"for /f \"tokens=1,* delims=: \" %%A in ('vssadmin create shadow /for={srcDrive}') do (\r\n" +
-                            "    if /i \"%%A\"==\"Shadow Copy ID\" set SHADOW_ID=%%B\r\n" +
-                            "    if /i \"%%A\"==\"Shadow Copy Volume Name\" set SHADOW_VOL=%%B\r\n" +
+                            "set \"SHADOW_ID=\"\r\n" +
+                            "set \"SHADOW_VOL=\"\r\n" +
+                            "set \"VSS_LINK=\"\r\n" +
+                            $"for /f \"tokens=1,* delims=:\" %%A in ('vssadmin create shadow /for={srcDrive} 2^>nul') do (\r\n" +
+                            "    set \"VSS_KEY=%%~A\"\r\n" +
+                            "    set \"VSS_VAL=%%~B\"\r\n" +
+                            "    for /f \"tokens=* delims= \" %%V in (\"!VSS_VAL!\") do set \"VSS_VAL=%%V\"\r\n" +
+                            "    echo \"!VSS_KEY!\" | findstr /i /c:\"Shadow Copy ID\" /c:\"섀도 복사본 ID\" >nul && set \"SHADOW_ID=!VSS_VAL!\"\r\n" +
+                            "    echo \"!VSS_KEY!\" | findstr /i /c:\"Shadow Copy Volume Name\" /c:\"섀도 복사본 볼륨\" >nul && set \"SHADOW_VOL=!VSS_VAL!\"\r\n" +
                             ")\r\n" +
+                            $"set \"ROBO_SRC={safeSrcFallback}\"\r\n" +
                             "if defined SHADOW_VOL (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Snapshot mounted successfully: %SHADOW_VOL%\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Point-in-time consistency & zero-lock backup active.\r\n" +
-                            $"   set \"ROBO_SRC=%SHADOW_VOL%\\{srcRelative}\"\r\n" +
+                            "    set \"VSS_LINK=%TEMP%\\RoboVss_%RANDOM%_%RANDOM%\"\r\n" +
+                            "    mklink /d \"!VSS_LINK!\" \"!SHADOW_VOL!\\\" >nul 2>&1\r\n" +
+                            "    if exist \"!VSS_LINK!\\\" (\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Snapshot mounted successfully: !VSS_LINK!\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Point-in-time consistency active.\r\n" +
+                            $"        set \"ROBO_SRC={vssSourceValue}\"\r\n" +
+                            "    ) else (\r\n" +
+                            "        set \"VSS_LINK=\"\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Warning: Mount junction failed, standard volume fallback active.\r\n" +
+                            "    )\r\n" +
                             ") else (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Warning: Standard volume fallback active.\r\n" +
-                            $"   set \"ROBO_SRC={SourcePath}\"\r\n" +
+                            "    echo [ROBOBACKUP] [VSS] Warning: Snapshot creation skipped, standard volume fallback active.\r\n" +
                             ")\r\n" +
                             "echo.\r\n";
 
-                        string formattedSource = FormatRobocopyPath(SourcePath, "C:\\SourcePath");
+                        string formattedSource = RobocopyCommandBuilder.EscapeBatchCommandLine(FormatRobocopyPath(SourcePath, "C:\\SourcePath"));
                         if (batchRobocopyCmd.Contains(formattedSource))
                         {
-                            batchRobocopyCmd = batchRobocopyCmd.Replace(formattedSource, "\"%ROBO_SRC%\"");
+                            batchRobocopyCmd = batchRobocopyCmd.Replace(formattedSource, "\"!ROBO_SRC!\"");
                         }
 
                         vssPostamble =
                             "\r\n:: --------------------------------------------------------------------\r\n" +
                             ":: [VSS Cleanup] Automatic Shadow Copy Release & Storage Reclaim\r\n" +
                             ":: --------------------------------------------------------------------\r\n" +
+                            "if defined VSS_LINK (\r\n" +
+                            "    rmdir \"!VSS_LINK!\" >nul 2>&1\r\n" +
+                            ")\r\n" +
                             "if defined SHADOW_ID (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Reclaiming storage - Deleting temporary shadow snapshot %SHADOW_ID%...\r\n" +
-                            "    vssadmin delete shadows /shadow=%SHADOW_ID% /quiet >nul 2>&1\r\n" +
+                            "    echo [ROBOBACKUP] [VSS] Reclaiming storage - Deleting temporary shadow snapshot !SHADOW_ID!...\r\n" +
+                            "    vssadmin delete shadows /shadow=!SHADOW_ID! /quiet >nul 2>&1\r\n" +
                             "    echo [ROBOBACKUP] [VSS] Shadow snapshot released safely.\r\n" +
                             ")\r\n";
                     }
 
+                    string safeEchoTask = RobocopyCommandBuilder.EscapeBatchEchoText(taskName);
+                    string safeEchoSrc = RobocopyCommandBuilder.EscapeBatchEchoText(SourcePath);
+                    string safeEchoDst = RobocopyCommandBuilder.EscapeBatchEchoText(DestinationPath);
+
                     string batContent = "@echo off\r\n" +
+                                        "setlocal enabledelayedexpansion\r\n" +
                                         "chcp 65001 >nul\r\n" +
                                         ":: ====================================================================\r\n" +
                                         $":: [RoboBackup Studio] Windows Service Queued Job Execution Batch\r\n" +
-                                        $":: Task Name   : {taskName}\r\n" +
+                                        $":: Task Name   : {safeEchoTask}\r\n" +
                                         $":: Enqueued At : {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n" +
-                                        $":: Source Path : {SourcePath}\r\n" +
-                                        $":: Target Path : {DestinationPath}\r\n" +
+                                        $":: Source Path : {safeEchoSrc}\r\n" +
+                                        $":: Target Path : {safeEchoDst}\r\n" +
                                         ":: ====================================================================\r\n" +
                                         "echo [ROBOBACKUP] ====================================================\r\n" +
-                                        $"echo [ROBOBACKUP] Starting Windows Service queued backup: {taskName}\r\n" +
-                                        $"echo [ROBOBACKUP] Source : {SourcePath}\r\n" +
-                                        $"echo [ROBOBACKUP] Target : {DestinationPath}\r\n" +
+                                        $"echo [ROBOBACKUP] Starting Windows Service queued backup: {safeEchoTask}\r\n" +
+                                        $"echo [ROBOBACKUP] Source : {safeEchoSrc}\r\n" +
+                                        $"echo [ROBOBACKUP] Target : {safeEchoDst}\r\n" +
                                         "echo [ROBOBACKUP] Time   : %DATE% %TIME%\r\n" +
                                         "echo [ROBOBACKUP] ====================================================\r\n" +
                                         "echo.\r\n\r\n" +
@@ -2588,13 +2856,12 @@ namespace RoboBackupStudio.ViewModels
                                         vssPostamble +
                                         "echo.\r\n" +
                                         "echo [ROBOCOPY RESULT] Exit Code: %RC_EXIT%\r\n" +
-                                        "if %RC_EXIT% LEQ 7 (\r\n" +
+                                        "if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7 (\r\n" +
                                         "    echo [SUCCESS] Queued backup completed successfully (Code: %RC_EXIT%).\r\n" +
                                         "    exit /b 0\r\n" +
-                                        ") else (\r\n" +
-                                        "    echo [ERROR] Queued backup encountered errors (Code: %RC_EXIT%).\r\n" +
-                                        "    exit /b %RC_EXIT%\r\n" +
-                                        ")\r\n";
+                                        ")\r\n" +
+                                        "echo [ERROR] Queued backup encountered errors (Code: %RC_EXIT%).\r\n" +
+                                        "exit /b %RC_EXIT%\r\n";
 
                     File.WriteAllText(jobBatPath, batContent, new UTF8Encoding(false));
 
@@ -2672,6 +2939,12 @@ namespace RoboBackupStudio.ViewModels
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CurrentTheme));
                     NotifyThemeVisuals();
+                    if (_isViewModelInitialized && !_isHydratingAutoSave && IsAutoSaveEnabled)
+                    {
+                        _hasPendingAutoSave = true;
+                        _lastProfileChangeUtc = DateTime.UtcNow;
+                        AutoSaveStatusText = "변경 사항 감지됨 · 잠시 후 자동 저장...";
+                    }
                 }
             }
         }
@@ -2850,6 +3123,9 @@ namespace RoboBackupStudio.ViewModels
 
         // Commands
         public ICommand RunCommand { get; }
+        public ICommand RunDryRunCommand { get; }
+        public ICommand ConfirmDryRunProceedCommand { get; }
+        public ICommand CancelDryRunProceedCommand { get; }
         public ICommand StartBackupCommand => RunCommand;
         public ICommand StopCommand { get; }
         public ICommand TogglePauseRobocopyCommand { get; }
@@ -3107,144 +3383,329 @@ namespace RoboBackupStudio.ViewModels
         /// </summary>
         public static string FormatRobocopyPath(string? path, string defaultFallback = "")
         {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return string.IsNullOrEmpty(defaultFallback) ? "\"\"" : $"\"{defaultFallback}\"";
-            }
+            return RobocopyCommandBuilder.FormatRobocopyPath(path, defaultFallback);
+        }
 
-            string clean = path.Trim();
-            if (clean.StartsWith("\"") && clean.EndsWith("\"") && clean.Length >= 2)
+        public RobocopyCommandBuilder.RobocopyCommandOptions BuildCommandOptions(bool? forceListOnly = null)
+        {
+            return new RobocopyCommandBuilder.RobocopyCommandOptions
             {
-                clean = clean.Substring(1, clean.Length - 2).Trim();
-            }
-
-            if (clean.EndsWith("\\") || clean.EndsWith("/"))
-            {
-                // 드라이브 루트(예: C:\ 또는 D:/)인 경우
-                if (clean.Length == 3 && char.IsLetter(clean[0]) && clean[1] == ':')
-                {
-                    return $"\"{clean[0]}:\\\\\"";
-                }
-                else
-                {
-                    // 일반 폴더 및 UNC 공유 경로는 끝의 백슬래시/슬래시를 제거하여 Windows CLI \" 이스케이프 오류 방지
-                    clean = clean.TrimEnd('\\', '/');
-                }
-            }
-
-            return $"\"{clean}\"";
+                SourcePath = SourcePath,
+                DestinationPath = DestinationPath,
+                IsMir = IsMir,
+                IsE = IsE,
+                IsS = IsS,
+                Threads = Threads,
+                IsMt16 = IsMt16,
+                IsZb = IsZb,
+                IsFft = IsFft,
+                IsXo = IsXo,
+                IsNp = IsNp,
+                IsCopyAll = IsCopyAll,
+                IsCopySec = IsCopySec,
+                IsSecFix = IsSecFix,
+                IsTimFix = IsTimFix,
+                IsNoOffload = IsNoOffload,
+                Ipg = Ipg,
+                IsExcludeJunctions = IsExcludeJunctions,
+                IsCopySymlink = IsCopySymlink,
+                IsCopyJunction = IsCopyJunction,
+                IsExcludeNewer = IsExcludeNewer,
+                IsExcludeChanged = IsExcludeChanged,
+                IsExcludeSame = IsExcludeSame,
+                IsExcludeExtra = IsExcludeExtra,
+                IsExcludeLonely = IsExcludeLonely,
+                MinFileSizeMb = MinFileSizeMb,
+                MaxFileSizeMb = MaxFileSizeMb,
+                MinFileAgeDays = MinFileAgeDays,
+                MaxFileAgeDays = MaxFileAgeDays,
+                MonitorCount = MonitorCount,
+                MonitorMinutes = MonitorMinutes,
+                RunHoursWindow = RunHoursWindow,
+                IsPerFileTimeCheck = IsPerFileTimeCheck,
+                IsFatNames = IsFatNames,
+                IsIncludeTimestamps = IsIncludeTimestamps,
+                IsFullPathNames = IsFullPathNames,
+                IsBytesLogging = IsBytesLogging,
+                RetryCount = RetryCount,
+                WaitTime = WaitTime,
+                ExcludedFiles = ExcludedFiles,
+                ExcludedDirs = ExcludedDirs,
+                IsListOnly = forceListOnly ?? IsListOnly
+            };
         }
 
         public void UpdateCommand()
         {
-            var sb = new StringBuilder("robocopy ");
-            sb.Append($"{FormatRobocopyPath(SourcePath, "C:\\SourcePath")} ");
-            sb.Append($"{FormatRobocopyPath(DestinationPath, "D:\\BackupPath")}");
-
-            if (IsMir) sb.Append(" /MIR");
-            else if (IsE) sb.Append(" /E");
-            else if (IsS) sb.Append(" /S");
-            
-            // Threads 및 IsMt16 중복 플래그 방지
-            if (Threads > 1)
+            RobocopyCommand = RobocopyCommandBuilder.BuildFullCommand(BuildCommandOptions());
+            if (_isViewModelInitialized && !_isHydratingAutoSave && IsAutoSaveEnabled)
             {
-                sb.Append($" /MT:{Threads}");
+                _hasPendingAutoSave = true;
+                _lastProfileChangeUtc = DateTime.UtcNow;
+                AutoSaveStatusText = "변경 사항 감지됨 · 잠시 후 자동 저장...";
             }
-            else if (IsMt16)
+        }
+
+        private static string GetAutoSaveFilePath()
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RoboBackupStudio");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "autosave_profile.json");
+        }
+
+        private void LoadAutoSaveProfile()
+        {
+            try
             {
-                sb.Append(" /MT:16");
-            }
-
-            if (IsZb) sb.Append(" /ZB");
-            if (IsFft) sb.Append(" /FFT");
-            if (IsXo) sb.Append(" /XO");
-            if (IsNp) sb.Append(" /NP");
-
-            // Enterprise & Advanced Flags (v1.5.0)
-            if (IsCopyAll) sb.Append(" /COPYALL");
-            else if (IsCopySec) sb.Append(" /SEC");
-            if (IsSecFix) sb.Append(" /SECFIX");
-            if (IsTimFix) sb.Append(" /TIMFIX");
-            if (IsNoOffload) sb.Append(" /NOOFFLOAD");
-
-            if (Ipg > 0) sb.Append($" /IPG:{Ipg}");
-            if (Threads > 0) sb.Append($" /MT:{Threads}");
-
-            if (IsExcludeJunctions) sb.Append(" /XJ");
-            if (IsCopySymlink) sb.Append(" /SL");
-            if (IsCopyJunction) sb.Append(" /SJ");
-
-            if (IsExcludeNewer) sb.Append(" /XN");
-            if (IsExcludeChanged) sb.Append(" /XC");
-            if (IsExcludeSame) sb.Append(" /XU");
-            if (IsExcludeExtra) sb.Append(" /XX");
-            if (IsExcludeLonely) sb.Append(" /XL");
-
-            if (MinFileSizeMb > 0) sb.Append($" /MIN:{MinFileSizeMb * 1024L * 1024L}");
-            if (MaxFileSizeMb > 0) sb.Append($" /MAX:{MaxFileSizeMb * 1024L * 1024L}");
-            if (MinFileAgeDays > 0) sb.Append($" /MINAGE:{MinFileAgeDays}");
-            if (MaxFileAgeDays > 0) sb.Append($" /MAXAGE:{MaxFileAgeDays}");
-
-            if (MonitorCount > 0) sb.Append($" /MON:{MonitorCount}");
-            if (MonitorMinutes > 0) sb.Append($" /MOT:{MonitorMinutes}");
-            if (!string.IsNullOrWhiteSpace(RunHoursWindow)) sb.Append($" /RH:{RunHoursWindow.Trim()}");
-            if (IsPerFileTimeCheck) sb.Append(" /PF");
-
-            if (IsFatNames) sb.Append(" /FAT");
-            if (IsIncludeTimestamps) sb.Append(" /TS");
-            if (IsFullPathNames) sb.Append(" /FP");
-            if (IsBytesLogging) sb.Append(" /BYTES");
-
-            if (RetryCount >= 0) sb.Append($" /R:{RetryCount}");
-            if (WaitTime >= 0) sb.Append($" /W:{WaitTime}");
-
-            if (!string.IsNullOrWhiteSpace(ExcludedFiles))
-            {
-                var files = ExcludedFiles.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-                                         .Select(x => x.Trim())
-                                         .Where(x => !string.IsNullOrEmpty(x));
-                if (files.Any())
+                string path = GetAutoSaveFilePath();
+                if (!File.Exists(path))
                 {
-                    sb.Append(" /XF " + string.Join(" ", files));
+                    AutoSaveStatusText = IsAutoSaveEnabled ? "자동 저장 활성 (로컬 프로필 감시 중)" : "자동 저장 꺼짐";
+                    return;
+                }
+
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                var snap = JsonSerializer.Deserialize<AutoSaveProfileSnapshot>(json);
+                if (snap == null) return;
+
+                _isHydratingAutoSave = true;
+                try
+                {
+                    _isAutoSaveEnabled = snap.AutoSaveEnabled;
+                    OnPropertyChanged(nameof(IsAutoSaveEnabled));
+
+                    if (snap.AutoSaveEnabled)
+                    {
+                        if (!string.IsNullOrWhiteSpace(snap.SourcePath)) _sourcePath = snap.SourcePath;
+                        if (!string.IsNullOrWhiteSpace(snap.DestinationPath)) _destinationPath = snap.DestinationPath;
+                        _isMir = snap.IsMir;
+                        _isE = snap.IsE;
+                        _isS = snap.IsS;
+                        _isMt16 = snap.IsMt16;
+                        _threads = Math.Clamp(snap.Threads <= 0 ? 16 : snap.Threads, 1, 128);
+                        _isZb = snap.IsZb;
+                        _isFft = snap.IsFft;
+                        _isXo = snap.IsXo;
+                        _isNp = snap.IsNp;
+                        _retryCount = Math.Max(0, snap.RetryCount);
+                        _waitTime = Math.Max(0, snap.WaitTime);
+                        if (snap.ExcludedFiles != null) _excludedFiles = snap.ExcludedFiles;
+                        if (snap.ExcludedDirs != null) _excludedDirs = snap.ExcludedDirs;
+                        _isCopyAll = snap.IsCopyAll;
+                        _isCopySec = snap.IsCopySec;
+                        _isSecFix = snap.IsSecFix;
+                        _isTimFix = snap.IsTimFix;
+                        _isNoOffload = snap.IsNoOffload;
+                        _ipg = Math.Max(0, snap.Ipg);
+                        _isExcludeJunctions = snap.IsExcludeJunctions;
+                        _isCopySymlink = snap.IsCopySymlink;
+                        _isCopyJunction = snap.IsCopyJunction;
+                        _isExcludeNewer = snap.IsExcludeNewer;
+                        _isExcludeChanged = snap.IsExcludeChanged;
+                        _isExcludeSame = snap.IsExcludeSame;
+                        _isExcludeExtra = snap.IsExcludeExtra;
+                        _isExcludeLonely = snap.IsExcludeLonely;
+                        _minFileSizeMb = Math.Max(0, snap.MinFileSizeMb);
+                        _maxFileSizeMb = Math.Max(0, snap.MaxFileSizeMb);
+                        _minFileAgeDays = Math.Max(0, snap.MinFileAgeDays);
+                        _maxFileAgeDays = Math.Max(0, snap.MaxFileAgeDays);
+                        _monitorCount = Math.Max(0, snap.MonitorCount);
+                        _monitorMinutes = Math.Max(0, snap.MonitorMinutes);
+                        _runHoursWindow = snap.RunHoursWindow ?? "";
+                        _isPerFileTimeCheck = snap.IsPerFileTimeCheck;
+                        _isFatNames = snap.IsFatNames;
+                        _isIncludeTimestamps = snap.IsIncludeTimestamps;
+                        _isFullPathNames = snap.IsFullPathNames;
+                        _isBytesLogging = snap.IsBytesLogging;
+                        _isListOnly = snap.IsListOnly;
+                        _enableMirrorDryRunGuard = snap.EnableMirrorDryRunGuard;
+                        _selectedPresetName = snap.SelectedPresetName ?? "high_speed_mirror";
+                        _selectedAdvancedMasterPreset = snap.SelectedAdvancedMasterPreset ?? "";
+                        if (!string.IsNullOrWhiteSpace(snap.CurrentTheme)) _currentTheme = snap.CurrentTheme;
+
+                        AutoSaveStatusText = string.IsNullOrWhiteSpace(snap.LastSavedDisplay)
+                            ? "이전 자동 저장 프로필 복원 완료"
+                            : $"이전 프로필 복원 완료 ({snap.LastSavedDisplay})";
+                    }
+                    else
+                    {
+                        AutoSaveStatusText = "자동 저장 꺼짐 (수동 저장만 동작)";
+                    }
+                }
+                finally
+                {
+                    _isHydratingAutoSave = false;
                 }
             }
-
-            if (!string.IsNullOrWhiteSpace(ExcludedDirs))
+            catch
             {
-                var dirs = ExcludedDirs.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-                                       .Select(x => x.Trim())
-                                       .Where(x => !string.IsNullOrEmpty(x));
-                if (dirs.Any())
+                AutoSaveStatusText = "자동 저장 활성 (로컬 프로필 감시 중)";
+            }
+        }
+
+        private void ApplyLoadedAutoSaveTheme()
+        {
+            if (IsAutoSaveEnabled && !string.IsNullOrWhiteSpace(_currentTheme))
+            {
+                _isHydratingAutoSave = true;
+                try
                 {
-                    sb.Append(" /XD " + string.Join(" ", dirs.Select(d => d.Contains(" ") ? $"\"{d}\"" : d)));
+                    CurrentTheme = _currentTheme;
+                }
+                finally
+                {
+                    _isHydratingAutoSave = false;
                 }
             }
+        }
 
-            RobocopyCommand = sb.ToString();
+        public void FlushAutoSaveIfPending(bool stopTimer = false)
+        {
+            try
+            {
+                if (stopTimer)
+                {
+                    _autoSaveTimer.Stop();
+                }
+                if (IsAutoSaveEnabled && _hasPendingAutoSave)
+                {
+                    SaveProfileSnapshotNow(isManual: false);
+                }
+            }
+            catch { }
+        }
+
+        private AutoSaveProfileSnapshot CaptureCurrentSnapshot(bool autoSaveEnabled)
+        {
+            return new AutoSaveProfileSnapshot
+            {
+                AutoSaveEnabled = autoSaveEnabled,
+                LastSavedDisplay = DateTime.Now.ToString("HH:mm:ss"),
+                CurrentTheme = CurrentTheme,
+                SourcePath = SourcePath,
+                DestinationPath = DestinationPath,
+                IsMir = IsMir,
+                IsE = IsE,
+                IsS = IsS,
+                IsMt16 = IsMt16,
+                Threads = Threads,
+                IsZb = IsZb,
+                IsFft = IsFft,
+                IsXo = IsXo,
+                IsNp = IsNp,
+                RetryCount = RetryCount,
+                WaitTime = WaitTime,
+                ExcludedFiles = ExcludedFiles,
+                ExcludedDirs = ExcludedDirs,
+                IsCopyAll = IsCopyAll,
+                IsCopySec = IsCopySec,
+                IsSecFix = IsSecFix,
+                IsTimFix = IsTimFix,
+                IsNoOffload = IsNoOffload,
+                Ipg = Ipg,
+                IsExcludeJunctions = IsExcludeJunctions,
+                IsCopySymlink = IsCopySymlink,
+                IsCopyJunction = IsCopyJunction,
+                IsExcludeNewer = IsExcludeNewer,
+                IsExcludeChanged = IsExcludeChanged,
+                IsExcludeSame = IsExcludeSame,
+                IsExcludeExtra = IsExcludeExtra,
+                IsExcludeLonely = IsExcludeLonely,
+                MinFileSizeMb = MinFileSizeMb,
+                MaxFileSizeMb = MaxFileSizeMb,
+                MinFileAgeDays = MinFileAgeDays,
+                MaxFileAgeDays = MaxFileAgeDays,
+                MonitorCount = MonitorCount,
+                MonitorMinutes = MonitorMinutes,
+                RunHoursWindow = RunHoursWindow,
+                IsPerFileTimeCheck = IsPerFileTimeCheck,
+                IsFatNames = IsFatNames,
+                IsIncludeTimestamps = IsIncludeTimestamps,
+                IsFullPathNames = IsFullPathNames,
+                IsBytesLogging = IsBytesLogging,
+                IsListOnly = IsListOnly,
+                EnableMirrorDryRunGuard = EnableMirrorDryRunGuard,
+                SelectedPresetName = SelectedPresetName,
+                SelectedAdvancedMasterPreset = SelectedAdvancedMasterPreset
+            };
+        }
+
+        private void PersistAutoSavePreferenceOnly(bool enabled)
+        {
+            try
+            {
+                string path = GetAutoSaveFilePath();
+                AutoSaveProfileSnapshot snap;
+                if (File.Exists(path))
+                {
+                    string existing = File.ReadAllText(path, Encoding.UTF8);
+                    snap = JsonSerializer.Deserialize<AutoSaveProfileSnapshot>(existing) ?? CaptureCurrentSnapshot(enabled);
+                    snap.AutoSaveEnabled = enabled;
+                }
+                else
+                {
+                    snap = CaptureCurrentSnapshot(enabled);
+                }
+                string json = JsonSerializer.Serialize(snap, new JsonSerializerOptions { WriteIndented = true });
+                lock (_autoSaveFileLock)
+                {
+                    File.WriteAllText(path, json, Encoding.UTF8);
+                }
+            }
+            catch { }
+        }
+
+        private void SaveProfileSnapshotNow(bool isManual)
+        {
+            try
+            {
+                var snap = CaptureCurrentSnapshot(IsAutoSaveEnabled);
+                string json = JsonSerializer.Serialize(snap, new JsonSerializerOptions { WriteIndented = true });
+                string path = GetAutoSaveFilePath();
+                lock (_autoSaveFileLock)
+                {
+                    File.WriteAllText(path, json, Encoding.UTF8);
+                }
+                _hasPendingAutoSave = false;
+                AutoSaveStatusText = isManual
+                    ? $"수동 저장 완료 ({snap.LastSavedDisplay})"
+                    : $"로컬 자동 저장 완료 ({snap.LastSavedDisplay})";
+                if (isManual)
+                {
+                    StatusText = $"프로필 설정 저장 완료 ({snap.LastSavedDisplay})";
+                }
+            }
+            catch (Exception ex)
+            {
+                AutoSaveStatusText = $"자동 저장 오류: {ex.Message}";
+            }
         }
 
         private void ApplyPreset(string presetName)
         {
             SelectedPresetName = presetName;
+            SelectedAdvancedMasterPreset = "";
             switch (presetName)
             {
                 case "high_speed_mirror":
-                    IsMir = true; IsMt16 = true; IsZb = true; IsFft = true; IsXo = false; IsNp = false;
+                    IsMir = true; Threads = 16; IsZb = true; IsFft = true; IsXo = false; IsExcludeChanged = false; IsNp = false; IsListOnly = false;
                     RetryCount = 2; WaitTime = 5;
                     ResetDefaultExclusions();
                     break;
                 case "incremental":
-                    IsMir = false; IsMt16 = true; IsZb = true; IsFft = true; IsXo = true; IsNp = false;
+                    IsE = true; Threads = 16; IsZb = true; IsFft = true; IsXo = true; IsExcludeChanged = true; IsNp = false; IsListOnly = false;
                     RetryCount = 1; WaitTime = 3;
                     ResetDefaultExclusions();
                     break;
                 case "lan_nas":
-                    IsMir = true; IsMt16 = true; IsZb = true; IsFft = true; IsXo = false; IsNp = false;
+                    IsMir = true; Threads = 16; IsZb = true; IsFft = true; IsXo = false; IsExcludeChanged = false; IsNp = false; IsListOnly = false;
                     RetryCount = 5; WaitTime = 10;
                     ResetDefaultExclusions();
                     break;
                 case "safe_test":
-                    IsMir = true; IsMt16 = true; IsZb = false; IsFft = true; IsXo = false; IsNp = true;
+                    IsMir = true; Threads = 16; IsZb = false; IsFft = true; IsXo = false; IsExcludeChanged = false; IsNp = true; IsListOnly = true;
                     RetryCount = 0; WaitTime = 0;
                     break;
             }
@@ -3254,6 +3715,7 @@ namespace RoboBackupStudio.ViewModels
         private void ApplyAdvancedMasterPreset(string preset)
         {
             SelectedAdvancedMasterPreset = preset;
+            SelectedPresetName = "";
             switch (preset)
             {
                 case "server_migration":
@@ -3757,18 +4219,202 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        private async Task RunRobocopyAsync()
+        private async Task RunDryRunPreviewAsync()
         {
-            if (string.IsNullOrWhiteSpace(SourcePath) || string.IsNullOrWhiteSpace(DestinationPath))
+            var validation = BackupSafetyValidator.ValidatePaths(SourcePath, DestinationPath, IsMir);
+            if (!validation.IsValid)
             {
-                MessageBox.Show("원본 폴더와 대상 폴더 경로를 올바르게 입력해주세요.", "경고", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"실행 경로 안전 검증에 실패하여 시뮬레이션을 시작할 수 없습니다.\n\n{validation.GetSummaryMessage()}",
+                                "경로 안전 차단", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             IsRobocopyRunning = true;
             IsBusy = false;
+            SelectedTabIndex = 1;
+            StatusText = "사전 시뮬레이션(/L) 실행 중...";
+            ProgressPercent = 15;
+            CurrentActiveFile = "실제 복사 없이 변경·삭제 예정 파일 스캔 중 (/L)";
+            CurrentActiveFileDetail = $"명령어: {RobocopyCommandBuilder.BuildFullCommand(BuildCommandOptions(forceListOnly: true))}";
+            HasSummaryReport = false;
+            SummaryReport = null;
+
+            Logs.Add($"[{DateTime.Now:HH:mm:ss}] === 🧪 Robocopy /L 사전 시뮬레이션(Dry-Run) 시작 (파일 쓰기/삭제 없음) ===");
+
+            _dryRunCts?.Cancel();
+            _dryRunCts = new CancellationTokenSource();
+
+            try
+            {
+                var dryRes = await BackupSafetyValidator.RunDryRunAsync(
+                    BuildCommandOptions(forceListOnly: true),
+                    _dryRunCts.Token,
+                    line =>
+                    {
+                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                        {
+                            string formatted = ParseLogLine(line);
+                            Logs.Add(formatted);
+                            LatestLogLine = formatted;
+                            if (IsAutoScrollEnabled) RequestScrollToBottom?.Invoke();
+                        }), System.Windows.Threading.DispatcherPriority.Background);
+                    });
+
+                await Application.Current.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+                string copyBytesTxt = FormatByteSize(dryRes.EstimatedCopyBytes);
+                string extraBytesTxt = FormatByteSize(dryRes.EstimatedExtraDeleteBytes);
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] === 🧪 /L 사전 시뮬레이션 완료 (소요: {dryRes.Elapsed.TotalSeconds:F1}초) ===");
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}]    • 복사 예정: 파일 {dryRes.FilesToCopy:N0}개, 폴더 {dryRes.DirsToCopy:N0}개 ({copyBytesTxt})");
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}]    • 대상 삭제 예정(*EXTRA): 파일 {dryRes.ExtraFilesToDelete:N0}개, 폴더 {dryRes.ExtraDirsToDelete:N0}개 ({extraBytesTxt})");
+
+                ProgressPercent = 100;
+                StatusText = "시뮬레이션 완료 (/L)";
+                CurrentActiveFile = "시뮬레이션 완료 (실제 변경 없음)";
+                CurrentActiveFileDetail = $"복사 예정 {dryRes.FilesToCopy:N0}개 · 삭제 예정 {dryRes.TotalExtraDeleteCount:N0}개";
+
+                var report = ParseSummaryReport(
+                    Logs,
+                    dryRes.ExitCode,
+                    _dryRunCts.IsCancellationRequested,
+                    dryRes.FilesToCopy,
+                    dryRes.SkippedFiles,
+                    0,
+                    dryRes.ExtraFilesToDelete,
+                    0,
+                    dryRes.DirsToCopy,
+                    dryRes.EstimatedCopyBytes,
+                    dryRes.Elapsed,
+                    dryRes.FilesToCopy,
+                    dryRes.FilesToCopy + dryRes.SkippedFiles);
+                SummaryReport = report;
+                HasSummaryReport = true;
+                IsSummaryExpanded = true;
+            }
+            catch (Exception ex)
+            {
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [/L 시뮬레이션 오류] {ex.Message}");
+                StatusText = "시뮬레이션 오류";
+            }
+            finally
+            {
+                IsRobocopyRunning = false;
+                IsBusy = false;
+                _dryRunCts?.Dispose();
+                _dryRunCts = null;
+            }
+        }
+
+        private async Task RunRobocopyAsync()
+        {
+            if (IsRobocopyRunning)
+            {
+                return;
+            }
+
+            // [v2.20.5] NAS UNC 경로 + 자격 증명 설정 시 실행/사전검증 전 SMB 세션 자동 연결 보장
+            await EnsureSmbSessionBeforeBackupAsync();
+
+            // [v2.20.0 Step 1] 실행 전 경로 자기포함 / 루트 미러링 / 시스템 폴더 차단 가드레일
+            var pathValidation = BackupSafetyValidator.ValidatePaths(SourcePath, DestinationPath, IsMir);
+            if (!pathValidation.IsValid)
+            {
+                MessageBox.Show($"⛔ 백업 안전 검증에서 치명적 위험이 감지되어 실행이 차단되었습니다:\n\n{pathValidation.GetSummaryMessage()}",
+                                "백업 안전 차단", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            if (pathValidation.HasWarnings)
+            {
+                var warnRes = MessageBox.Show($"경로 구성 주의 안내:\n\n{pathValidation.GetSummaryMessage()}\n\n계속 진행하시겠습니까?",
+                                              "경로 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (warnRes != MessageBoxResult.Yes) return;
+            }
+
+            // [v2.20.0 Step 2] /MIR 미러링 시 실제 /L 사전 검증 게이트 (예상 삭제 건수 사용자 확인)
+            if (IsMir && !IsListOnly && EnableMirrorDryRunGuard)
+            {
+                IsRobocopyRunning = true;
+                StatusText = "/MIR 삭제 사전 검증(/L) 중...";
+                SelectedTabIndex = 1;
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [🛡️ /MIR 안전 가드] 본 백업 전 robocopy /L 사전 시뮬레이션으로 대상 삭제 위험을 점검합니다...");
+
+                _dryRunCts?.Cancel();
+                _dryRunCts = new CancellationTokenSource();
+
+                BackupSafetyValidator.DryRunResult? dryPreCheck = null;
+                bool dryRunCancelled = false;
+                string? dryRunError = null;
+                try
+                {
+                    dryPreCheck = await BackupSafetyValidator.RunDryRunAsync(BuildCommandOptions(forceListOnly: true), _dryRunCts.Token);
+                    dryRunCancelled = _dryRunCts.IsCancellationRequested || dryPreCheck.ExitAnalysis?.IsCancelled == true;
+                }
+                catch (OperationCanceledException)
+                {
+                    dryRunCancelled = true;
+                }
+                catch (Exception ex)
+                {
+                    dryRunCancelled = _dryRunCts?.IsCancellationRequested == true;
+                    dryRunError = ex.Message;
+                }
+                finally
+                {
+                    _dryRunCts?.Dispose();
+                    _dryRunCts = null;
+                    IsRobocopyRunning = false;
+                }
+
+                if (dryRunCancelled)
+                {
+                    StatusText = "사전 검증 취소됨 (실행 차단)";
+                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] [🛡️ 안전 취소] /MIR 사전 검증(/L) 중 사용자 취소로 실제 동기화를 중단했습니다.");
+                    return;
+                }
+
+                if (dryPreCheck == null)
+                {
+                    StatusText = "사전 검증 실패 (실행 차단)";
+                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] [🛡️ 안전 차단] /MIR 사전 검증(/L) 실패로 실제 동기화를 시작하지 않았습니다. {dryRunError}");
+                    MessageBox.Show($"/MIR 사전 검증(/L) 중 오류가 발생하여 안전을 위해 실행을 중단했습니다.\n\n{dryRunError}", "사전 검증 실패", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (dryPreCheck.WillDeleteInDestination)
+                {
+                    DryRunHasDeletions = true;
+                    DryRunSummaryHeadline = $"⚠️ /MIR 미러링 실행 시 대상 폴더의 파일 {dryPreCheck.ExtraFilesToDelete:N0}개 / 폴더 {dryPreCheck.ExtraDirsToDelete:N0}개가 영구 삭제됩니다!";
+                    DryRunSummaryDetails = $"• 원본 -> 대상 복사 예정: {dryPreCheck.FilesToCopy:N0}개 파일 ({FormatByteSize(dryPreCheck.EstimatedCopyBytes)})\n" +
+                                           $"• 대상 폴더 영구 삭제(*EXTRA): {dryPreCheck.ExtraFilesToDelete:N0}개 파일, {dryPreCheck.ExtraDirsToDelete:N0}개 폴더 ({FormatByteSize(dryPreCheck.EstimatedExtraDeleteBytes)})";
+                    DryRunCopyCountText = $"{dryPreCheck.FilesToCopy:N0}개 ({FormatByteSize(dryPreCheck.EstimatedCopyBytes)})";
+                    DryRunDeleteCountText = $"{dryPreCheck.ExtraFilesToDelete:N0}파일 / {dryPreCheck.ExtraDirsToDelete:N0}폴더";
+                    DryRunDeletePreviewText = dryPreCheck.SampleExtraDeletePaths.Count > 0
+                        ? string.Join(Environment.NewLine, dryPreCheck.SampleExtraDeletePaths)
+                        : "(상세 삭제 경로 목록 없음)";
+
+                    _dryRunApprovalTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    IsDryRunReviewOpen = true;
+                    bool approved = await _dryRunApprovalTcs.Task;
+                    _dryRunApprovalTcs = null;
+
+                    if (!approved)
+                    {
+                        StatusText = "안전 취소됨 (Dry-Run 차단)";
+                        Logs.Add($"[{DateTime.Now:HH:mm:ss}] [🛡️ 안전 취소] 사용자가 /MIR 사전 검증 확인 단계에서 실행을 취소했습니다.");
+                        return;
+                    }
+                }
+                else
+                {
+                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] [🛡️ /MIR 안전 가드 통과] 삭제 예정(*EXTRA) 항목 0건 확인. 실제 복사를 시작합니다.");
+                }
+            }
+
+            IsRobocopyRunning = true;
+            IsBusy = false;
             BusyMessage = string.Empty;
-            StatusText = "동기화 실행 중 (Syncing...)";
+            StatusText = IsListOnly ? "시뮬레이션(/L) 실행 중..." : "동기화 실행 중 (Syncing...)";
             ProgressPercent = 5;
             CurrentActiveFile = "동기화 세션 초기화 중...";
             CurrentActiveFileDetail = "디렉터리 트리 스캔 및 스토리지 연결 중";
@@ -3836,6 +4482,7 @@ namespace RoboBackupStudio.ViewModels
                     });
             }
 
+            UpdateCommand();
             Logs.Add($"[{DateTime.Now:HH:mm:ss}] === Robocopy 백업 작업 시작 ===");
             Logs.Add($"[{DateTime.Now:HH:mm:ss}] 실행 명령어: {RobocopyCommand}");
             TrayNotifier?.NotifyBackupStarted(SourcePath, DestinationPath, isScheduled: false);
@@ -3845,9 +4492,9 @@ namespace RoboBackupStudio.ViewModels
             }
 
             RoboVssProvider? autoVss = null;
-            string actualCommand = RobocopyCommand;
+            string? overrideSourcePath = null;
 
-            if (IsServiceAutoVssEnabled)
+            if (IsServiceAutoVssEnabled && !IsListOnly)
             {
                 try
                 {
@@ -3865,7 +4512,6 @@ namespace RoboBackupStudio.ViewModels
                             if (snapshot.IsActive && !string.IsNullOrEmpty(snapshot.ShadowCopyVolume))
                             {
                                 string effectiveSourcePath = autoVss.GetVssPath(SourcePath);
-                                // 반드시 디스크 상에 실제 존재하는지(접근 가능한지) 엄격히 검증
                                 if (!string.IsNullOrWhiteSpace(effectiveSourcePath) &&
                                     effectiveSourcePath != SourcePath &&
                                     (Directory.Exists(effectiveSourcePath) || File.Exists(effectiveSourcePath)))
@@ -3877,12 +4523,7 @@ namespace RoboBackupStudio.ViewModels
                                     }
                                     Logs.Add($"[{DateTime.Now:HH:mm:ss}] [VSS Pre-flight] 섀도 복사본 ID: {snapshot.ShadowId}");
                                     Logs.Add($"[{DateTime.Now:HH:mm:ss}] [VSS Pre-flight] 원본 경로를 VSS 섀도 볼륨으로 전환: {effectiveSourcePath}");
-                                    string formattedOrig = FormatRobocopyPath(SourcePath, "C:\\SourcePath");
-                                    string formattedVss = $"\"{effectiveSourcePath}\"";
-                                    if (actualCommand.Contains(formattedOrig))
-                                    {
-                                        actualCommand = actualCommand.Replace(formattedOrig, formattedVss);
-                                    }
+                                    overrideSourcePath = effectiveSourcePath;
                                 }
                                 else
                                 {
@@ -3907,11 +4548,12 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
 
-            string arguments = actualCommand.Substring("robocopy ".Length);
+            string arguments = RobocopyCommandBuilder.BuildArguments(BuildCommandOptions(), overrideSourcePath);
+            var oemEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
 
             try
             {
-                await Task.Run(() =>
+                await Task.Run(async () =>
                 {
                     bool useExternal = ShowExternalConsole;
                     var psi = new ProcessStartInfo
@@ -3922,8 +4564,12 @@ namespace RoboBackupStudio.ViewModels
                         RedirectStandardOutput = !useExternal,
                         RedirectStandardError = !useExternal,
                         CreateNoWindow = !useExternal,
-                        StandardOutputEncoding = useExternal ? null : Encoding.GetEncoding(949)
+                        StandardOutputEncoding = useExternal ? null : oemEncoding,
+                        StandardErrorEncoding = useExternal ? null : oemEncoding
                     };
+
+                    var outputClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var errorClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
                     using (_currentProcess = new Process { StartInfo = psi })
                     {
@@ -3931,36 +4577,45 @@ namespace RoboBackupStudio.ViewModels
                         {
                             _currentProcess.OutputDataReceived += (sender, e) =>
                             {
-                                if (!string.IsNullOrEmpty(e.Data))
+                                if (e.Data == null)
                                 {
-                                    Application.Current.Dispatcher.BeginInvoke(new Action(() =>
-                                    {
-                                        string formattedLine = ParseLogLine(e.Data);
-                                        Logs.Add(formattedLine);
-                                        LatestLogLine = formattedLine;
-                                        if (IsAutoScrollEnabled)
-                                        {
-                                            RequestScrollToBottom?.Invoke();
-                                        }
-                                    }), System.Windows.Threading.DispatcherPriority.Background);
+                                    outputClosed.TrySetResult(true);
+                                    return;
                                 }
+                                Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                                {
+                                    string formattedLine = ParseLogLine(e.Data);
+                                    Logs.Add(formattedLine);
+                                    LatestLogLine = formattedLine;
+                                    if (IsAutoScrollEnabled)
+                                    {
+                                        RequestScrollToBottom?.Invoke();
+                                    }
+                                }), System.Windows.Threading.DispatcherPriority.Background);
                             };
 
                             _currentProcess.ErrorDataReceived += (sender, e) =>
                             {
-                                if (!string.IsNullOrEmpty(e.Data))
+                                if (e.Data == null)
                                 {
-                                    Application.Current.Dispatcher.BeginInvoke(new Action(() =>
-                                    {
-                                        Logs.Add($"[ERROR] {e.Data}");
-                                        LatestLogLine = $"[ERROR] {e.Data}";
-                                        if (IsAutoScrollEnabled)
-                                        {
-                                            RequestScrollToBottom?.Invoke();
-                                        }
-                                    }), System.Windows.Threading.DispatcherPriority.Background);
+                                    errorClosed.TrySetResult(true);
+                                    return;
                                 }
+                                Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                                {
+                                    Logs.Add($"[ERROR] {e.Data}");
+                                    LatestLogLine = $"[ERROR] {e.Data}";
+                                    if (IsAutoScrollEnabled)
+                                    {
+                                        RequestScrollToBottom?.Invoke();
+                                    }
+                                }), System.Windows.Threading.DispatcherPriority.Background);
                             };
+                        }
+                        else
+                        {
+                            outputClosed.TrySetResult(true);
+                            errorClosed.TrySetResult(true);
                         }
 
                         _currentProcess.Start();
@@ -3971,33 +4626,36 @@ namespace RoboBackupStudio.ViewModels
                             _currentProcess.BeginErrorReadLine();
                         }
 
-                        _currentProcess.WaitForExit();
+                        await _currentProcess.WaitForExitAsync().ConfigureAwait(false);
+                        await Task.WhenAll(outputClosed.Task, errorClosed.Task).ConfigureAwait(false);
 
-                        int exitCode = -1;
+                        int exitCode = -99;
                         try
                         {
                             exitCode = _currentProcess.ExitCode;
                         }
                         catch { }
 
-                        Application.Current.Dispatcher.Invoke(() =>
+                        // [Fix v2.20.0] Background 우선순위로 큐잉된 마지막 로그/요약표가 Logs에 모두 반영된 후 요약 파싱 수행
+                        await Application.Current.Dispatcher.InvokeAsync(() =>
                         {
                             TimeSpan elapsed = DateTime.Now - _syncStartTime;
+                            var analysis = RobocopyExitCodeAnalyzer.Analyze(exitCode, _isUserCancelled);
+
                             if (_isUserCancelled)
                             {
                                 Logs.Add($"[{DateTime.Now:HH:mm:ss}] ⏹️ 사용자에 의해 Robocopy 작업이 강제 중지되었습니다 (경과: {elapsed.Minutes}분 {elapsed.Seconds}초, 총 {CopiedFiles}개 파일 전송 완료).");
                             }
                             else
                             {
-                                Logs.Add($"[{DateTime.Now:HH:mm:ss}] 작업 종료 (ExitCode: {exitCode})");
+                                Logs.Add($"[{DateTime.Now:HH:mm:ss}] 작업 종료 (ExitCode: {exitCode} · 비트마스크: {analysis.BitmaskSummary})");
                             }
 
-                            // 최종 백업 통계 대시보드 리포트 생성 및 HUD 활성화 (v2.8.0 Option A & v2.11.7 Live State Recovery)
                             try
                             {
                                 var report = ParseSummaryReport(
-                                    Logs, 
-                                    exitCode, 
+                                    Logs,
+                                    exitCode,
                                     _isUserCancelled,
                                     _liveFilesCopied,
                                     _liveFilesSkipped,
@@ -4014,7 +4672,6 @@ namespace RoboBackupStudio.ViewModels
                                 HasSummaryReport = true;
                                 IsSummaryExpanded = true;
 
-                                // 상단 메트릭 요약 보정
                                 if (int.TryParse(report.FilesCopied, out int fc)) CopiedFiles = fc;
                                 if (int.TryParse(report.FilesTotal, out int ft) && ft > 0) TotalFiles = ft;
                                 if (int.TryParse(report.DirsCopied, out int dc)) CopiedDirs = dc;
@@ -4033,29 +4690,28 @@ namespace RoboBackupStudio.ViewModels
                                 CurrentActiveFile = "동기화 중지됨";
                                 CurrentActiveFileDetail = $"사용자 강제 중지 (현재까지 {CopiedFiles}개 파일 완료)";
                             }
-                            else if (exitCode <= 7)
+                            else if (analysis.IsSuccess)
                             {
-                                StatusText = "성공 (Completed)";
+                                StatusText = IsListOnly ? "시뮬레이션 완료 (/L)" : "성공 (Completed)";
                                 ProgressPercent = 100;
                                 EstimatedRemainingTimeText = "0초 (완료)";
-                                CurrentActiveFile = "동기화 완료";
-                                CurrentActiveFileDetail = $"정상 완료됨 (ExitCode: {exitCode})";
+                                CurrentActiveFile = analysis.Title;
+                                CurrentActiveFileDetail = $"{analysis.BitmaskSummary} (ExitCode: {exitCode})";
                             }
                             else
                             {
                                 StatusText = $"오류 발생 (ExitCode: {exitCode})";
                                 EstimatedRemainingTimeText = "종료됨";
-                                CurrentActiveFile = "동기화 오류";
-                                CurrentActiveFileDetail = $"비정상 종료 (ExitCode: {exitCode})";
+                                CurrentActiveFile = analysis.Title;
+                                CurrentActiveFileDetail = $"{analysis.BitmaskSummary} - {analysis.RecommendedAction}";
                             }
                             if (IsAutoScrollEnabled)
                             {
                                 RequestScrollToBottom?.Invoke();
                             }
 
-                            // Trigger System Tray Notification for Backup Completion / Result
                             TrayNotifier?.NotifyBackupCompleted(SourcePath, DestinationPath, exitCode, CopiedFiles, elapsed, isScheduled: false);
-                        });
+                        }, System.Windows.Threading.DispatcherPriority.Background);
                     }
                 });
             }
@@ -4379,10 +5035,12 @@ namespace RoboBackupStudio.ViewModels
         {
             var report = new RobocopySummaryReport();
             report.ExitCode = isCancelled ? -1 : exitCode;
-            var exitInfo = RobocopySummaryReport.GetExitCodeInfo(report.ExitCode);
-            report.ExitCodeTitle = exitInfo.Title;
-            report.ExitCodeDescription = exitInfo.Description;
-            report.ExitCodeBadgeColor = exitInfo.BadgeColor;
+            var analysis = RobocopyExitCodeAnalyzer.Analyze(report.ExitCode, isCancelled);
+            report.ExitCodeTitle = analysis.Title;
+            report.ExitCodeDescription = analysis.Description;
+            report.ExitCodeBadgeColor = analysis.BadgeColor;
+            report.ExitCodeBitmaskSummary = analysis.BitmaskSummary;
+            report.ExitCodeRecommendedAction = analysis.RecommendedAction;
 
             bool foundRobocopyTable = false;
             bool speedFirstParsed = false;
@@ -4579,10 +5237,13 @@ namespace RoboBackupStudio.ViewModels
 
                 if (isCancelled)
                 {
-                    report.ExitCode = -1;
-                    report.ExitCodeTitle = "⏹️ 사용자 강제 중지 (중단됨)";
+                    var cancelAnalysis = RobocopyExitCodeAnalyzer.Analyze(-1, isCancelled: true);
+                    report.ExitCode = cancelAnalysis.ExitCode;
+                    report.ExitCodeTitle = cancelAnalysis.Title;
                     report.ExitCodeDescription = $"동기화 작업이 사용자에 의해 중간에 강제 중지되었습니다. 중지 시점까지 총 {liveFilesCopied:N0}개 파일({formattedBytes})이 안전하게 전송 및 동기화되었습니다.";
-                    report.ExitCodeBadgeColor = "#f59e0b";
+                    report.ExitCodeBadgeColor = cancelAnalysis.BadgeColor;
+                    report.ExitCodeBitmaskSummary = cancelAnalysis.BitmaskSummary;
+                    report.ExitCodeRecommendedAction = cancelAnalysis.RecommendedAction;
                 }
             }
 
@@ -4648,6 +5309,10 @@ namespace RoboBackupStudio.ViewModels
         {
             try
             {
+                _dryRunCts?.Cancel();
+                _dryRunApprovalTcs?.TrySetResult(false);
+                IsDryRunReviewOpen = false;
+
                 if (_currentProcess != null && !_currentProcess.HasExited)
                 {
                     _isUserCancelled = true;
@@ -4689,27 +5354,26 @@ namespace RoboBackupStudio.ViewModels
         {
             try
             {
-                // 1. Try reading with CP949 (Korean Windows Standard OEM code page)
-                Encoding targetEncoding;
-                try
-                {
-                    targetEncoding = Encoding.GetEncoding(949);
-                }
-                catch
-                {
-                    targetEncoding = Encoding.Default;
-                }
+                string safeTaskName = (taskName ?? "").Trim().Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                if (string.IsNullOrWhiteSpace(safeTaskName)) return string.Empty;
+
+                Encoding targetEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
 
                 var psi = new ProcessStartInfo
                 {
                     FileName = "schtasks.exe",
-                    Arguments = $"/query /tn \"{taskName}\" /fo LIST /v",
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = false,
                     CreateNoWindow = true,
                     StandardOutputEncoding = targetEncoding
                 };
+                psi.ArgumentList.Add("/query");
+                psi.ArgumentList.Add("/tn");
+                psi.ArgumentList.Add(safeTaskName);
+                psi.ArgumentList.Add("/fo");
+                psi.ArgumentList.Add("LIST");
+                psi.ArgumentList.Add("/v");
 
                 using Process? p = Process.Start(psi);
                 if (p == null) return string.Empty;
@@ -4721,7 +5385,7 @@ namespace RoboBackupStudio.ViewModels
                 }
 
                 // Fallback attempt without /v
-                psi.Arguments = $"/query /tn \"{taskName}\" /fo LIST";
+                psi.ArgumentList.RemoveAt(psi.ArgumentList.Count - 1);
                 using Process? p2 = Process.Start(psi);
                 if (p2 == null) return string.Empty;
 
@@ -4845,8 +5509,7 @@ namespace RoboBackupStudio.ViewModels
             var list = new List<ScheduledTaskItem>();
             try
             {
-                Encoding targetEncoding;
-                try { targetEncoding = Encoding.GetEncoding(949); } catch { targetEncoding = Encoding.Default; }
+                Encoding targetEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
 
                 var psi = new ProcessStartInfo
                 {
@@ -5051,18 +5714,35 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task RunTaskNowAsync()
         {
-            string taskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName;
+            string rawTaskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName.Trim();
+            string taskName = rawTaskName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
             await RunWithBusyAsync($"작업 스케줄러 '{taskName}' 즉시 실행 요청 중...", () =>
             {
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    ProcessStartInfo psi;
+                    if (IsAdmin)
                     {
-                        FileName = "schtasks.exe",
-                        Arguments = $"/run /tn \"{taskName}\"",
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        psi.ArgumentList.Add("/run");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                    }
+                    else
+                    {
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            Arguments = $"/run /tn \"{taskName}\"",
+                            UseShellExecute = true,
+                            Verb = "runas"
+                        };
+                    }
                     using Process? p = Process.Start(psi);
                     p?.WaitForExit(5000);
 
@@ -5085,56 +5765,24 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task RegisterTaskAsync()
         {
-            // 1. 원본 / 대상 위치 사전 유효성 검사 (Step 1 Validation)
-            if (string.IsNullOrWhiteSpace(SourcePath))
+            var validation = BackupSafetyValidator.ValidatePaths(SourcePath, DestinationPath, IsMir);
+            if (!validation.IsValid)
             {
-                MessageBox.Show("⚠️ 백업 원본 폴더(Source)가 지정되지 않았습니다.\n\n" +
-                                "백업 스케줄 등록 전 상단의 [📁 원본 폴더 선택] 버튼을 눌러 백업할 원본 폴더를 먼저 지정해주세요.",
-                                "원본 위치 확인 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"⚠️ 스케줄 작업 경로 안전 검증 실패:\n\n{validation.GetSummaryMessage()}",
+                                "경로 확인 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-
-            if (!Directory.Exists(SourcePath))
-            {
-                MessageBox.Show($"⚠️ 지정된 원본 폴더가 실제로 존재하지 않습니다:\n\n{SourcePath}\n\n" +
-                                "올바른 원본 폴더 경로를 다시 지정해주세요.",
-                                "원본 폴더 없음", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(DestinationPath))
-            {
-                MessageBox.Show("⚠️ 백업 대상(Destination) 저장소 폴더가 지정되지 않았습니다.\n\n" +
-                                "백업 스케줄 등록 전 상단의 [📁 대상 폴더 선택] 버튼을 눌러 백업이 저장될 폴더를 지정해주세요.",
-                                "대상 위치 확인 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
-            {
-                string fullSource = Path.GetFullPath(SourcePath).TrimEnd('\\', '/');
-                string fullDest = Path.GetFullPath(DestinationPath).TrimEnd('\\', '/');
-                if (string.Equals(fullSource, fullDest, StringComparison.OrdinalIgnoreCase))
-                {
-                    MessageBox.Show("⚠️ 백업 원본 폴더와 대상 폴더가 동일합니다.\n\n서로 다른 폴더를 지정해주세요.",
-                                    "경로 중복 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-            }
-            catch { }
 
             await RunWithBusyAsync("Windows 작업 스케줄러에 백업 작업 등록 중...", () =>
             {
                 try
                 {
-                    string taskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName;
+                    string rawTaskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName.Trim();
+                    string taskName = rawTaskName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
 
-                    // 작업 이름에서 파일명 불가 문자 제거
                     string safeTaskName = string.Concat(taskName.Split(Path.GetInvalidFileNameChars()));
                     if (string.IsNullOrWhiteSpace(safeTaskName)) safeTaskName = "RoboBackupStudio_AutoSync";
 
-                    // 2. Windows Task Scheduler 공식 권장 표준: 러너 배치 파일(.bat) 생성
-                    // ProgramData(우선) 또는 LocalAppData(폴백)에 안전하게 저장
                     string taskDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RoboBackupStudio", "tasks");
                     try
                     {
@@ -5148,7 +5796,6 @@ namespace RoboBackupStudio.ViewModels
 
                     string taskBatPath = Path.Combine(taskDir, $"{safeTaskName}.bat");
 
-                    // Robocopy 명령어 업데이트 재확인
                     UpdateCommand();
 
                     string srcDrive = "";
@@ -5167,61 +5814,83 @@ namespace RoboBackupStudio.ViewModels
 
                     string vssPreamble = "";
                     string vssPostamble = "";
-                    string batchRobocopyCmd = RobocopyCommand;
+                    string batchRobocopyCmd = RobocopyCommandBuilder.EscapeBatchCommandLine(RobocopyCommand);
 
                     if (IsServiceAutoVssEnabled && !string.IsNullOrWhiteSpace(srcDrive) && srcDrive.Length == 2 && srcDrive[1] == ':')
                     {
+                        string safeRel = RobocopyCommandBuilder.EscapeBatchCommandLine(srcRelative);
+                        string safeSrcFallback = RobocopyCommandBuilder.EscapeBatchCommandLine(SourcePath);
+                        string vssSourceValue = string.IsNullOrEmpty(safeRel) ? "!VSS_LINK!" : $"!VSS_LINK!\\{safeRel}";
                         vssPreamble =
                             ":: --------------------------------------------------------------------\r\n" +
                             $":: [VSS Auto Pre-flight Engine] Create Volume Shadow Snapshot for {srcDrive}\r\n" +
                             ":: --------------------------------------------------------------------\r\n" +
                             $"echo [ROBOBACKUP] [VSS] Requesting Volume Shadow Copy snapshot for {srcDrive}...\r\n" +
-                            "set SHADOW_ID=\r\n" +
-                            "set SHADOW_VOL=\r\n" +
-                            $"for /f \"tokens=1,* delims=: \" %%A in ('vssadmin create shadow /for={srcDrive}') do (\r\n" +
-                            "    if /i \"%%A\"==\"Shadow Copy ID\" set SHADOW_ID=%%B\r\n" +
-                            "    if /i \"%%A\"==\"Shadow Copy Volume Name\" set SHADOW_VOL=%%B\r\n" +
+                            "set \"SHADOW_ID=\"\r\n" +
+                            "set \"SHADOW_VOL=\"\r\n" +
+                            "set \"VSS_LINK=\"\r\n" +
+                            $"for /f \"tokens=1,* delims=:\" %%A in ('vssadmin create shadow /for={srcDrive} 2^>nul') do (\r\n" +
+                            "    set \"VSS_KEY=%%~A\"\r\n" +
+                            "    set \"VSS_VAL=%%~B\"\r\n" +
+                            "    for /f \"tokens=* delims= \" %%V in (\"!VSS_VAL!\") do set \"VSS_VAL=%%V\"\r\n" +
+                            "    echo \"!VSS_KEY!\" | findstr /i /c:\"Shadow Copy ID\" /c:\"섀도 복사본 ID\" >nul && set \"SHADOW_ID=!VSS_VAL!\"\r\n" +
+                            "    echo \"!VSS_KEY!\" | findstr /i /c:\"Shadow Copy Volume Name\" /c:\"섀도 복사본 볼륨\" >nul && set \"SHADOW_VOL=!VSS_VAL!\"\r\n" +
                             ")\r\n" +
+                            $"set \"ROBO_SRC={safeSrcFallback}\"\r\n" +
                             "if defined SHADOW_VOL (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Snapshot mounted successfully: %SHADOW_VOL%\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Point-in-time consistency & zero-lock backup active.\r\n" +
-                            $"   set \"ROBO_SRC=%SHADOW_VOL%\\{srcRelative}\"\r\n" +
+                            "    set \"VSS_LINK=%TEMP%\\RoboVss_%RANDOM%_%RANDOM%\"\r\n" +
+                            "    mklink /d \"!VSS_LINK!\" \"!SHADOW_VOL!\\\" >nul 2>&1\r\n" +
+                            "    if exist \"!VSS_LINK!\\\" (\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Snapshot mounted successfully: !VSS_LINK!\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Point-in-time consistency active.\r\n" +
+                            $"        set \"ROBO_SRC={vssSourceValue}\"\r\n" +
+                            "    ) else (\r\n" +
+                            "        set \"VSS_LINK=\"\r\n" +
+                            "        echo [ROBOBACKUP] [VSS] Warning: Mount junction failed, standard volume fallback active.\r\n" +
+                            "    )\r\n" +
                             ") else (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Warning: Standard volume fallback active.\r\n" +
-                            $"   set \"ROBO_SRC={SourcePath}\"\r\n" +
+                            "    echo [ROBOBACKUP] [VSS] Warning: Snapshot creation skipped, standard volume fallback active.\r\n" +
                             ")\r\n" +
                             "echo.\r\n";
 
-                        string formattedSource = FormatRobocopyPath(SourcePath, "C:\\SourcePath");
+                        string formattedSource = RobocopyCommandBuilder.EscapeBatchCommandLine(FormatRobocopyPath(SourcePath, "C:\\SourcePath"));
                         if (batchRobocopyCmd.Contains(formattedSource))
                         {
-                            batchRobocopyCmd = batchRobocopyCmd.Replace(formattedSource, "\"%ROBO_SRC%\"");
+                            batchRobocopyCmd = batchRobocopyCmd.Replace(formattedSource, "\"!ROBO_SRC!\"");
                         }
 
                         vssPostamble =
                             "\r\n:: --------------------------------------------------------------------\r\n" +
                             ":: [VSS Cleanup] Automatic Shadow Copy Release & Storage Reclaim\r\n" +
                             ":: --------------------------------------------------------------------\r\n" +
+                            "if defined VSS_LINK (\r\n" +
+                            "    rmdir \"!VSS_LINK!\" >nul 2>&1\r\n" +
+                            ")\r\n" +
                             "if defined SHADOW_ID (\r\n" +
-                            "    echo [ROBOBACKUP] [VSS] Reclaiming storage - Deleting temporary shadow snapshot %SHADOW_ID%...\r\n" +
-                            "    vssadmin delete shadows /shadow=%SHADOW_ID% /quiet >nul 2>&1\r\n" +
+                            "    echo [ROBOBACKUP] [VSS] Reclaiming storage - Deleting temporary shadow snapshot !SHADOW_ID!...\r\n" +
+                            "    vssadmin delete shadows /shadow=!SHADOW_ID! /quiet >nul 2>&1\r\n" +
                             "    echo [ROBOBACKUP] [VSS] Shadow snapshot released safely.\r\n" +
                             ")\r\n";
                     }
 
+                    string safeEchoTask = RobocopyCommandBuilder.EscapeBatchEchoText(taskName);
+                    string safeEchoSrc = RobocopyCommandBuilder.EscapeBatchEchoText(SourcePath);
+                    string safeEchoDst = RobocopyCommandBuilder.EscapeBatchEchoText(DestinationPath);
+
                     string batContent = "@echo off\r\n" +
+                                        "setlocal enabledelayedexpansion\r\n" +
                                         "chcp 65001 >nul\r\n" +
                                         ":: ====================================================================\r\n" +
                                         $":: [RoboBackup Studio] Windows Task Scheduler Execution Batch\r\n" +
-                                        $":: Task Name   : {taskName}\r\n" +
+                                        $":: Task Name   : {safeEchoTask}\r\n" +
                                         $":: Created At  : {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n" +
-                                        $":: Source Path : {SourcePath}\r\n" +
-                                        $":: Target Path : {DestinationPath}\r\n" +
+                                        $":: Source Path : {safeEchoSrc}\r\n" +
+                                        $":: Target Path : {safeEchoDst}\r\n" +
                                         ":: ====================================================================\r\n" +
                                         "echo [ROBOBACKUP] ====================================================\r\n" +
-                                        $"echo [ROBOBACKUP] Starting automated backup task: {taskName}\r\n" +
-                                        $"echo [ROBOBACKUP] Source : {SourcePath}\r\n" +
-                                        $"echo [ROBOBACKUP] Target : {DestinationPath}\r\n" +
+                                        $"echo [ROBOBACKUP] Starting automated backup task: {safeEchoTask}\r\n" +
+                                        $"echo [ROBOBACKUP] Source : {safeEchoSrc}\r\n" +
+                                        $"echo [ROBOBACKUP] Target : {safeEchoDst}\r\n" +
                                         "echo [ROBOBACKUP] Time   : %DATE% %TIME%\r\n" +
                                         "echo [ROBOBACKUP] ====================================================\r\n" +
                                         "echo.\r\n\r\n" +
@@ -5231,20 +5900,30 @@ namespace RoboBackupStudio.ViewModels
                                         vssPostamble +
                                         "echo.\r\n" +
                                         "echo [ROBOCOPY RESULT] Exit Code: %RC_EXIT%\r\n" +
-                                        "if %RC_EXIT% LEQ 7 (\r\n" +
+                                        "if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7 (\r\n" +
                                         "    echo [SUCCESS] Backup completed successfully (Code: %RC_EXIT%).\r\n" +
                                         "    exit /b 0\r\n" +
-                                        ") else (\r\n" +
-                                        "    echo [ERROR] Robocopy encountered fatal errors (Code: %RC_EXIT%).\r\n" +
-                                        "    exit /b %RC_EXIT%\r\n" +
-                                        ")\r\n";
+                                        ")\r\n" +
+                                        "echo [ERROR] Robocopy encountered fatal errors (Code: %RC_EXIT%).\r\n" +
+                                        "exit /b %RC_EXIT%\r\n";
 
                     File.WriteAllText(taskBatPath, batContent, new UTF8Encoding(false));
 
-                    // 3. schtasks.exe 파라미터 구성 (러너 배치 파일 경로를 전달)
-                    string startDateStr = ScheduleStartDate.ToString("yyyy/MM/dd");
+                    string freqUpper = string.IsNullOrWhiteSpace(ScheduleFrequency) ? "DAILY" : ScheduleFrequency.Trim().ToUpper();
+                    string startDateStr = ScheduleStartDate.ToString("d", System.Globalization.CultureInfo.CurrentCulture);
+                    bool includeStartDate = ScheduleStartDate.Date > DateTime.Today;
                     string timeStr = $"{ScheduleHour:D2}:{ScheduleMinute:D2}";
-                    string arguments = $"/create /tn \"{taskName}\" /tr \"\\\"{taskBatPath}\\\"\" /sc {ScheduleFrequency.ToUpper()} /sd {startDateStr} /st {timeStr} /f";
+
+                    string sdArg = includeStartDate ? $" /sd \"{startDateStr}\"" : "";
+                    string scheduleArg = freqUpper switch
+                    {
+                        "HOURLY" => $"/sc HOURLY /mo 1{sdArg} /st {timeStr}",
+                        "WEEKLY" => $"/sc WEEKLY /d MON,WED,FRI{sdArg} /st {timeStr}",
+                        "MONTHLY" => $"/sc MONTHLY /d {Math.Clamp(ScheduleStartDate.Day, 1, 28)}{sdArg} /st {timeStr}",
+                        _ => $"/sc DAILY{sdArg} /st {timeStr}"
+                    };
+
+                    string arguments = $"/create /tn \"{taskName}\" /tr \"\\\"{taskBatPath}\\\"\" {scheduleArg} /f";
                     if (RunWithHighestPrivileges)
                     {
                         arguments += " /rl HIGHEST";
@@ -5254,22 +5933,51 @@ namespace RoboBackupStudio.ViewModels
 
                     if (IsAdmin)
                     {
-                        // 이미 관리자 권한이면 표준 입출력 리다이렉션으로 직접 실행 및 에러 캡처
+                        var oemEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
                         var psi = new ProcessStartInfo
                         {
                             FileName = "schtasks.exe",
-                            Arguments = arguments,
                             UseShellExecute = false,
                             RedirectStandardOutput = true,
                             RedirectStandardError = true,
-                            CreateNoWindow = true
+                            CreateNoWindow = true,
+                            StandardOutputEncoding = oemEncoding,
+                            StandardErrorEncoding = oemEncoding
                         };
-                        try
+                        psi.ArgumentList.Add("/create");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                        psi.ArgumentList.Add("/tr");
+                        psi.ArgumentList.Add($"\"{taskBatPath}\"");
+                        if (freqUpper == "HOURLY")
                         {
-                            psi.StandardOutputEncoding = Encoding.GetEncoding(949);
-                            psi.StandardErrorEncoding = Encoding.GetEncoding(949);
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("HOURLY");
+                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add("1");
                         }
-                        catch { }
+                        else if (freqUpper == "WEEKLY")
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("WEEKLY");
+                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add("MON,WED,FRI");
+                        }
+                        else if (freqUpper == "MONTHLY")
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("MONTHLY");
+                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add(Math.Clamp(ScheduleStartDate.Day, 1, 28).ToString());
+                        }
+                        else
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("DAILY");
+                        }
+                        if (includeStartDate)
+                        {
+                            psi.ArgumentList.Add("/sd"); psi.ArgumentList.Add(startDateStr);
+                        }
+                        psi.ArgumentList.Add("/st"); psi.ArgumentList.Add(timeStr);
+                        psi.ArgumentList.Add("/f");
+                        if (RunWithHighestPrivileges)
+                        {
+                            psi.ArgumentList.Add("/rl"); psi.ArgumentList.Add("HIGHEST");
+                        }
 
                         using Process? p = Process.Start(psi);
                         if (p != null)
@@ -5347,7 +6055,8 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task DeleteTaskAsync()
         {
-            string taskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName;
+            string rawTaskName = string.IsNullOrWhiteSpace(BackupTaskName) ? "RoboBackupStudio_AutoSync" : BackupTaskName.Trim();
+            string taskName = rawTaskName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
             var confirm = MessageBox.Show($"Windows 작업 스케줄러에서 '{taskName}' 작업을 영구 삭제하시겠습니까?", "작업 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
 
@@ -5355,13 +6064,30 @@ namespace RoboBackupStudio.ViewModels
             {
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    ProcessStartInfo psi;
+                    if (IsAdmin)
                     {
-                        FileName = "schtasks.exe",
-                        Arguments = $"/delete /tn \"{taskName}\" /f",
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        psi.ArgumentList.Add("/delete");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                        psi.ArgumentList.Add("/f");
+                    }
+                    else
+                    {
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            Arguments = $"/delete /tn \"{taskName}\" /f",
+                            UseShellExecute = true,
+                            Verb = "runas"
+                        };
+                    }
 
                     using Process? p = Process.Start(psi);
                     p?.WaitForExit(5000);
@@ -5429,8 +6155,7 @@ namespace RoboBackupStudio.ViewModels
             var list = new List<RegisteredCleanupTaskItem>();
             try
             {
-                Encoding targetEncoding;
-                try { targetEncoding = Encoding.GetEncoding(949); } catch { targetEncoding = Encoding.Default; }
+                Encoding targetEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
 
                 var psi = new ProcessStartInfo
                 {
@@ -5558,20 +6283,38 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task RunCleanupTaskNowAsync()
         {
-            string taskName = SelectedRegisteredCleanupTask?.TaskName ?? CleanupTaskName;
-            if (string.IsNullOrWhiteSpace(taskName)) taskName = "RoboBackupStudio_AutoCleanup";
+            string rawTaskName = SelectedRegisteredCleanupTask?.TaskName ?? CleanupTaskName;
+            string taskName = string.IsNullOrWhiteSpace(rawTaskName)
+                ? "RoboBackupStudio_AutoCleanup"
+                : rawTaskName.Trim().Replace("\"", "").Replace("\r", "").Replace("\n", "");
 
             await RunWithBusyAsync($"자동정리 작업 '{taskName}' 즉시 실행 중...", () =>
             {
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    ProcessStartInfo psi;
+                    if (IsAdmin)
                     {
-                        FileName = "schtasks.exe",
-                        Arguments = $"/run /tn \"{taskName}\"",
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        psi.ArgumentList.Add("/run");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                    }
+                    else
+                    {
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            Arguments = $"/run /tn \"{taskName}\"",
+                            UseShellExecute = true,
+                            Verb = "runas"
+                        };
+                    }
 
                     using Process? p = Process.Start(psi);
                     p?.WaitForExit(5000);
@@ -5595,72 +6338,139 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task RegisterCleanupTaskAsync()
         {
+            if (string.IsNullOrWhiteSpace(CleanupFolderPath))
+            {
+                MessageBox.Show("자동정리 대상 폴더 경로를 먼저 지정해주세요.", "경로 확인 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (BackupSafetyValidator.IsDriveRootOrSystemFolder(CleanupFolderPath))
+            {
+                MessageBox.Show($"⛔ 안전 차단: 드라이브 루트 또는 Windows 시스템 폴더({CleanupFolderPath})에는 무인 자동 삭제(Remove-Item) 스케줄을 등록할 수 없습니다.",
+                                "안전 보호 차단", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
             await RunWithBusyAsync("자동정리 스케줄러 작업 등록 중...", () =>
             {
                 try
                 {
-                    string taskName = string.IsNullOrWhiteSpace(CleanupTaskName) ? "RoboBackupStudio_AutoCleanup" : CleanupTaskName;
-                    string startDateStr = CleanupScheduleStartDate.ToString("yyyy/MM/dd");
+                    string rawTaskName = string.IsNullOrWhiteSpace(CleanupTaskName) ? "RoboBackupStudio_AutoCleanup" : CleanupTaskName.Trim();
+                    string taskName = rawTaskName.Replace("\"", "").Replace("\r", "").Replace("\n", "");
+                    string startDateStr = CleanupScheduleStartDate.ToString("d", System.Globalization.CultureInfo.CurrentCulture);
+                    bool includeStartDate = CleanupScheduleStartDate.Date > DateTime.Today;
+                    string sdArg = includeStartDate ? $" /sd \"{startDateStr}\"" : "";
                     string timeStr = $"{CleanupScheduleHour:D2}:{CleanupScheduleMinute:D2}";
-                    
+
+                    string safeFolder = RobocopyCommandBuilder.EscapePowerShellSingleQuoted(CleanupFolderPath);
+                    string safePattern = RobocopyCommandBuilder.EscapePowerShellSingleQuoted(CleanupFilePattern);
+                    string safeLogPath = RobocopyCommandBuilder.EscapePowerShellSingleQuoted(CleanupLogFilePath);
+
                     string logPipe = "";
-                    if (CleanupEnableAutoLogging && !string.IsNullOrWhiteSpace(CleanupLogFilePath))
+                    if (CleanupEnableAutoLogging && !string.IsNullOrWhiteSpace(safeLogPath))
                     {
-                        logPipe = $" | Out-File -FilePath '{CleanupLogFilePath}' -Append -Encoding utf8";
+                        logPipe = $" | Out-File -FilePath '{safeLogPath}' -Append -Encoding utf8";
                     }
 
-                    string patternFilter = (!string.IsNullOrWhiteSpace(CleanupFilePattern) && CleanupFilePattern != "*.*") ? $" -Filter '{CleanupFilePattern}'" : "";
+                    string patternFilter = (!string.IsNullOrWhiteSpace(safePattern) && safePattern != "*.*") ? $" -Filter '{safePattern}'" : "";
                     string recurseOpt = CleanupIncludeSubdirs ? " -Recurse" : "";
 
-                    string psCommand = "";
+                    string psBody = "";
                     if (CleanupType == "days")
                     {
-                        psCommand = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \\\"Get-ChildItem -Path '{CleanupFolderPath}'{patternFilter}{recurseOpt} -File | Where-Object {{ $_.LastWriteTime -lt (Get-Date).AddDays(-{CleanupDays}) }} | Remove-Item -Force{logPipe}\\\"";
+                        psBody = $"Get-ChildItem -Path '{safeFolder}'{patternFilter}{recurseOpt} -File | Where-Object {{ $_.LastWriteTime -lt (Get-Date).AddDays(-{CleanupDays}) }} | Remove-Item -Force{logPipe}";
                     }
                     else if (CleanupType == "size")
                     {
-                        psCommand = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \\\"$maxBytes={(long)(CleanupMaxGb * 1024 * 1024 * 1024)}; $files=Get-ChildItem -Path '{CleanupFolderPath}'{patternFilter}{recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){{ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){{ if($acc -ge $purge){{break}}; Remove-Item $f.FullName -Force{logPipe}; $acc+=$f.Length }} }}\\\"";
+                        psBody = $"$maxBytes={(long)(CleanupMaxGb * 1024 * 1024 * 1024)}; $files=Get-ChildItem -Path '{safeFolder}'{patternFilter}{recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){{ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){{ if($acc -ge $purge){{break}}; Remove-Item $f.FullName -Force{logPipe}; $acc+=$f.Length }} }}";
                     }
                     else
                     {
-                        psCommand = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \\\"$days={CleanupDays}; $maxBytes={(long)(CleanupMaxGb * 1024 * 1024 * 1024)}; Get-ChildItem -Path '{CleanupFolderPath}'{patternFilter}{recurseOpt} -File | Where-Object {{ $_.LastWriteTime -lt (Get-Date).AddDays(-$days) }} | Remove-Item -Force{logPipe}; $files=Get-ChildItem -Path '{CleanupFolderPath}'{patternFilter}{recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){{ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){{ if($acc -ge $purge){{break}}; Remove-Item $f.FullName -Force{logPipe}; $acc+=$f.Length }} }}\\\"";
+                        psBody = $"$days={CleanupDays}; $maxBytes={(long)(CleanupMaxGb * 1024 * 1024 * 1024)}; Get-ChildItem -Path '{safeFolder}'{patternFilter}{recurseOpt} -File | Where-Object {{ $_.LastWriteTime -lt (Get-Date).AddDays(-$days) }} | Remove-Item -Force{logPipe}; $files=Get-ChildItem -Path '{safeFolder}'{patternFilter}{recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){{ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){{ if($acc -ge $purge){{break}}; Remove-Item $f.FullName -Force{logPipe}; $acc+=$f.Length }} }}";
                     }
 
                     string freqUpper = CleanupScheduleFrequency.ToUpper();
                     string scheduleArg = $"/sc {freqUpper}";
                     if (freqUpper == "WEEKLY")
                     {
-                        scheduleArg += $" /d {CleanupScheduleWeeklyDay} /sd {startDateStr} /st {timeStr}";
+                        scheduleArg += $" /d {CleanupScheduleWeeklyDay}{sdArg} /st {timeStr}";
                     }
                     else if (freqUpper == "MONTHLY")
                     {
-                        scheduleArg += $" /d {CleanupScheduleMonthlyDay} /sd {startDateStr} /st {timeStr}";
+                        scheduleArg += $" /d {CleanupScheduleMonthlyDay}{sdArg} /st {timeStr}";
                     }
                     else if (freqUpper == "HOURLY")
                     {
-                        scheduleArg += $" /mo {CleanupScheduleHourlyInterval} /st {timeStr}";
+                        scheduleArg += $" /mo {CleanupScheduleHourlyInterval}{sdArg} /st {timeStr}";
                     }
                     else if (freqUpper == "DAILY")
                     {
-                        scheduleArg += $" /sd {startDateStr} /st {timeStr}";
+                        scheduleArg += $"{sdArg} /st {timeStr}";
                     }
 
-                    string arguments = $"/create /tn \"{taskName}\" /tr \"{psCommand}\" {scheduleArg} /f";
-                    if (CleanupRunWithHighestPrivileges)
+                    if (IsAdmin)
                     {
-                        arguments += " /rl HIGHEST";
+                        var oemEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            UseShellExecute = false,
+                            RedirectStandardError = true,
+                            CreateNoWindow = true,
+                            StandardErrorEncoding = oemEncoding
+                        };
+                        psi.ArgumentList.Add("/create");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                        psi.ArgumentList.Add("/tr");
+                        psi.ArgumentList.Add($"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"{psBody}\"");
+                        psi.ArgumentList.Add("/sc");
+                        psi.ArgumentList.Add(freqUpper);
+                        if (freqUpper == "WEEKLY")
+                        {
+                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add(CleanupScheduleWeeklyDay);
+                        }
+                        else if (freqUpper == "MONTHLY")
+                        {
+                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add(CleanupScheduleMonthlyDay.ToString());
+                        }
+                        else if (freqUpper == "HOURLY")
+                        {
+                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add(CleanupScheduleHourlyInterval.ToString());
+                        }
+                        if (includeStartDate)
+                        {
+                            psi.ArgumentList.Add("/sd"); psi.ArgumentList.Add(startDateStr);
+                        }
+                        psi.ArgumentList.Add("/st"); psi.ArgumentList.Add(timeStr);
+                        psi.ArgumentList.Add("/f");
+                        if (CleanupRunWithHighestPrivileges)
+                        {
+                            psi.ArgumentList.Add("/rl"); psi.ArgumentList.Add("HIGHEST");
+                        }
+                        using Process? p = Process.Start(psi);
+                        p?.WaitForExit(5000);
                     }
-
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    else
                     {
-                        FileName = "schtasks.exe",
-                        Arguments = arguments,
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
+                        string psCommand = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \\\"{psBody}\\\"";
+                        string arguments = $"/create /tn \"{taskName}\" /tr \"{psCommand}\" {scheduleArg} /f";
+                        if (CleanupRunWithHighestPrivileges)
+                        {
+                            arguments += " /rl HIGHEST";
+                        }
 
-                    using Process? p = Process.Start(psi);
-                    p?.WaitForExit(5000);
+                        ProcessStartInfo psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            Arguments = arguments,
+                            UseShellExecute = true,
+                            Verb = "runas"
+                        };
+
+                        using Process? p = Process.Start(psi);
+                        p?.WaitForExit(5000);
+                    }
 
                     Application.Current?.Dispatcher?.Invoke(() =>
                     {
@@ -5681,8 +6491,10 @@ namespace RoboBackupStudio.ViewModels
 
         private async Task DeleteCleanupTaskAsync()
         {
-            string taskName = SelectedRegisteredCleanupTask?.TaskName ?? CleanupTaskName;
-            if (string.IsNullOrWhiteSpace(taskName)) taskName = "RoboBackupStudio_AutoCleanup";
+            string rawTaskName = SelectedRegisteredCleanupTask?.TaskName ?? CleanupTaskName;
+            string taskName = string.IsNullOrWhiteSpace(rawTaskName)
+                ? "RoboBackupStudio_AutoCleanup"
+                : rawTaskName.Trim().Replace("\"", "").Replace("\r", "").Replace("\n", "");
 
             var confirm = MessageBox.Show($"Windows 작업 스케줄러에서 자동정리 작업 '{taskName}'을 영구 삭제하시겠습니까?", "자동정리 스케줄 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
@@ -5691,13 +6503,30 @@ namespace RoboBackupStudio.ViewModels
             {
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo
+                    ProcessStartInfo psi;
+                    if (IsAdmin)
                     {
-                        FileName = "schtasks.exe",
-                        Arguments = $"/delete /tn \"{taskName}\" /f",
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        psi.ArgumentList.Add("/delete");
+                        psi.ArgumentList.Add("/tn");
+                        psi.ArgumentList.Add(taskName);
+                        psi.ArgumentList.Add("/f");
+                    }
+                    else
+                    {
+                        psi = new ProcessStartInfo
+                        {
+                            FileName = "schtasks.exe",
+                            Arguments = $"/delete /tn \"{taskName}\" /f",
+                            UseShellExecute = true,
+                            Verb = "runas"
+                        };
+                    }
 
                     using Process? p = Process.Start(psi);
                     p?.WaitForExit(5000);
@@ -6031,12 +6860,14 @@ namespace RoboBackupStudio.ViewModels
                     var psi = new ProcessStartInfo
                     {
                         FileName = "cmdkey.exe",
-                        Arguments = $"/add:{NasServerAddress} /user:{NasUsername} /pass:{NasPassword}",
                         CreateNoWindow = true,
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true
                     };
+                    psi.ArgumentList.Add($"/add:{NasServerAddress.Trim()}");
+                    psi.ArgumentList.Add($"/user:{NasUsername.Trim()}");
+                    psi.ArgumentList.Add($"/pass:{NasPassword ?? string.Empty}");
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
@@ -6088,10 +6919,10 @@ namespace RoboBackupStudio.ViewModels
                     var psi = new ProcessStartInfo
                     {
                         FileName = "cmdkey.exe",
-                        Arguments = $"/delete:{NasServerAddress}",
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
+                    psi.ArgumentList.Add($"/delete:{NasServerAddress.Trim()}");
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
@@ -6127,10 +6958,7 @@ namespace RoboBackupStudio.ViewModels
                 return;
             }
 
-            // Windows net use operates on the SMB root share: \\server\share
             string rootShare = GetRootUncShare(effectiveShare);
-
-            // Sync property with effective path so UI reflects reality
             NasSharePath = effectiveShare;
             string detectedServer = ExtractServerFromUnc(rootShare);
             if (!string.IsNullOrWhiteSpace(detectedServer) && NasServerAddress != detectedServer)
@@ -6143,31 +6971,36 @@ namespace RoboBackupStudio.ViewModels
             {
                 try
                 {
-                    // 1. Disconnect any stale conflicting connection first (prevents Windows Error 1219)
                     try
                     {
                         var delPsi = new ProcessStartInfo
                         {
                             FileName = "net.exe",
-                            Arguments = $"use \"{rootShare}\" /delete /y",
                             CreateNoWindow = true,
                             UseShellExecute = false
                         };
+                        delPsi.ArgumentList.Add("use");
+                        delPsi.ArgumentList.Add(rootShare);
+                        delPsi.ArgumentList.Add("/delete");
+                        delPsi.ArgumentList.Add("/y");
                         using var delProc = Process.Start(delPsi);
                         delProc?.WaitForExit(3000);
                     }
                     catch { }
 
-                    // 2. Establish fresh authenticated SMB session to the modified IP/Share
                     var psi = new ProcessStartInfo
                     {
                         FileName = "net.exe",
-                        Arguments = $"use \"{rootShare}\" \"{NasPassword}\" /user:\"{NasUsername}\" /persistent:no",
                         CreateNoWindow = true,
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true
                     };
+                    psi.ArgumentList.Add("use");
+                    psi.ArgumentList.Add(rootShare);
+                    psi.ArgumentList.Add(NasPassword ?? string.Empty);
+                    psi.ArgumentList.Add($"/user:{NasUsername.Trim()}");
+                    psi.ArgumentList.Add("/persistent:no");
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
@@ -6228,14 +7061,16 @@ namespace RoboBackupStudio.ViewModels
             {
                 try
                 {
-                    string args = !string.IsNullOrWhiteSpace(rootShare) ? $"use \"{rootShare}\" /delete /y" : "use * /delete /y";
                     var psi = new ProcessStartInfo
                     {
                         FileName = "net.exe",
-                        Arguments = args,
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
+                    psi.ArgumentList.Add("use");
+                    psi.ArgumentList.Add(string.IsNullOrWhiteSpace(rootShare) ? "*" : rootShare);
+                    psi.ArgumentList.Add("/delete");
+                    psi.ArgumentList.Add("/y");
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
@@ -6596,10 +7431,10 @@ namespace RoboBackupStudio.ViewModels
                         var psi = new ProcessStartInfo
                         {
                             FileName = "cmdkey.exe",
-                            Arguments = $"/delete:{item.Target}",
                             CreateNoWindow = true,
                             UseShellExecute = false
                         };
+                        psi.ArgumentList.Add($"/delete:{item.Target}");
                         using var proc = Process.Start(psi);
                         proc?.WaitForExit(5000);
                     }
@@ -6608,10 +7443,13 @@ namespace RoboBackupStudio.ViewModels
                         var psi = new ProcessStartInfo
                         {
                             FileName = "net.exe",
-                            Arguments = $"use \"{item.Target}\" /delete /y",
                             CreateNoWindow = true,
                             UseShellExecute = false
                         };
+                        psi.ArgumentList.Add("use");
+                        psi.ArgumentList.Add(item.Target);
+                        psi.ArgumentList.Add("/delete");
+                        psi.ArgumentList.Add("/y");
                         using var proc = Process.Start(psi);
                         proc?.WaitForExit(5000);
                     }
@@ -6627,18 +7465,17 @@ namespace RoboBackupStudio.ViewModels
         {
             try
             {
-                string server = !string.IsNullOrWhiteSpace(NasServerAddress) 
-                    ? NasServerAddress.Trim() 
+                string server = !string.IsNullOrWhiteSpace(NasServerAddress)
+                    ? NasServerAddress.Trim()
                     : ExtractServerFromUnc(GetEffectiveNasSharePath());
                 if (string.IsNullOrWhiteSpace(server))
                 {
                     server = "YOUR_NAS_IP_OR_HOST";
                 }
                 string user = !string.IsNullOrWhiteSpace(NasUsername) ? NasUsername.Trim() : "admin";
-                string pass = !string.IsNullOrEmpty(NasPassword) ? NasPassword : "YOUR_PASSWORD";
-                string cmd = $"cmdkey /add:{server} /user:{user} /pass:{pass}";
-                Clipboard.SetText(cmd);
-                MessageBox.Show($"cmdkey 자격 증명 등록 명령어가 클립보드에 복사되었습니다:\n\n{cmd}", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                string maskedCmd = $"cmdkey /add:\"{server}\" /user:\"{user}\" /pass";
+                Clipboard.SetText(maskedCmd);
+                MessageBox.Show($"보안을 위해 평문 비밀번호를 제외한 cmdkey 명령어 템플릿이 클립보드에 복사되었습니다:\n\n{maskedCmd}\n(실행 시 비밀번호를 안전하게 대화형 입력하거나 앱의 [자격 증명 등록] 버튼을 사용하세요)", "보안 복사 완료", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -6656,11 +7493,10 @@ namespace RoboBackupStudio.ViewModels
                 {
                     rootShare = @"\\YOUR_NAS_IP_OR_HOST\SHARE_NAME";
                 }
-                string pass = string.IsNullOrEmpty(NasPassword) ? "YOUR_PASSWORD" : NasPassword;
-                string user = string.IsNullOrEmpty(NasUsername) ? "admin" : NasUsername;
-                string cmd = $"net use \"{rootShare}\" \"{pass}\" /user:\"{user}\" /persistent:no";
+                string user = string.IsNullOrEmpty(NasUsername) ? "admin" : NasUsername.Trim();
+                string cmd = $"net use \"{rootShare}\" * /user:\"{user}\" /persistent:no";
                 Clipboard.SetText(cmd);
-                MessageBox.Show($"net use 연결 명령어가 클립보드에 복사되었습니다:\n\n{cmd}", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show($"평문 비밀번호 노출을 차단한 안전한 net use 연결 명령어가 클립보드에 복사되었습니다:\n\n{cmd}\n(실행 시 Windows 콘솔에서 비밀번호를 직접 입력받습니다)", "보안 복사 완료", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -6678,28 +7514,27 @@ namespace RoboBackupStudio.ViewModels
                 {
                     rootShare = @"\\YOUR_NAS_IP_OR_HOST\SHARE_NAME";
                 }
-                string server = !string.IsNullOrWhiteSpace(NasServerAddress) 
-                    ? NasServerAddress.Trim() 
+                string server = !string.IsNullOrWhiteSpace(NasServerAddress)
+                    ? NasServerAddress.Trim()
                     : ExtractServerFromUnc(rootShare);
                 if (string.IsNullOrWhiteSpace(server))
                 {
                     server = "YOUR_NAS_IP_OR_HOST";
                 }
                 string user = !string.IsNullOrWhiteSpace(NasUsername) ? NasUsername.Trim() : "admin";
-                string pass = string.IsNullOrEmpty(NasPassword) ? "YOUR_PASSWORD" : NasPassword;
 
                 var sb = new StringBuilder();
                 sb.AppendLine("@echo off");
                 sb.AppendLine("chcp 65001 >nul");
                 sb.AppendLine("echo ====================================================================");
-                sb.AppendLine("echo [RoboBackup Studio] NAS High-Speed Auto-Backup Script");
+                sb.AppendLine("echo [RoboBackup Studio] NAS High-Speed Auto-Backup Script (No Plaintext Secrets)");
                 sb.AppendLine("echo ====================================================================");
                 sb.AppendLine();
 
                 if (NasAuthMode == "net_use")
                 {
-                    sb.AppendLine($"echo [1/3] Connecting SMB Session to NAS: {rootShare}...");
-                    sb.AppendLine($"net use \"{rootShare}\" \"{pass}\" /user:\"{user}\" /persistent:no");
+                    sb.AppendLine($"echo [1/3] Connecting SMB Session to NAS: {RobocopyCommandBuilder.EscapeBatchEchoText(rootShare)}...");
+                    sb.AppendLine($"net use \"{rootShare}\" * /user:\"{user}\" /persistent:no");
                     sb.AppendLine("if %errorlevel% neq 0 (");
                     sb.AppendLine("    echo [ERROR] NAS 연결 실패! 계정과 비밀번호를 확인하세요.");
                     sb.AppendLine("    pause");
@@ -6707,7 +7542,7 @@ namespace RoboBackupStudio.ViewModels
                     sb.AppendLine(")");
                     sb.AppendLine();
                     sb.AppendLine("echo [2/3] Executing Robocopy Multi-Thread Sync...");
-                    sb.AppendLine(RobocopyCommand);
+                    sb.AppendLine(RobocopyCommandBuilder.EscapeBatchCommandLine(RobocopyCommand));
                     sb.AppendLine("set ROBO_EXIT=%errorlevel%");
                     sb.AppendLine();
                     if (AutoDisconnectNetUse)
@@ -6722,16 +7557,16 @@ namespace RoboBackupStudio.ViewModels
                 }
                 else
                 {
-                    sb.AppendLine($"echo Target NAS Server: {server}");
-                    sb.AppendLine("echo (Windows Credential Manager / cmdkey 자격 증명을 사용하여 인증합니다)");
+                    sb.AppendLine($"echo Target NAS Server: {RobocopyCommandBuilder.EscapeBatchEchoText(server)}");
+                    sb.AppendLine("echo (Windows Credential Manager / RoboVault DPAPI 자격 증명을 사용하여 안전하게 인증합니다)");
                     sb.AppendLine();
                     sb.AppendLine("echo [*] Starting Robocopy High-Speed Sync...");
-                    sb.AppendLine(RobocopyCommand);
+                    sb.AppendLine(RobocopyCommandBuilder.EscapeBatchCommandLine(RobocopyCommand));
                     sb.AppendLine("set ROBO_EXIT=%errorlevel%");
                 }
 
                 sb.AppendLine();
-                sb.AppendLine("if %ROBO_EXIT% leq 7 (");
+                sb.AppendLine("if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7 (");
                 sb.AppendLine("    echo [SUCCESS] Backup completed successfully. ExitCode: %ROBO_EXIT%");
                 sb.AppendLine(") else (");
                 sb.AppendLine("    echo [ERROR] Backup finished with errors. ExitCode: %ROBO_EXIT%");
@@ -6739,7 +7574,7 @@ namespace RoboBackupStudio.ViewModels
                 sb.AppendLine("exit /b %ROBO_EXIT%");
 
                 Clipboard.SetText(sb.ToString());
-                MessageBox.Show("NAS 전용 Robocopy 배치 스크립트(.bat)가 클립보드에 복사되었습니다.", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("평문 비밀번호 없이 안전하게 구성된 NAS 전용 Robocopy 배치 스크립트(.bat)가 클립보드에 복사되었습니다.", "보안 복사 완료", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -6776,7 +7611,7 @@ namespace RoboBackupStudio.ViewModels
             {
                 using var client = new HttpClient();
                 client.Timeout = TimeSpan.FromSeconds(8);
-                client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RoboBackupStudio-UpdateClient", "2.16.10"));
+                client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RoboBackupStudio-UpdateClient", CurrentAppVersion.TrimStart('v', 'V')));
                 client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
 
                 string url = "https://api.github.com/repos/AhBiYout-all/robobackup-studio/releases/latest";
@@ -7077,9 +7912,13 @@ namespace RoboBackupStudio.ViewModels
                         Application.Current.Dispatcher.Invoke(async () =>
                         {
                             SyncWatchLogs.Insert(0, $"⚡ [{DateTime.Now:HH:mm:ss}] 디바운스 완료 ({batch.Count}개 변경)! Robocopy 자동 동기화 트리거");
-                            if (!IsBusy)
+                            if (!IsBusy && !IsRobocopyRunning)
                             {
                                 await RunRobocopyAsync();
+                            }
+                            else
+                            {
+                                SyncWatchLogs.Insert(0, $"⏸️ [{DateTime.Now:HH:mm:ss}] 이전 동기화가 진행 중이어서 이번 자동 트리거를 건너뛰었습니다.");
                             }
                         });
                     };
@@ -7558,13 +8397,14 @@ namespace RoboBackupStudio.ViewModels
 
         #endregion
 
-        #region Easy Backup Wizard (v2.12.0)
+        #region Easy Backup Wizard (v2.12.0 & v2.20.5)
 
         public ICommand OpenEasyWizardCommand { get; }
         public ICommand CloseEasyWizardCommand { get; }
         public ICommand EasyWizardSelectPurposeCommand { get; }
         public ICommand EasyWizardBrowseSourceCommand { get; }
         public ICommand EasyWizardBrowseTargetCommand { get; }
+        public ICommand EasyWizardTestNasCommand { get; }
         public ICommand EasyWizardNextStepCommand { get; }
         public ICommand EasyWizardPrevStepCommand { get; }
         public ICommand EasyWizardRunSimCommand { get; }
@@ -7639,6 +8479,10 @@ namespace RoboBackupStudio.ViewModels
                 OnPropertyChanged(nameof(PurposeMirrorBorder));
                 OnPropertyChanged(nameof(PurposeArchiveBg));
                 OnPropertyChanged(nameof(PurposeArchiveBorder));
+                OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
             }
         }
 
@@ -7685,6 +8529,12 @@ namespace RoboBackupStudio.ViewModels
             {
                 _easyWizardSourcePath = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
+                EasyWizardNasIsConnected = false;
+                EasyWizardSimulationDone = false;
                 ValidateEasyWizardPaths();
                 UpdateEasyWizardCommand();
             }
@@ -7698,6 +8548,12 @@ namespace RoboBackupStudio.ViewModels
             {
                 _easyWizardTargetPath = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
+                EasyWizardNasIsConnected = false;
+                EasyWizardSimulationDone = false;
                 ValidateEasyWizardPaths();
                 UpdateEasyWizardCommand();
             }
@@ -7710,6 +8566,188 @@ namespace RoboBackupStudio.ViewModels
             set { _easyWizardPathWarning = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPathWarning)); }
         }
         public bool HasPathWarning => !string.IsNullOrEmpty(_easyWizardPathWarning);
+
+        // --- Easy Wizard NAS Pre-Authentication Properties (v2.20.5) ---
+        private static bool IsUncPathString(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            string trimmed = path.Trim();
+            return trimmed.StartsWith(@"\\") || trimmed.StartsWith("//");
+        }
+
+        private static string NormalizeUncSlashes(string? path)
+        {
+            return (path ?? string.Empty).Trim().Replace('/', '\\');
+        }
+
+        private string GetEasyWizardUncPath()
+        {
+            if (IsUncPathString(EasyWizardTargetPath)) return NormalizeUncSlashes(EasyWizardTargetPath);
+            if (IsUncPathString(EasyWizardSourcePath)) return NormalizeUncSlashes(EasyWizardSourcePath);
+            return "";
+        }
+
+        public bool IsEasyWizardNasSectionVisible =>
+            EasyWizardPurpose == "nas" ||
+            IsUncPathString(EasyWizardTargetPath) ||
+            IsUncPathString(EasyWizardSourcePath);
+
+        public string EasyWizardNasHostDisplay
+        {
+            get
+            {
+                string unc = GetEasyWizardUncPath();
+                string host = ExtractServerFromUnc(unc);
+                return string.IsNullOrWhiteSpace(host) ? "(NAS 경로 미지정)" : host;
+            }
+        }
+
+        public string EasyWizardNasShareDisplay
+        {
+            get
+            {
+                string unc = GetEasyWizardUncPath();
+                if (string.IsNullOrWhiteSpace(unc))
+                    return @"대상 폴더를 \\NAS_IP\공유폴더 형태로 입력해 주세요.";
+                return GetRootUncShare(unc);
+            }
+        }
+
+        private string _easyWizardNasUsername = "";
+        public string EasyWizardNasUsername
+        {
+            get => _easyWizardNasUsername;
+            set
+            {
+                _easyWizardNasUsername = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
+                EasyWizardNasIsConnected = false;
+            }
+        }
+
+        private string _easyWizardNasPassword = "";
+        public string EasyWizardNasPassword
+        {
+            get => _easyWizardNasPassword;
+            set
+            {
+                _easyWizardNasPassword = value;
+                OnPropertyChanged();
+                EasyWizardNasIsConnected = false;
+            }
+        }
+
+        private string _easyWizardNasAuthMode = "cmdkey";
+        public string EasyWizardNasAuthMode
+        {
+            get => _easyWizardNasAuthMode;
+            set
+            {
+                _easyWizardNasAuthMode = value == "net_use" ? "net_use" : "cmdkey";
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsEasyWizardNasCmdkey));
+                OnPropertyChanged(nameof(IsEasyWizardNasNetUse));
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
+            }
+        }
+
+        public bool IsEasyWizardNasCmdkey
+        {
+            get => EasyWizardNasAuthMode == "cmdkey";
+            set { if (value) EasyWizardNasAuthMode = "cmdkey"; }
+        }
+
+        public bool IsEasyWizardNasNetUse
+        {
+            get => EasyWizardNasAuthMode == "net_use";
+            set { if (value) EasyWizardNasAuthMode = "net_use"; }
+        }
+
+        private bool _easyWizardIsTestingNas = false;
+        public bool EasyWizardIsTestingNas
+        {
+            get => _easyWizardIsTestingNas;
+            set
+            {
+                _easyWizardIsTestingNas = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EasyWizardNasTestButtonText));
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public string EasyWizardNasTestButtonText => EasyWizardIsTestingNas ? "⏳ NAS 연결 및 인증 중..." : "🔌 NAS 사전 인증 및 연결 테스트";
+
+        private bool _easyWizardNasIsConnected = false;
+        public bool EasyWizardNasIsConnected
+        {
+            get => _easyWizardNasIsConnected;
+            set
+            {
+                _easyWizardNasIsConnected = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EasyWizardNasStatusBg));
+                OnPropertyChanged(nameof(EasyWizardNasStatusBorder));
+                OnPropertyChanged(nameof(EasyWizardNasStatusFg));
+                OnPropertyChanged(nameof(EasyWizardNasSummaryText));
+            }
+        }
+
+        private bool _easyWizardNasHasError = false;
+        public bool EasyWizardNasHasError
+        {
+            get => _easyWizardNasHasError;
+            set
+            {
+                _easyWizardNasHasError = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EasyWizardNasStatusBg));
+                OnPropertyChanged(nameof(EasyWizardNasStatusBorder));
+                OnPropertyChanged(nameof(EasyWizardNasStatusFg));
+            }
+        }
+
+        private string _easyWizardNasStatusText = "";
+        public string EasyWizardNasStatusText
+        {
+            get => _easyWizardNasStatusText;
+            set
+            {
+                _easyWizardNasStatusText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasEasyWizardNasStatus));
+            }
+        }
+
+        public bool HasEasyWizardNasStatus => !string.IsNullOrWhiteSpace(_easyWizardNasStatusText);
+
+        public Brush EasyWizardNasStatusBg =>
+            EasyWizardNasIsConnected ? new SolidColorBrush(Color.FromRgb(0x06, 0x4e, 0x3b)) :
+            EasyWizardNasHasError ? new SolidColorBrush(Color.FromRgb(0x45, 0x0a, 0x0a)) :
+            new SolidColorBrush(Color.FromRgb(0x1e, 0x1b, 0x4b));
+
+        public Brush EasyWizardNasStatusBorder =>
+            EasyWizardNasIsConnected ? new SolidColorBrush(Color.FromRgb(0x10, 0xb9, 0x81)) :
+            EasyWizardNasHasError ? new SolidColorBrush(Color.FromRgb(0xef, 0x44, 0x44)) :
+            new SolidColorBrush(Color.FromRgb(0x63, 0x66, 0xf1));
+
+        public Brush EasyWizardNasStatusFg =>
+            EasyWizardNasIsConnected ? new SolidColorBrush(Color.FromRgb(0xa7, 0xf3, 0xd0)) :
+            EasyWizardNasHasError ? new SolidColorBrush(Color.FromRgb(0xfc, 0xa5, 0xa5)) :
+            new SolidColorBrush(Color.FromRgb(0xc7, 0xd2, 0xfe));
+
+        public string EasyWizardNasSummaryText
+        {
+            get
+            {
+                if (!IsEasyWizardNasSectionVisible) return "";
+                string userLabel = string.IsNullOrWhiteSpace(EasyWizardNasUsername) ? "계정 미입력 (Windows 캐시 사용)" : EasyWizardNasUsername.Trim();
+                string modeLabel = EasyWizardNasAuthMode == "cmdkey" ? "cmdkey 영구 자격증명 + SMB 사전연결" : "net use SMB 세션 사전연결";
+                string connLabel = EasyWizardNasIsConnected ? "✅ 사전 연결 확인됨" : "⏳ 실행 시 자동 사전 연결";
+                return $"🌐 NAS 사전 인증: {EasyWizardNasShareDisplay}  |  계정: {userLabel}  |  {modeLabel}  ({connLabel})";
+            }
+        }
 
         private string _easyWizardMode = "incremental"; // "incremental", "mirror"
         public string EasyWizardMode
@@ -7841,6 +8879,26 @@ namespace RoboBackupStudio.ViewModels
                 EasyWizardSourcePath = SourcePath;
             if (!string.IsNullOrWhiteSpace(DestinationPath))
                 EasyWizardTargetPath = DestinationPath;
+
+            if (IsUncPathString(EasyWizardTargetPath) || IsUncPathString(EasyWizardSourcePath))
+            {
+                EasyWizardPurpose = IsMir ? "mirror" : "nas";
+            }
+            else
+            {
+                EasyWizardPurpose = IsMir ? "mirror" : "usb";
+            }
+
+            EasyWizardNasUsername = NasUsername ?? "";
+            EasyWizardNasPassword = NasPassword ?? "";
+            EasyWizardNasAuthMode = string.IsNullOrWhiteSpace(NasAuthMode) ? "cmdkey" : NasAuthMode;
+            EasyWizardNasIsConnected = IsNasConnected && IsUncPathString(EasyWizardTargetPath);
+            EasyWizardNasHasError = false;
+            EasyWizardNasStatusText = EasyWizardNasIsConnected
+                ? $"✅ 기존 NAS 연결 유지 중 ({EasyWizardNasShareDisplay})"
+                : "";
+            EasyWizardSimulationDone = false;
+
             ValidateEasyWizardPaths();
             UpdateEasyWizardCommand();
             IsEasyWizardOpen = true;
@@ -7866,6 +8924,12 @@ namespace RoboBackupStudio.ViewModels
             {
                 EasyWizardPreventLock = true;
                 EasyWizardFft = true;
+                if (!IsUncPathString(EasyWizardTargetPath))
+                {
+                    EasyWizardTargetPath = !string.IsNullOrWhiteSpace(NasSharePath) && IsUncPathString(NasSharePath)
+                        ? NasSharePath
+                        : @"\\192.168.0.100\Backup_Storage";
+                }
             }
             UpdateEasyWizardCommand();
         }
@@ -7875,20 +8939,360 @@ namespace RoboBackupStudio.ViewModels
             using var dialog = new System.Windows.Forms.FolderBrowserDialog();
             dialog.Description = "백업할 원본 폴더를 선택하세요";
             dialog.UseDescriptionForTitle = true;
+            if (!string.IsNullOrWhiteSpace(EasyWizardSourcePath) && Directory.Exists(EasyWizardSourcePath))
+            {
+                dialog.InitialDirectory = EasyWizardSourcePath;
+                dialog.SelectedPath = EasyWizardSourcePath;
+            }
             if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
                 EasyWizardSourcePath = dialog.SelectedPath;
             }
         }
 
-        private void BrowseEasyWizardTarget()
+        private async Task BrowseEasyWizardTargetAsync()
         {
+            // [v2.20.5] NAS 폴더 선택 전 미리 아이디/비밀번호로 SMB 세션을 열어 폴더 연결 실패 방지
+            if (IsEasyWizardNasSectionVisible && IsUncPathString(EasyWizardTargetPath) && !string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+            {
+                string checkShare = GetRootUncShare(NormalizeUncSlashes(EasyWizardTargetPath));
+                bool alreadyReachable = false;
+                try
+                {
+                    alreadyReachable = !string.IsNullOrWhiteSpace(checkShare) && Directory.Exists(checkShare);
+                }
+                catch { }
+
+                if (!alreadyReachable)
+                {
+                    await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
+                }
+            }
+
             using var dialog = new System.Windows.Forms.FolderBrowserDialog();
             dialog.Description = "백업 파일이 저장될 대상 폴더를 선택하세요";
             dialog.UseDescriptionForTitle = true;
+            string currentTarget = NormalizeUncSlashes(EasyWizardTargetPath);
+            if (!string.IsNullOrWhiteSpace(currentTarget))
+            {
+                string rootShare = GetRootUncShare(currentTarget);
+                try
+                {
+                    if (Directory.Exists(currentTarget))
+                    {
+                        dialog.InitialDirectory = currentTarget;
+                        dialog.SelectedPath = currentTarget;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(rootShare) && Directory.Exists(rootShare))
+                    {
+                        dialog.InitialDirectory = rootShare;
+                        dialog.SelectedPath = rootShare;
+                    }
+                }
+                catch { }
+            }
+
             if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
                 EasyWizardTargetPath = dialog.SelectedPath;
+            }
+        }
+
+        private async Task EnsureSmbSessionBeforeBackupAsync()
+        {
+            string uncPath = IsUncPathString(DestinationPath)
+                ? NormalizeUncSlashes(DestinationPath)
+                : (IsUncPathString(SourcePath) ? NormalizeUncSlashes(SourcePath) : "");
+
+            if (string.IsNullOrWhiteSpace(uncPath) || string.IsNullOrWhiteSpace(NasUsername))
+                return;
+
+            string rootShare = GetRootUncShare(uncPath);
+            string server = ExtractServerFromUnc(rootShare);
+            if (string.IsNullOrWhiteSpace(server))
+                return;
+
+            bool reachable = false;
+            try
+            {
+                reachable = await Task.Run(() =>
+                    Directory.Exists(uncPath) ||
+                    (!string.IsNullOrWhiteSpace(rootShare) && Directory.Exists(rootShare)));
+            }
+            catch { }
+
+            if (reachable)
+                return;
+
+            string user = NasUsername.Trim();
+            string pass = NasPassword ?? string.Empty;
+            string mode = string.IsNullOrWhiteSpace(NasAuthMode) ? "cmdkey" : NasAuthMode;
+
+            Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 사전 인증] 공유 폴더 미연결 감지 — SMB 자동 인증을 시작합니다 ({rootShare})");
+            var authRes = await AuthenticateSmbShareAsync(server, rootShare, uncPath, user, pass, mode);
+            if (authRes.Success)
+            {
+                IsNasConnected = true;
+                NasStatusMessage = $"SMB 사전 연결 완료 ({rootShare})";
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 사전 인증] ✅ {authRes.Message}");
+            }
+            else
+            {
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 사전 인증] ⚠️ 자동 인증 경고: {authRes.Message}");
+            }
+        }
+
+        private static async Task<(bool Success, string Message)> AuthenticateSmbShareAsync(
+            string server,
+            string rootShare,
+            string fullUncPath,
+            string username,
+            string password,
+            string authMode)
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var parts = rootShare.TrimStart('\\').Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                    string netTarget = parts.Length >= 2 ? rootShare : $@"\\{server}\IPC$";
+
+                    if (authMode == "cmdkey")
+                    {
+                        var cmdPsi = new ProcessStartInfo
+                        {
+                            FileName = "cmdkey.exe",
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true
+                        };
+                        cmdPsi.ArgumentList.Add($"/add:{server}");
+                        cmdPsi.ArgumentList.Add($"/user:{username}");
+                        cmdPsi.ArgumentList.Add($"/pass:{password}");
+
+                        using var cmdProc = Process.Start(cmdPsi);
+                        cmdProc?.WaitForExit(8000);
+                    }
+
+                    // 먼저 net use 세션 연결 시도 (이미 같은 계정으로 연결되었거나 다른 계정 충돌 시 1219 해결 포함)
+                    (int exitCode, string stdOut, string stdErr) RunNetUseConnect()
+                    {
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = "net.exe",
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true
+                        };
+                        psi.ArgumentList.Add("use");
+                        psi.ArgumentList.Add(netTarget);
+                        psi.ArgumentList.Add(password);
+                        psi.ArgumentList.Add($"/user:{username}");
+                        psi.ArgumentList.Add("/persistent:no");
+
+                        using var proc = Process.Start(psi);
+                        if (proc == null) return (-1, "", "net.exe 프로세스를 시작할 수 없습니다.");
+                        proc.WaitForExit(15000);
+                        return (proc.ExitCode, proc.StandardOutput.ReadToEnd(), proc.StandardError.ReadToEnd());
+                    }
+
+                    void DeleteStaleSession(string target)
+                    {
+                        try
+                        {
+                            var delPsi = new ProcessStartInfo
+                            {
+                                FileName = "net.exe",
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            };
+                            delPsi.ArgumentList.Add("use");
+                            delPsi.ArgumentList.Add(target);
+                            delPsi.ArgumentList.Add("/delete");
+                            delPsi.ArgumentList.Add("/y");
+                            using var delProc = Process.Start(delPsi);
+                            delProc?.WaitForExit(4000);
+                        }
+                        catch { }
+                    }
+
+                    var firstTry = RunNetUseConnect();
+                    if (firstTry.exitCode != 0)
+                    {
+                        // 1219 등 기존 세션 충돌 시 정리 후 재시도
+                        DeleteStaleSession(netTarget);
+                        DeleteStaleSession($@"\\{server}\IPC$");
+                        firstTry = RunNetUseConnect();
+                    }
+
+                    if (firstTry.exitCode != 0)
+                    {
+                        string errDetail = !string.IsNullOrWhiteSpace(firstTry.stdErr) ? firstTry.stdErr.Trim() : firstTry.stdOut.Trim();
+                        if (string.IsNullOrWhiteSpace(errDetail)) errDetail = $"net use 종료 코드 {firstTry.exitCode}";
+                        return (false, $"SMB 인증 실패 (Code {firstTry.exitCode}): {errDetail}");
+                    }
+
+                    bool pathOk = false;
+                    try
+                    {
+                        pathOk = Directory.Exists(fullUncPath) || (parts.Length >= 2 && Directory.Exists(rootShare));
+                    }
+                    catch { }
+
+                    if (parts.Length >= 2 && !pathOk)
+                    {
+                        return (false, $"계정 인증은 통과했으나 공유 폴더({rootShare})에 접근할 수 없습니다. 공유 폴더명과 읽기/쓰기 권한을 확인해 주세요.");
+                    }
+
+                    string modeLabel = authMode == "cmdkey" ? "Windows 자격증명(cmdkey) + SMB 세션" : "SMB(net use) 세션";
+                    return (true, $"{modeLabel} 연결 및 공유 폴더 접근 확인 완료 ({rootShare})");
+                }
+                catch (Exception ex)
+                {
+                    return (false, $"NAS 연결 오류: {ex.Message}");
+                }
+            });
+        }
+
+        private async Task<(bool Success, string Message)> EnsureEasyWizardNasConnectedAsync(bool showDialogOnResult)
+        {
+            string uncPath = GetEasyWizardUncPath();
+            if (string.IsNullOrWhiteSpace(uncPath))
+            {
+                string msg = "NAS 대상 폴더를 \\\\NAS_IP\\공유폴더 형태로 입력해 주세요.";
+                EasyWizardNasIsConnected = false;
+                EasyWizardNasHasError = true;
+                EasyWizardNasStatusText = $"⚠️ {msg}";
+                if (showDialogOnResult)
+                    MessageBox.Show(msg, "NAS 경로 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, msg);
+            }
+
+            string rootShare = GetRootUncShare(uncPath);
+            string server = ExtractServerFromUnc(rootShare);
+            var parts = uncPath.TrimStart('\\').Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            if (string.IsNullOrWhiteSpace(server))
+            {
+                string msg = "올바른 NAS 서버 IP 또는 호스트명을 입력해 주세요. (예: \\\\192.168.0.100\\Backup)";
+                EasyWizardNasIsConnected = false;
+                EasyWizardNasHasError = true;
+                EasyWizardNasStatusText = $"⚠️ {msg}";
+                if (showDialogOnResult)
+                    MessageBox.Show(msg, "NAS 경로 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, msg);
+            }
+
+            if (parts.Length < 2)
+            {
+                string msg = $"서버({server}) 뒤에 공유 폴더 이름까지 함께 입력해 주세요. (예: \\\\{server}\\Backup)";
+                EasyWizardNasIsConnected = false;
+                EasyWizardNasHasError = true;
+                EasyWizardNasStatusText = $"⚠️ {msg}";
+                if (showDialogOnResult)
+                    MessageBox.Show(msg, "공유 폴더명 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, msg);
+            }
+
+            if (string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+            {
+                // 아이디 미입력 시 기존 세션으로 접근 가능한지 먼저 확인
+                bool anonOk = false;
+                try
+                {
+                    anonOk = await Task.Run(() => Directory.Exists(uncPath) || Directory.Exists(rootShare));
+                }
+                catch { }
+
+                if (anonOk)
+                {
+                    EasyWizardNasIsConnected = true;
+                    EasyWizardNasHasError = false;
+                    EasyWizardNasStatusText = $"✅ 현재 Windows 세션으로 공유 폴더 접근 가능 ({rootShare})";
+                    if (showDialogOnResult)
+                        MessageBox.Show($"공유 폴더({rootShare})에 정상적으로 접근할 수 있습니다.", "NAS 연결 확인 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return (true, EasyWizardNasStatusText);
+                }
+
+                string msg = "NAS 접속 아이디(Username)와 비밀번호를 입력한 뒤 사전 인증을 실행해 주세요.";
+                EasyWizardNasIsConnected = false;
+                EasyWizardNasHasError = true;
+                EasyWizardNasStatusText = $"⚠️ {msg}";
+                if (showDialogOnResult)
+                    MessageBox.Show(msg, "NAS 계정 정보 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, msg);
+            }
+
+            EasyWizardIsTestingNas = true;
+            EasyWizardNasHasError = false;
+            EasyWizardNasStatusText = $"🔌 [{rootShare}] 사전 인증 및 SMB 공유 폴더 연결 확인 중...";
+
+            try
+            {
+                string user = EasyWizardNasUsername.Trim();
+                string pass = EasyWizardNasPassword ?? string.Empty;
+                string mode = EasyWizardNasAuthMode;
+
+                var (ok, message) = await AuthenticateSmbShareAsync(server, rootShare, uncPath, user, pass, mode);
+
+                if (ok)
+                {
+                    EasyWizardNasIsConnected = true;
+                    EasyWizardNasHasError = false;
+                    EasyWizardNasStatusText = $"✅ {message}";
+
+                    // 메인 NAS 인증 상태에도 즉시 반영
+                    NasServerAddress = server;
+                    NasSharePath = uncPath;
+                    NasUsername = user;
+                    NasPassword = pass;
+                    NasAuthMode = mode;
+                    IsNasConnected = true;
+                    NasStatusMessage = $"마법사 사전 인증 완료 ({rootShare})";
+                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] [마법사 NAS 사전인증] ✅ {message}");
+
+                    if (showDialogOnResult)
+                    {
+                        MessageBox.Show(
+                            $"NAS 사전 연결이 성공적으로 완료되었습니다!\n\n" +
+                            $"• 공유 폴더: {rootShare}\n" +
+                            $"• 인증 계정: {user}\n" +
+                            $"• 인증 방식: {(mode == "cmdkey" ? "Windows 자격증명(cmdkey) + SMB 연결" : "SMB 임시 세션(net use)")}",
+                            "NAS 연결 성공",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                    }
+
+                    return (true, message);
+                }
+                else
+                {
+                    EasyWizardNasIsConnected = false;
+                    EasyWizardNasHasError = true;
+                    EasyWizardNasStatusText = $"❌ {message}";
+                    Logs.Add($"[{DateTime.Now:HH:mm:ss}] [마법사 NAS 사전인증] ❌ {message}");
+
+                    if (showDialogOnResult)
+                    {
+                        MessageBox.Show(
+                            $"NAS 사전 연결에 실패했습니다.\n\n" +
+                            $"• 대상 경로: {rootShare}\n" +
+                            $"• 상세 내용: {message}\n\n" +
+                            $"💡 확인 사항:\n" +
+                            $"1. NAS IP 주소와 공유 폴더명이 정확한지 확인하세요.\n" +
+                            $"2. 입력한 NAS 아이디({user})와 비밀번호가 정확한지 확인하세요.",
+                            "NAS 연결 실패",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    }
+
+                    return (false, message);
+                }
+            }
+            finally
+            {
+                EasyWizardIsTestingNas = false;
             }
         }
 
@@ -7922,47 +9326,24 @@ namespace RoboBackupStudio.ViewModels
 
         private void UpdateEasyWizardCommand()
         {
-            string src = FormatRobocopyPath(EasyWizardSourcePath, @"C:\Source");
-            string dst = FormatRobocopyPath(EasyWizardTargetPath, @"D:\Backup");
-            var sb = new StringBuilder($"robocopy {src} {dst} *.*");
-
-            if (EasyWizardMode == "mirror")
+            bool isMirror = EasyWizardMode == "mirror";
+            bool isNetwork = IsEasyWizardNasSectionVisible;
+            var options = new RobocopyCommandBuilder.RobocopyCommandOptions
             {
-                sb.Append(" /MIR");
-            }
-            else
-            {
-                sb.Append(" /E /XO");
-            }
-
-            if (EasyWizardMultiThread)
-            {
-                sb.Append(" /MT:8");
-            }
-
-            if (EasyWizardPreventLock)
-            {
-                sb.Append(" /R:1 /W:1");
-            }
-            else
-            {
-                sb.Append(" /R:2 /W:3");
-            }
-
-            if (EasyWizardFft)
-            {
-                sb.Append(" /FFT");
-            }
-
-            // NAS 대상(UNC 경로 \\)이거나 NAS 용도일 때 /ZB 플래그 배제 (Samba 백업 권한 충돌 및 무한 행 방지)
-            bool isNetwork = (!string.IsNullOrWhiteSpace(EasyWizardTargetPath) && EasyWizardTargetPath.Trim().StartsWith(@"\\")) || EasyWizardPurpose == "nas";
-            if (!isNetwork)
-            {
-                sb.Append(" /ZB");
-            }
-
-            sb.Append(" /NP /TEE");
-            EasyWizardGeneratedCommand = sb.ToString();
+                SourcePath = string.IsNullOrWhiteSpace(EasyWizardSourcePath) ? @"C:\Source" : EasyWizardSourcePath,
+                DestinationPath = string.IsNullOrWhiteSpace(EasyWizardTargetPath) ? @"D:\Backup" : EasyWizardTargetPath,
+                IsMir = isMirror,
+                IsE = !isMirror,
+                IsXo = !isMirror,
+                Threads = EasyWizardMultiThread ? 8 : 1,
+                RetryCount = EasyWizardPreventLock ? 1 : 2,
+                WaitTime = EasyWizardPreventLock ? 1 : 3,
+                IsFft = EasyWizardFft,
+                IsZb = !isNetwork,
+                IsNp = true,
+                IsTee = true
+            };
+            EasyWizardGeneratedCommand = RobocopyCommandBuilder.BuildFullCommand(options);
         }
 
         private async Task EasyWizardNextStepAsync()
@@ -7979,6 +9360,36 @@ namespace RoboBackupStudio.ViewModels
                     var res = MessageBox.Show($"{EasyWizardPathWarning}\n\n이대로 계속 진행하시겠습니까?", "경고 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
                     if (res != MessageBoxResult.Yes)
                         return;
+                }
+
+                // [v2.20.5] NAS 백업 시 2단계에서 미리 자격 증명을 연동해 접속 폴더 미연결 현상 차단
+                if (IsEasyWizardNasSectionVisible)
+                {
+                    string uncPath = GetEasyWizardUncPath();
+                    if (string.IsNullOrWhiteSpace(uncPath) && EasyWizardPurpose == "nas")
+                    {
+                        var nasPathRes = MessageBox.Show(
+                            "NAS 네트워크 백업을 선택하셨으나 대상 경로가 \\\\IP\\공유폴더 형태가 아닙니다.\n현재 입력된 로컬 경로로 그대로 진행하시겠습니까?",
+                            "NAS 경로 확인",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Question);
+                        if (nasPathRes != MessageBoxResult.Yes)
+                            return;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(uncPath) && !EasyWizardNasIsConnected)
+                    {
+                        var (nasOk, nasMsg) = await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
+                        if (!nasOk)
+                        {
+                            var continueRes = MessageBox.Show(
+                                $"NAS 공유 폴더 사전 연결에 실패했습니다.\n\n사유: {nasMsg}\n\n아이디/비밀번호 또는 경로를 수정하지 않고 다음 단계로 계속 진행하시겠습니까?",
+                                "NAS 연결 미확인",
+                                MessageBoxButton.YesNo,
+                                MessageBoxImage.Warning);
+                            if (continueRes != MessageBoxResult.Yes)
+                                return;
+                        }
+                    }
                 }
             }
 
@@ -8000,14 +9411,53 @@ namespace RoboBackupStudio.ViewModels
         private async Task RunEasyWizardSimulationAsync()
         {
             EasyWizardIsSimulating = true;
-            EasyWizardSimLog = "사전 점검 시뮬레이션(Dry-Run) 분석 중...";
+            EasyWizardSimLog = "실제 Robocopy /L 사전 점검 시뮬레이션(Dry-Run) 분석 중...";
             try
             {
-                await Task.Run(() =>
+                // [v2.20.5] /L 사전 점검 전 NAS SMB 세션 자동 확인 및 연결
+                if (IsEasyWizardNasSectionVisible && !string.IsNullOrWhiteSpace(GetEasyWizardUncPath()) && !EasyWizardNasIsConnected)
                 {
-                    int fileCount = 0;
-                    long totalBytes = 0;
-                    if (Directory.Exists(EasyWizardSourcePath))
+                    EasyWizardSimLog = "🌐 NAS 자격 증명 사전 인증 및 공유 폴더 SMB 세션 연결 중...";
+                    var (nasOk, nasMsg) = await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
+                    if (!nasOk && !string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+                    {
+                        EasyWizardSimLog = $"⛔ NAS 사전 연결 실패: {nasMsg}";
+                        EasyWizardIsSimulating = false;
+                        return;
+                    }
+                }
+
+                bool isMirror = EasyWizardMode == "mirror";
+                var validation = BackupSafetyValidator.ValidatePaths(EasyWizardSourcePath, EasyWizardTargetPath, isMirror);
+                if (!validation.IsValid)
+                {
+                    EasyWizardSimLog = $"⛔ 안전 차단: {validation.GetSummaryMessage()}";
+                    EasyWizardIsSimulating = false;
+                    return;
+                }
+
+                var wizardOptions = new RobocopyCommandBuilder.RobocopyCommandOptions
+                {
+                    SourcePath = EasyWizardSourcePath,
+                    DestinationPath = EasyWizardTargetPath,
+                    IsMir = isMirror,
+                    IsE = !isMirror,
+                    IsXo = !isMirror,
+                    Threads = EasyWizardMultiThread ? 8 : 1,
+                    IsMt16 = false,
+                    IsFft = EasyWizardFft,
+                    IsListOnly = true
+                };
+
+                var dryRes = await BackupSafetyValidator.RunDryRunAsync(wizardOptions);
+                int fileCount = dryRes.FilesToCopy;
+                long totalBytes = dryRes.EstimatedCopyBytes;
+                int deleteCount = dryRes.TotalExtraDeleteCount;
+
+                // 대상 폴더가 아직 존재하지 않거나 비어 있는 경우 원본 폴더 크기 스캔 보정
+                if (fileCount == 0 && Directory.Exists(EasyWizardSourcePath) && !Directory.Exists(EasyWizardTargetPath))
+                {
+                    await Task.Run(() =>
                     {
                         try
                         {
@@ -8016,29 +9466,21 @@ namespace RoboBackupStudio.ViewModels
                             fileCount = files.Length;
                             totalBytes = files.Sum(f => f.Length);
                         }
-                        catch
-                        {
-                            fileCount = 120;
-                            totalBytes = 450 * 1024 * 1024;
-                        }
-                    }
-                    else
-                    {
-                        fileCount = 85;
-                        totalBytes = 128 * 1024 * 1024;
-                    }
+                        catch { }
+                    });
+                }
 
-                    int deleteCount = (EasyWizardMode == "mirror") ? 0 : 0;
-                    double mb = totalBytes / (1024.0 * 1024.0);
-                    string bytesStr = mb > 1024 ? $"{(mb / 1024.0):F2} GB" : $"{mb:F1} MB";
+                double mb = totalBytes / (1024.0 * 1024.0);
+                string bytesStr = mb > 1024 ? $"{(mb / 1024.0):F2} GB" : $"{mb:F1} MB";
 
-                    EasyWizardSimFiles = fileCount;
-                    EasyWizardSimBytes = bytesStr;
-                    EasyWizardSimDeletes = deleteCount;
-                    EasyWizardSimSeconds = Math.Max(2, (int)(fileCount / 20) + (int)(mb / 50));
-                    EasyWizardSimulationDone = true;
-                    EasyWizardSimLog = $"✅ 사전 검증 완료: 약 {fileCount:N0}개 파일({bytesStr}) 복사 예정. 대상 폴더 삭제 예정: {deleteCount}개. 예상 소요: 약 {EasyWizardSimSeconds}초.";
-                });
+                EasyWizardSimFiles = fileCount;
+                EasyWizardSimBytes = bytesStr;
+                EasyWizardSimDeletes = deleteCount;
+                EasyWizardSimSeconds = Math.Max(2, (int)(fileCount / 20) + (int)(mb / 50));
+                EasyWizardSimulationDone = true;
+                EasyWizardSimLog = deleteCount > 0
+                    ? $"⚠️ /L 검증 완료: {fileCount:N0}개 파일({bytesStr}) 복사 예정, 대상 폴더 영구 삭제(*EXTRA) 예정: {deleteCount:N0}개! 예상 소요: 약 {EasyWizardSimSeconds}초."
+                    : $"✅ /L 사전 검증 완료: {fileCount:N0}개 파일({bytesStr}) 복사 예정. 대상 폴더 삭제 예정: 0개. 예상 소요: 약 {EasyWizardSimSeconds}초.";
             }
             catch (Exception ex)
             {
@@ -8073,9 +9515,28 @@ namespace RoboBackupStudio.ViewModels
             RetryCount = EasyWizardPreventLock ? 1 : 2;
             WaitTime = EasyWizardPreventLock ? 1 : 3;
             IsFft = EasyWizardFft;
-            bool isNetwork = (!string.IsNullOrWhiteSpace(EasyWizardTargetPath) && EasyWizardTargetPath.Trim().StartsWith(@"\\")) || EasyWizardPurpose == "nas";
+            bool isNetwork = IsEasyWizardNasSectionVisible;
             IsZb = !isNetwork; // NAS 네트워크 대상일 때 /ZB 플래그 자동 배제
             IsNp = true;
+
+            // [v2.20.5] 마법사에서 입력한 NAS 자격 증명 메인 작업 프로필에 동기화
+            if (isNetwork)
+            {
+                string uncPath = GetEasyWizardUncPath();
+                string server = ExtractServerFromUnc(uncPath);
+                if (!string.IsNullOrWhiteSpace(server))
+                    NasServerAddress = server;
+                if (!string.IsNullOrWhiteSpace(uncPath))
+                    NasSharePath = uncPath;
+                if (!string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+                    NasUsername = EasyWizardNasUsername.Trim();
+                if (!string.IsNullOrEmpty(EasyWizardNasPassword))
+                    NasPassword = EasyWizardNasPassword;
+                NasAuthMode = EasyWizardNasAuthMode;
+                if (EasyWizardNasIsConnected)
+                    IsNasConnected = true;
+            }
+
             UpdateCommand();
         }
 
@@ -8100,6 +9561,12 @@ namespace RoboBackupStudio.ViewModels
                     SelectedTabIndex = 1;
                     return;
                 }
+            }
+
+            // [v2.20.5] 실행 직전 NAS SMB 사전 연결 보장
+            if (IsEasyWizardNasSectionVisible && !string.IsNullOrWhiteSpace(GetEasyWizardUncPath()) && !string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+            {
+                await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
             }
 
             ApplyWizardSettingsToMain();
@@ -8135,20 +9602,49 @@ namespace RoboBackupStudio.ViewModels
                 sfd.Title = "원클릭 백업 배치 스크립트 저장";
                 if (sfd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                 {
+                    UpdateEasyWizardCommand();
                     var sb = new StringBuilder();
                     sb.AppendLine("@echo off");
                     sb.AppendLine("chcp 65001 > nul");
                     sb.AppendLine("title RoboBackup Studio - 초보자 안심 원클릭 백업");
                     sb.AppendLine("echo ====================================================");
                     sb.AppendLine("echo [RoboBackup Studio] 초보자 안심 원클릭 백업 시작");
-                    sb.AppendLine($"echo 원본: {EasyWizardSourcePath}");
-                    sb.AppendLine($"echo 대상: {EasyWizardTargetPath}");
+                    sb.AppendLine($"echo 원본: {RobocopyCommandBuilder.EscapeBatchEchoText(EasyWizardSourcePath)}");
+                    sb.AppendLine($"echo 대상: {RobocopyCommandBuilder.EscapeBatchEchoText(EasyWizardTargetPath)}");
                     sb.AppendLine("echo ====================================================");
                     sb.AppendLine();
-                    sb.AppendLine(EasyWizardGeneratedCommand);
+
+                    string uncPath = GetEasyWizardUncPath();
+                    if (IsEasyWizardNasSectionVisible && !string.IsNullOrWhiteSpace(uncPath))
+                    {
+                        string rootShare = GetRootUncShare(uncPath);
+                        string user = !string.IsNullOrWhiteSpace(EasyWizardNasUsername) ? EasyWizardNasUsername.Trim() : "admin";
+                        sb.AppendLine($"echo [NAS 사전 연결] 공유 폴더 세션 확인 중: {RobocopyCommandBuilder.EscapeBatchEchoText(rootShare)}");
+                        if (EasyWizardNasAuthMode == "net_use")
+                        {
+                            sb.AppendLine($"net use \"{rootShare}\" * /user:\"{user}\" /persistent:no");
+                        }
+                        else
+                        {
+                            sb.AppendLine($"dir \"{rootShare}\" >nul 2>&1 || net use \"{rootShare}\" * /user:\"{user}\" /persistent:no");
+                        }
+                        sb.AppendLine("if %errorlevel% neq 0 (");
+                        sb.AppendLine("    echo [ERROR] NAS 공유 폴더 인증 또는 연결에 실패했습니다. 계정과 네트워크를 확인하세요.");
+                        sb.AppendLine("    pause");
+                        sb.AppendLine("    exit /b 1");
+                        sb.AppendLine(")");
+                        sb.AppendLine();
+                    }
+
+                    sb.AppendLine(RobocopyCommandBuilder.EscapeBatchCommandLine(EasyWizardGeneratedCommand));
+                    sb.AppendLine("set RC_EXIT=%ERRORLEVEL%");
                     sb.AppendLine();
                     sb.AppendLine("echo.");
-                    sb.AppendLine("echo 백업 작업이 안전하게 완료되었습니다.");
+                    sb.AppendLine("if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7 (");
+                    sb.AppendLine("    echo [SUCCESS] 백업 작업이 안전하게 완료되었습니다. (ExitCode: %RC_EXIT%)");
+                    sb.AppendLine(") else (");
+                    sb.AppendLine("    echo [ERROR] 백업 작업 중 오류가 발생했습니다. (ExitCode: %RC_EXIT%)");
+                    sb.AppendLine(")");
                     sb.AppendLine("pause");
 
                     File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(false));
@@ -8601,38 +10097,24 @@ namespace RoboBackupStudio.ViewModels
         // 6. 작업 종료 일시
         public string EndedTime { get; set; } = "-";
 
-        // 7. 종료 코드 (ExitCode) 및 지능형 분석
+        // 7. 종료 코드 (ExitCode) 및 비트마스크 정밀 분석 (v2.20.0)
         public int ExitCode { get; set; } = 0;
         public string ExitCodeTitle { get; set; } = "정상 완료";
         public string ExitCodeDescription { get; set; } = "변경 사항 없음";
         public string ExitCodeBadgeColor { get; set; } = "#10b981";
+        public string ExitCodeBitmaskSummary { get; set; } = "변경 없음(0)";
+        public string ExitCodeRecommendedAction { get; set; } = "모든 파일이 최신 상태입니다.";
 
         public bool IsSuccess => ExitCode >= 0 && ExitCode <= 7;
-        public bool HasFailures => (int.TryParse(FilesFailed, out int ff) && ff > 0) || 
-                                   (int.TryParse(DirsFailed, out int df) && df > 0) || 
-                                   ExitCode >= 8;
+        public bool HasFailures => (int.TryParse(FilesFailed, out int ff) && ff > 0) ||
+                                   (int.TryParse(DirsFailed, out int df) && df > 0) ||
+                                   ExitCode >= 8 ||
+                                   ExitCode < -1;
 
         public static (string Title, string Description, string BadgeColor) GetExitCodeInfo(int code)
         {
-            if (code == -1)
-                return ("⏹️ 사용자 강제 중지 (중단됨)", "동기화 작업이 사용자에 의해 도중에 강제 중지되었습니다. 중지 시점까지 처리된 파일 통계가 표시됩니다.", "#f59e0b");
-            if (code == 0)
-                return ("🟢 완벽 동기화 (최신 상태)", "원본과 대상이 이미 100% 동일하여 추가 복사된 파일이 없습니다.", "#10b981");
-            if (code == 1)
-                return ("✅ 복사 완료 (성공)", "1개 이상의 파일 및 디렉터리가 성공적으로 복사 및 동기화되었습니다.", "#10b981");
-            if (code == 2)
-                return ("ℹ️ 복사 완료 (추가 파일 감지)", "백업이 성공했으나 대상 폴더에 원본에 없는 추가(Extra) 파일이 존재합니다.", "#3b82f6");
-            if (code == 3)
-                return ("✅ 복사 성공 (추가 파일 감지)", "새 파일이 성공적으로 복사되었으며 대상 폴더의 추가 파일이 감지되었습니다.", "#10b981");
-            if (code == 4)
-                return ("⚠️ 복사 완료 (불일치 파일 감지)", "작업은 끝났으나 일부 불일치(Mismatch) 파일 또는 디렉터리가 감지되었습니다.", "#f59e0b");
-            if (code >= 5 && code <= 7)
-                return ("⚠️ 복사 성공 (불일치/추가 감지)", "파일 복사가 완료되었으나 일부 불일치 및 대상 추가 파일이 존재합니다.", "#f59e0b");
-            if (code >= 8 && code < 16)
-                return ("❌ 복사 실패 발생 (오류 확인 필요)", "하나 이상의 파일 복사에 실패했습니다. 권한, 네트워크 또는 잠금 상태를 확인하세요.", "#ef4444");
-            if (code >= 16)
-                return ("⛔ 치명적 오류 (Fatal Error)", "Robocopy가 명령을 실행하지 못했습니다. 매개변수 유효성 및 관리자 권한을 점검하세요.", "#dc2626");
-            return ("작업 종료", $"Robocopy 작업 종료 (코드: {code})", "#64748b");
+            var analysis = RobocopyExitCodeAnalyzer.Analyze(code);
+            return (analysis.Title, analysis.Description, analysis.BadgeColor);
         }
 
         public string GetFormattedReportText()
@@ -8640,7 +10122,9 @@ namespace RoboBackupStudio.ViewModels
             var sb = new StringBuilder();
             sb.AppendLine("===============================================================================");
             sb.AppendLine($"📊 ROBOCOPY 최종 백업 통계 리포트 - {ExitCodeTitle} (ExitCode: {ExitCode})");
+            sb.AppendLine($"   비트마스크: {ExitCodeBitmaskSummary}");
             sb.AppendLine($"   상세 진단: {ExitCodeDescription}");
+            sb.AppendLine($"   권장 조치: {ExitCodeRecommendedAction}");
             sb.AppendLine($"   종료 일시: {EndedTime}");
             sb.AppendLine("-------------------------------------------------------------------------------");
             sb.AppendLine("             전체       복사됨      건너 뜀       불일치         실패         추가");
@@ -8703,6 +10187,61 @@ namespace RoboBackupStudio.ViewModels
         public string SummaryDisplay => $"[{RunDate}] {JobName} - {CopiedFiles:N0}파일 ({AvgSpeedMbps:F0} Mbps 평균 / {PeakSpeedMbps:F0} Mbps 최고)";
         public string DurationDisplay => $"{DurationSeconds}초 소요";
         public string BytesDisplay => BackupTelemetryPoint.FormatBytes(CopiedBytes);
+    }
+
+    /// <summary>
+    /// 백업 프로필 자동 저장 스냅샷 DTO (v2.20.5 - %LocalAppData%\RoboBackupStudio\autosave_profile.json)
+    /// </summary>
+    public class AutoSaveProfileSnapshot
+    {
+        public bool AutoSaveEnabled { get; set; } = true;
+        public string LastSavedDisplay { get; set; } = "";
+        public string CurrentTheme { get; set; } = "grey";
+        public string SourcePath { get; set; } = "";
+        public string DestinationPath { get; set; } = "";
+        public bool IsMir { get; set; } = true;
+        public bool IsE { get; set; } = false;
+        public bool IsS { get; set; } = false;
+        public bool IsMt16 { get; set; } = true;
+        public int Threads { get; set; } = 16;
+        public bool IsZb { get; set; } = true;
+        public bool IsFft { get; set; } = true;
+        public bool IsXo { get; set; } = false;
+        public bool IsNp { get; set; } = false;
+        public int RetryCount { get; set; } = 2;
+        public int WaitTime { get; set; } = 5;
+        public string ExcludedFiles { get; set; } = "";
+        public string ExcludedDirs { get; set; } = "";
+        public bool IsCopyAll { get; set; } = false;
+        public bool IsCopySec { get; set; } = false;
+        public bool IsSecFix { get; set; } = false;
+        public bool IsTimFix { get; set; } = false;
+        public bool IsNoOffload { get; set; } = false;
+        public int Ipg { get; set; } = 0;
+        public bool IsExcludeJunctions { get; set; } = true;
+        public bool IsCopySymlink { get; set; } = false;
+        public bool IsCopyJunction { get; set; } = false;
+        public bool IsExcludeNewer { get; set; } = false;
+        public bool IsExcludeChanged { get; set; } = false;
+        public bool IsExcludeSame { get; set; } = false;
+        public bool IsExcludeExtra { get; set; } = false;
+        public bool IsExcludeLonely { get; set; } = false;
+        public long MinFileSizeMb { get; set; } = 0;
+        public long MaxFileSizeMb { get; set; } = 0;
+        public int MinFileAgeDays { get; set; } = 0;
+        public int MaxFileAgeDays { get; set; } = 0;
+        public int MonitorCount { get; set; } = 0;
+        public int MonitorMinutes { get; set; } = 0;
+        public string RunHoursWindow { get; set; } = "";
+        public bool IsPerFileTimeCheck { get; set; } = false;
+        public bool IsFatNames { get; set; } = false;
+        public bool IsIncludeTimestamps { get; set; } = true;
+        public bool IsFullPathNames { get; set; } = true;
+        public bool IsBytesLogging { get; set; } = false;
+        public bool IsListOnly { get; set; } = false;
+        public bool EnableMirrorDryRunGuard { get; set; } = true;
+        public string SelectedPresetName { get; set; } = "high_speed_mirror";
+        public string SelectedAdvancedMasterPreset { get; set; } = "";
     }
 }
 

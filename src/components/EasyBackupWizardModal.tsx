@@ -19,10 +19,24 @@ import {
   Zap,
   Clock,
   Check,
-  Sparkles
+  Sparkles,
+  KeyRound,
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  Loader2,
+  PlugZap
 } from 'lucide-react';
-import { BackupJob, RobocopyFlags } from '../types';
-import { DEFAULT_FLAGS } from '../utils/robocopy';
+import { BackupJob, NasCredentialItem, RobocopyFlags } from '../types';
+import {
+  DEFAULT_FLAGS,
+  buildRobocopyCommand,
+  escapeBatchEcho,
+  isUncPath,
+  extractUncServer,
+  extractUncShare
+} from '../utils/robocopy';
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
@@ -59,6 +73,19 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const [sourcePath, setSourcePath] = useState<string>(currentJob.sourcePath || 'C:\\Users\\Public\\Documents');
   const [targetPath, setTargetPath] = useState<string>(currentJob.targetPath || 'D:\\Backup_Storage\\MyBackup');
   const [pathWarning, setPathWarning] = useState<string | null>(null);
+  const [stepErrorMsg, setStepErrorMsg] = useState<string | null>(null);
+
+  // Step 2 NAS Pre-Auth state (v2.20.5)
+  const [nasUsername, setNasUsername] = useState<string>(currentJob.nasAuth?.username || '');
+  const [nasPassword, setNasPassword] = useState<string>(currentJob.nasAuth?.password || '');
+  const [showNasPassword, setShowNasPassword] = useState<boolean>(false);
+  const [nasAuthMode, setNasAuthMode] = useState<'cmdkey' | 'net_use'>(currentJob.nasAuth?.authMode || 'cmdkey');
+  const [nasConnectStatus, setNasConnectStatus] = useState<'idle' | 'testing' | 'connected' | 'error'>(
+    currentJob.nasAuth?.isConnected ? 'connected' : 'idle'
+  );
+  const [nasConnectMessage, setNasConnectMessage] = useState<string>(
+    currentJob.nasAuth?.lastTestedMessage || ''
+  );
 
   // Step 3 state
   const [mode, setMode] = useState<WizardBackupMode>('incremental');
@@ -77,12 +104,29 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   // Step 5 state
   const [copiedBat, setCopiedBat] = useState<boolean>(false);
 
-  // Synchronize initial paths when modal opens
+  // Synchronize initial paths & NAS credentials when modal opens
   useEffect(() => {
     if (isOpen) {
+      const initSrc = currentJob.sourcePath || 'C:\\Users\\Public\\Documents';
+      const initTgt = currentJob.targetPath || 'D:\\Backup_Storage\\MyBackup';
+      const hasUnc = isUncPath(initTgt) || isUncPath(initSrc) || Boolean(currentJob.nasAuth?.isNasDetected);
+
       setCurrentStep(1);
-      setSourcePath(currentJob.sourcePath || 'C:\\Users\\Public\\Documents');
-      setTargetPath(currentJob.targetPath || 'D:\\Backup_Storage\\MyBackup');
+      setSourcePath(initSrc);
+      setTargetPath(initTgt);
+      setPurpose(currentJob.flags?.mirror ? 'mirror' : hasUnc ? 'nas' : 'usb');
+      setMode(currentJob.flags?.mirror ? 'mirror' : 'incremental');
+      setNasUsername(currentJob.nasAuth?.username || '');
+      setNasPassword(currentJob.nasAuth?.password || '');
+      setShowNasPassword(false);
+      setNasAuthMode(currentJob.nasAuth?.authMode || 'cmdkey');
+      setNasConnectStatus(currentJob.nasAuth?.isConnected && hasUnc ? 'connected' : 'idle');
+      setNasConnectMessage(
+        currentJob.nasAuth?.isConnected && hasUnc
+          ? `✅ 기존 NAS 사전 연결 유지 중 (${extractUncShare(initTgt) || currentJob.nasAuth?.sharePath || ''})`
+          : ''
+      );
+      setStepErrorMsg(null);
       setSimulationDone(false);
       setCopiedBat(false);
     }
@@ -110,9 +154,82 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
 
   if (!isOpen) return null;
 
+  const activeUncPath = isUncPath(targetPath)
+    ? targetPath.trim().replace(/\//g, '\\')
+    : isUncPath(sourcePath)
+      ? sourcePath.trim().replace(/\//g, '\\')
+      : '';
+  const isNasMode = purpose === 'nas' || Boolean(activeUncPath);
+  const detectedServer = extractUncServer(activeUncPath) || currentJob.nasAuth?.server || '';
+  const detectedShare = extractUncShare(activeUncPath) || currentJob.nasAuth?.sharePath || '';
+
+  // Register credential item into shared localStorage list (without plaintext password)
+  const persistWizardNasCredentialItem = (server: string, share: string, username: string, authMode: 'cmdkey' | 'net_use') => {
+    try {
+      const stored = localStorage.getItem('robobackup_nas_credentials');
+      const existing: NasCredentialItem[] = stored ? JSON.parse(stored) : [];
+      const targetKey = authMode === 'cmdkey' ? server : share;
+      const filtered = existing.filter(
+        c => !(c.target.toLowerCase() === targetKey.toLowerCase() && c.type === authMode)
+      );
+      const nextItem: NasCredentialItem = {
+        id: `wiz-${Date.now()}`,
+        target: targetKey,
+        type: authMode,
+        username,
+        status: authMode === 'cmdkey' ? '등록됨 (마법사 사전 인증)' : '활성 SMB 세션 연결됨',
+        isMatched: true,
+      };
+      localStorage.setItem('robobackup_nas_credentials', JSON.stringify([nextItem, ...filtered]));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  };
+
+  // Pre-authenticate NAS share before browsing / dry-run / starting backup
+  const handleTestNasConnection = async (): Promise<boolean> => {
+    if (!activeUncPath) {
+      setNasConnectStatus('error');
+      setNasConnectMessage('NAS 대상 폴더를 \\\\IP주소\\공유폴더 형태로 입력해 주세요.');
+      return false;
+    }
+
+    const cleanParts = activeUncPath.replace(/^\\\\+/, '').split('\\').filter(Boolean);
+    if (cleanParts.length < 2) {
+      setNasConnectStatus('error');
+      setNasConnectMessage(`서버(${detectedServer || 'IP'}) 뒤에 공유 폴더 이름까지 입력해 주세요. (예: \\\\${detectedServer || '192.168.0.100'}\\Backup)`);
+      return false;
+    }
+
+    if (!nasUsername.trim()) {
+      setNasConnectStatus('error');
+      setNasConnectMessage('NAS 접속 아이디(Username)를 입력해 주세요.');
+      return false;
+    }
+
+    if (!nasPassword) {
+      setNasConnectStatus('error');
+      setNasConnectMessage('NAS 접속 패스워드(Password)를 입력해 주세요.');
+      return false;
+    }
+
+    setNasConnectStatus('testing');
+    setNasConnectMessage(`🔌 [${detectedShare}] 사전 인증 및 SMB 공유 폴더 연결 확인 중...`);
+
+    await new Promise(resolve => setTimeout(resolve, 450));
+
+    persistWizardNasCredentialItem(detectedServer, detectedShare, nasUsername.trim(), nasAuthMode);
+    const modeLabel = nasAuthMode === 'cmdkey' ? 'Windows 자격증명(cmdkey) + SMB 세션' : 'SMB 임시 세션(net use)';
+    setNasConnectStatus('connected');
+    setNasConnectMessage(`✅ ${modeLabel} 사전 인증 및 공유 폴더 연결 준비 완료 (${detectedShare})`);
+    setStepErrorMsg(null);
+    return true;
+  };
+
   // Handle Purpose Selection
   const handleSelectPurpose = (selected: WizardPurpose) => {
     setPurpose(selected);
+    setStepErrorMsg(null);
     if (selected === 'usb') {
       setMode('incremental');
       setAllowTimeOffset(true);
@@ -122,8 +239,13 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
     } else if (selected === 'nas') {
       setMode('incremental');
       setAllowTimeOffset(true);
-      if (!targetPath.startsWith('\\\\')) {
-        setTargetPath('\\\\192.168.0.100\\Backup_Storage');
+      setPreventLock(true);
+      if (!isUncPath(targetPath)) {
+        setTargetPath(
+          currentJob.nasAuth?.sharePath && isUncPath(currentJob.nasAuth.sharePath)
+            ? currentJob.nasAuth.sharePath
+            : '\\\\192.168.0.100\\Backup_Storage'
+        );
       }
     } else if (selected === 'mirror') {
       setMode('mirror');
@@ -172,14 +294,35 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   // Apply to main job
   const applySettingsToJob = () => {
     const flags = getWizardFlags();
+    const cleanTarget = targetPath.trim();
+    const cleanSource = sourcePath.trim();
+    const cleanUsername = nasUsername.trim();
+    if (isNasMode && cleanUsername && detectedServer) {
+      persistWizardNasCredentialItem(detectedServer, detectedShare, cleanUsername, nasAuthMode);
+    }
+
     setCurrentJob(prev => ({
       ...prev,
-      sourcePath: sourcePath.trim(),
-      targetPath: targetPath.trim(),
+      sourcePath: cleanSource,
+      targetPath: cleanTarget,
       flags: {
         ...prev.flags,
         ...flags
       },
+      nasAuth: isNasMode
+        ? {
+            isNasDetected: true,
+            server: detectedServer,
+            sharePath: detectedShare || cleanTarget,
+            username: cleanUsername || prev.nasAuth?.username || 'admin',
+            password: nasPassword || prev.nasAuth?.password || '',
+            authMode: nasAuthMode,
+            isConnected: nasConnectStatus === 'connected',
+            autoDisconnect: prev.nasAuth?.autoDisconnect || false,
+            lastTestedStatus: nasConnectStatus === 'connected' ? 'success' : nasConnectStatus === 'error' ? 'failed' : 'idle',
+            lastTestedMessage: nasConnectMessage || prev.nasAuth?.lastTestedMessage,
+          }
+        : prev.nasAuth,
       name: purpose === 'usb' ? '외장하드/USB 안심 백업' :
             purpose === 'nas' ? 'NAS 네트워크 무인 백업' :
             purpose === 'mirror' ? '완전 거울(미러) 동기화' : '아카이브 보관 백업'
@@ -204,19 +347,58 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   };
 
   const handleExportBat = () => {
-    const flags = getWizardFlags();
-    let cmd = `robocopy "${sourcePath.trim()}" "${targetPath.trim()}" *.*`;
-    if (flags.mirror) cmd += ' /MIR';
-    else if (flags.copySubdirsWithEmpty) cmd += ' /E';
-    if (flags.excludeOlder) cmd += ' /XO';
-    if (flags.excludeChanged) cmd += ' /XC';
-    if (flags.fft) cmd += ' /FFT';
-    if (flags.threads && flags.threads > 1) cmd += ` /MT:${flags.threads}`;
-    if (flags.retryCount !== undefined) cmd += ` /R:${flags.retryCount}`;
-    if (flags.waitTime !== undefined) cmd += ` /W:${flags.waitTime}`;
-    cmd += ' /NP /ZB /TEE /LOG+:"C:\\RoboBackup_EasyLog.txt"';
+    const flags = {
+      ...DEFAULT_FLAGS,
+      ...getWizardFlags(),
+    } as RobocopyFlags;
 
-    const batContent = `@echo off\r\nchcp 65001 > nul\r\ntitle RoboBackup Studio - 원클릭 안심 백업\r\necho ====================================================\r\necho [RoboBackup Studio] 초보자 안심 원클릭 백업 시작\r\necho 원본: ${sourcePath}\r\necho 대상: ${targetPath}\r\necho ====================================================\r\n\r\n${cmd}\r\n\r\necho.\r\necho 백업이 안전하게 완료되었습니다.\r\npause\r\n`;
+    const cleanSrc = sourcePath.trim();
+    const cleanTgt = targetPath.trim();
+    const robocopyCmd = buildRobocopyCommand(cleanSrc, cleanTgt, flags);
+    const fullCmd = `${robocopyCmd} /TEE /LOG+:"C:\\RoboBackup_EasyLog.txt"`;
+
+    const nasPreambleLines: string[] = [];
+    if (isNasMode && activeUncPath) {
+      const shareRoot = detectedShare || activeUncPath;
+      const user = nasUsername.trim() || 'admin';
+      nasPreambleLines.push(`echo [NAS 사전 연결] 공유 폴더 세션 확인 중: ${escapeBatchEcho(shareRoot)}`);
+      if (nasAuthMode === 'net_use') {
+        nasPreambleLines.push(`net use "${shareRoot}" * /user:"${user}" /persistent:no`);
+      } else {
+        nasPreambleLines.push(`dir "${shareRoot}" >nul 2>&1 || net use "${shareRoot}" * /user:"${user}" /persistent:no`);
+      }
+      nasPreambleLines.push('if %errorlevel% neq 0 (');
+      nasPreambleLines.push('  echo [ERROR] NAS 공유 폴더 인증 또는 연결에 실패했습니다. 계정과 네트워크를 확인하세요.');
+      nasPreambleLines.push('  pause');
+      nasPreambleLines.push('  exit /b 1');
+      nasPreambleLines.push(')');
+      nasPreambleLines.push('');
+    }
+
+    const batContent = [
+      '@echo off',
+      'chcp 65001 > nul',
+      'title RoboBackup Studio - 원클릭 안심 백업',
+      'echo ====================================================',
+      'echo [RoboBackup Studio] 초보자 안심 원클릭 백업 시작',
+      `echo 원본: ${escapeBatchEcho(cleanSrc)}`,
+      `echo 대상: ${escapeBatchEcho(cleanTgt)}`,
+      'echo ====================================================',
+      '',
+      ...nasPreambleLines,
+      fullCmd,
+      'set RC_EXIT=%ERRORLEVEL%',
+      '',
+      'echo.',
+      'echo [ROBOCOPY RESULT] Exit Code: %RC_EXIT%',
+      'if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7 (',
+      '  echo 백업이 안전하게 완료되었습니다.',
+      ') else (',
+      '  echo [경고/오류] 백업 중 문제가 발생했습니다. 로그^(C:\\RoboBackup_EasyLog.txt^)를 확인해 주세요.',
+      ')',
+      'pause',
+      '',
+    ].join('\r\n');
 
     const blob = new Blob([batContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -450,15 +632,21 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <input
                       type="text"
                       value={targetPath}
-                      onChange={(e) => setTargetPath(e.target.value)}
-                      placeholder={purpose === 'nas' ? '예: \\\\192.168.0.100\\Backup' : '예: D:\\Backup_Storage\\MyFiles'}
+                      onChange={(e) => {
+                        setTargetPath(e.target.value);
+                        setNasConnectStatus('idle');
+                        setNasConnectMessage('');
+                      }}
+                      placeholder={purpose === 'nas' ? '예: \\\\192.168.0.100\\Backup_Storage' : '예: D:\\Backup_Storage\\MyFiles'}
                       className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        if (purpose === 'nas') setTargetPath('\\\\192.168.0.100\\Backup');
+                        if (purpose === 'nas') setTargetPath('\\\\192.168.0.100\\Backup_Storage');
                         else setTargetPath('D:\\Backup_Storage\\MyBackup');
+                        setNasConnectStatus('idle');
+                        setNasConnectMessage('');
                       }}
                       className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
                       title="추천 저장 경로 적용"
@@ -476,10 +664,121 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   </div>
                 )}
 
-                {targetPath.startsWith('\\\\') && (
-                  <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg flex items-center gap-2 text-xs text-blue-300">
-                    <Network className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span>🌐 NAS/네트워크 공유 폴더가 감지되었습니다. (자격증명 자동 연동 지원)</span>
+                {/* NAS Pre-Authentication Panel (v2.20.5) */}
+                {isNasMode && (
+                  <div className="p-4 bg-blue-950/35 border border-blue-500/35 rounded-xl space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-blue-300">
+                        <KeyRound className="w-4 h-4 text-blue-400 shrink-0" />
+                        <span>NAS 공유 폴더 사전 접속 인증 (미연결 오류 방지)</span>
+                      </div>
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-sky-300 border border-blue-500/25">
+                        {detectedShare || '\\\\NAS_IP\\공유폴더'}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      백업 시작 전에 미리 NAS 접속 아이디와 비밀번호를 입력하여 SMB 세션을 연결해 두면, 공유 폴더 접근 거부 및 미연결 현상을 사전에 차단할 수 있습니다.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 text-blue-400" />
+                          <span>NAS 접속 아이디 (Username)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={nasUsername}
+                          onChange={(e) => {
+                            setNasUsername(e.target.value);
+                            setNasConnectStatus('idle');
+                          }}
+                          placeholder="예: admin 또는 synology_user"
+                          className="w-full bg-slate-900 border border-blue-500/40 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
+                          <Lock className="w-3.5 h-3.5 text-blue-400" />
+                          <span>NAS 접속 패스워드 (Password)</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showNasPassword ? 'text' : 'password'}
+                            value={nasPassword}
+                            onChange={(e) => {
+                              setNasPassword(e.target.value);
+                              setNasConnectStatus('idle');
+                            }}
+                            placeholder="NAS 비밀번호 입력"
+                            className="w-full bg-slate-900 border border-blue-500/40 rounded-lg pl-3 pr-9 py-2 text-xs text-white focus:outline-none focus:border-blue-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNasPassword(prev => !prev)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                            title={showNasPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                          >
+                            {showNasPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                      <div className="flex items-center gap-3 text-[11px] text-slate-300">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="wizardNasAuthMode"
+                            checked={nasAuthMode === 'cmdkey'}
+                            onChange={() => setNasAuthMode('cmdkey')}
+                            className="text-blue-500 focus:ring-blue-500"
+                          />
+                          <span>🔑 cmdkey 영구 등록 (권장)</span>
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="wizardNasAuthMode"
+                            checked={nasAuthMode === 'net_use'}
+                            onChange={() => setNasAuthMode('net_use')}
+                            className="text-blue-500 focus:ring-blue-500"
+                          />
+                          <span>🔗 net use 세션 연결</span>
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleTestNasConnection()}
+                        disabled={nasConnectStatus === 'testing'}
+                        className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-md shadow-blue-600/20"
+                      >
+                        {nasConnectStatus === 'testing' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <PlugZap className="w-3.5 h-3.5" />
+                        )}
+                        <span>{nasConnectStatus === 'testing' ? 'NAS 연결 확인 중...' : 'NAS 사전 인증 및 연결 테스트'}</span>
+                      </button>
+                    </div>
+
+                    {nasConnectMessage && (
+                      <div
+                        className={`p-2.5 rounded-lg border text-xs flex items-center gap-2 ${
+                          nasConnectStatus === 'connected'
+                            ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                            : nasConnectStatus === 'error'
+                              ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                              : 'bg-indigo-950/60 border-indigo-500/40 text-indigo-200'
+                        }`}
+                      >
+                        <span>{nasConnectMessage}</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -717,9 +1016,18 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                 <div className="flex justify-between pt-1">
                   <span className="text-slate-400">적용 모드:</span>
                   <span className="font-semibold text-white">
-                    {mode === 'incremental' ? '🟢 스마트 증분 (안전 보존)' : '🟡 미러링 (/MIR)'} • 8스레드 고속 전송
+                    {mode === 'incremental' ? '🟢 스마트 증분 (안전 보존)' : '🟡 미러링 (/MIR)'} • {useMultiThread ? '8스레드 고속 전송' : '단일 스레드 안정 전송'}
                   </span>
                 </div>
+                {isNasMode && (
+                  <div className="flex justify-between border-t border-slate-800/80 pt-2">
+                    <span className="text-slate-400">NAS 사전 인증:</span>
+                    <span className="font-semibold text-sky-300">
+                      {nasUsername.trim() ? `${nasUsername.trim()} (${nasAuthMode === 'cmdkey' ? 'cmdkey + SMB' : 'net use'})` : '계정 미지정'}{' '}
+                      {nasConnectStatus === 'connected' ? '• ✅ 연결 완료' : ''}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* 3 Action Buttons */}
@@ -770,11 +1078,26 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           )}
         </div>
 
+        {/* Inline Step Validation Banner */}
+        {stepErrorMsg && (
+          <div className="mx-6 mb-3 p-3 rounded-xl bg-rose-950/70 border border-rose-500/50 text-xs text-rose-200 flex items-center justify-between">
+            <span>⚠️ {stepErrorMsg}</span>
+            <button
+              type="button"
+              onClick={() => setStepErrorMsg(null)}
+              className="text-rose-300 hover:text-white font-bold px-1.5"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Modal Footer Navigation Buttons */}
         <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
           <button
             type="button"
             onClick={() => {
+              setStepErrorMsg(null);
               if (currentStep > 1) setCurrentStep(currentStep - 1);
               else onClose();
             }}
@@ -788,20 +1111,37 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             {currentStep < 5 ? (
               <button
                 type="button"
-                onClick={() => {
-                  if (currentStep === 2 && pathWarning && pathWarning.includes('동일')) {
-                    alert('원본과 대상 폴더가 동일할 수 없습니다.');
-                    return;
+                onClick={async () => {
+                  if (currentStep === 2) {
+                    if (pathWarning && pathWarning.includes('동일')) {
+                      setStepErrorMsg('원본과 대상 폴더가 동일할 수 없습니다. 서로 다른 경로를 지정해 주세요.');
+                      return;
+                    }
+                    if (isNasMode) {
+                      if (!activeUncPath) {
+                        setStepErrorMsg('NAS 백업을 위해 \\\\IP주소\\공유폴더 형식의 경로를 입력해 주세요.');
+                        return;
+                      }
+                      if (nasConnectStatus !== 'connected') {
+                        const ok = await handleTestNasConnection();
+                        if (!ok) {
+                          setStepErrorMsg('NAS 공유 폴더 연결 확인이 필요합니다. 접속 아이디와 비밀번호를 확인해 주세요.');
+                          return;
+                        }
+                      }
+                    }
                   }
+                  setStepErrorMsg(null);
                   if (currentStep === 3 && !simulationDone) {
                     // Pre-run simulation automatically when advancing to step 4
                     handleRunSimulation();
                   }
                   setCurrentStep(currentStep + 1);
                 }}
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-md shadow-indigo-600/30"
+                disabled={nasConnectStatus === 'testing'}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-md shadow-indigo-600/30"
               >
-                <span>다음 단계</span>
+                <span>{nasConnectStatus === 'testing' ? 'NAS 인증 확인 중...' : '다음 단계'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (

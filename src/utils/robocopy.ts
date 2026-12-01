@@ -140,6 +140,14 @@ export function calculateNextScheduleRun(schedule: ScheduleConfig): { nextRunStr
 
   const now = new Date();
 
+  if (schedule.frequency === 'hourly') {
+    const nextDate = new Date(now.getTime() + 60 * 60 * 1000);
+    return {
+      nextRunStr: `${nextDate.toLocaleDateString()} ${nextDate.toLocaleTimeString()}`,
+      timeRemainingStr: '약 1시간 후',
+    };
+  }
+
   if (schedule.frequency === 'logon') {
     return { nextRunStr: 'Windows 사용자 로그인 즉시 실행 (On Logon)', timeRemainingStr: '다음 로그인 시점' };
   }
@@ -250,6 +258,21 @@ export function formatRobocopyPath(path: string, defaultFallback: string = ''): 
   return `"${clean}"`;
 }
 
+export function formatRobocopyFilterToken(token: string): string {
+  if (!token) return '';
+  let clean = token.trim();
+  if (!clean) return '';
+  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
+    clean = clean.substring(1, clean.length - 1).trim();
+  }
+  if (!clean) return '';
+  if (clean.length === 3 && /^[a-zA-Z]:[\\/]$/.test(clean)) {
+    return `"${clean[0]}:\\\\"`;
+  }
+  clean = clean.replace(/[\\/]+$/, '');
+  return `"${clean}"`;
+}
+
 export function buildRobocopyCommand(source: string, target: string, flags: RobocopyFlags): string {
   const parts: string[] = ['robocopy'];
 
@@ -331,14 +354,14 @@ export function buildRobocopyCommand(source: string, target: string, flags: Robo
     parts.push(`/MAX:${flags.maxFileSizeMb * 1024 * 1024}`);
   }
 
-  // File and Directory Exclusions
+  // File and Directory Exclusions (Safely quoted against spaces & trailing backslashes)
   if (flags.excludeFiles && flags.excludeFiles.length > 0) {
-    const exFiles = flags.excludeFiles.filter(f => f.trim() !== '').join(' ');
+    const exFiles = flags.excludeFiles.map(formatRobocopyFilterToken).filter(Boolean).join(' ');
     if (exFiles) parts.push(`/XF ${exFiles}`);
   }
 
   if (flags.excludeDirs && flags.excludeDirs.length > 0) {
-    const exDirs = flags.excludeDirs.filter(d => d.trim() !== '').join(' ');
+    const exDirs = flags.excludeDirs.map(formatRobocopyFilterToken).filter(Boolean).join(' ');
     if (exDirs) parts.push(`/XD ${exDirs}`);
   }
 
@@ -357,7 +380,7 @@ export function buildRobocopyCommand(source: string, target: string, flags: Robo
   if (flags.monitorWaitMinutes && flags.monitorWaitMinutes > 0) {
     parts.push(`/MOT:${flags.monitorWaitMinutes}`);
   }
-  if (flags.runHours && flags.runHours.trim()) {
+  if (flags.runHours && /^\d{4}-\d{4}$/.test(flags.runHours.trim())) {
     parts.push(`/RH:${flags.runHours.trim()}`);
   }
   if (flags.perFileTimeCheck) {
@@ -445,7 +468,7 @@ ${robocopyCmd}
 set ROBO_EXIT=%errorlevel%
 
 echo.
-if %ROBO_EXIT% leq 7 (
+if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7 (
     echo [SUCCESS] Backup completed successfully with exit code: %ROBO_EXIT%
 ) else (
     echo [ERROR] Backup finished with errors or warnings. Exit code: %ROBO_EXIT%
@@ -478,7 +501,7 @@ ${nasAuth?.autoDisconnect ? `echo [3/3] Disconnecting Temporary NAS Session...
 net use "${share}" /delete /y` : `echo [3/3] NAS Session Kept Alive.`}
 
 echo.
-if %ROBO_EXIT% leq 7 (
+if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7 (
     echo [SUCCESS] Robocopy completed successfully. (ExitCode: %ROBO_EXIT%)
 ) else (
     echo [ERROR] Robocopy reported errors. (ExitCode: %ROBO_EXIT%)
@@ -569,15 +592,39 @@ export const PRESET_PROFILES: PresetProfile[] = [
   },
 ];
 
+export function resolveScheduleTaskName(job: BackupJob): string {
+  const explicit = job.schedule?.taskName?.trim();
+  if (explicit) return explicit;
+  const sanitizedSuffix = (job.name || '').replace(/[^a-zA-Z0-9_]/g, '').replace(/^_+|_+$/g, '');
+  return sanitizedSuffix ? `RoboBackup_${sanitizedSuffix}` : 'RoboBackup_AutoSync';
+}
+
+export function escapeBatchEcho(val: string): string {
+  return (val || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\^/g, '^^')
+    .replace(/%/g, '%%')
+    .replace(/&/g, '^&')
+    .replace(/\|/g, '^|')
+    .replace(/</g, '^<')
+    .replace(/>/g, '^>');
+}
+
 export function generateSchtasksCommand(job: BackupJob): string {
-  const taskName = job.schedule.taskName?.trim() || `RoboBackup_${job.name.replace(/[^a-zA-Z0-9_]/g, '')}`;
+  const taskName = resolveScheduleTaskName(job);
   const robocopyCmd = buildRobocopyCommand(job.sourcePath, job.targetPath, job.flags);
+  const weeklyDaysArg = (job.schedule.weeklyDays && job.schedule.weeklyDays.length > 0
+    ? job.schedule.weeklyDays.map(d => d.toUpperCase())
+    : ['MON', 'WED', 'FRI']
+  ).join(',');
   
   let scheduleArgs = '';
   if (job.schedule.frequency === 'daily') {
     scheduleArgs = `/sc DAILY /st ${job.schedule.dailyTime || '03:00'}`;
   } else if (job.schedule.frequency === 'weekly') {
-    scheduleArgs = `/sc WEEKLY /d MON,WED,FRI /st ${job.schedule.dailyTime || '03:00'}`;
+    scheduleArgs = `/sc WEEKLY /d ${weeklyDaysArg} /st ${job.schedule.dailyTime || '03:00'}`;
+  } else if (job.schedule.frequency === 'hourly') {
+    scheduleArgs = `/sc HOURLY /mo 1 /st ${job.schedule.dailyTime || '00:00'}`;
   } else if (job.schedule.frequency === 'interval') {
     scheduleArgs = `/sc MINUTE /mo ${job.schedule.intervalMinutes || 60}`;
   } else {
@@ -589,25 +636,91 @@ export function generateSchtasksCommand(job: BackupJob): string {
   return `schtasks /create /tn "${taskName}" /tr "cmd.exe /c ${robocopyCmd}" ${scheduleArgs} ${privs} /f`;
 }
 
+export function escapeXml(unsafe: string): string {
+  return (unsafe || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+const XML_WEEKDAY_MAP: Record<string, string> = {
+  Sun: 'Sunday',
+  Mon: 'Monday',
+  Tue: 'Tuesday',
+  Wed: 'Wednesday',
+  Thu: 'Thursday',
+  Fri: 'Friday',
+  Sat: 'Saturday',
+};
+
 export function generateTaskSchedulerXml(job: BackupJob): string {
-  const taskName = job.schedule.taskName?.trim() || `RoboBackup_${job.name.replace(/[^a-zA-Z0-9_]/g, '')}`;
   const robocopyCmd = buildRobocopyCommand(job.sourcePath, job.targetPath, job.flags);
+  const startDateStr = new Date().toISOString().split('T')[0];
+  const startTimeStr = `${job.schedule.dailyTime || '03:00'}:00`;
+
+  let triggerXml = '';
+  if (job.schedule.frequency === 'hourly') {
+    triggerXml = `    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1H</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>${startDateStr}T${startTimeStr}</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>`;
+  } else if (job.schedule.frequency === 'interval') {
+    const mins = Math.max(1, job.schedule.intervalMinutes || 60);
+    triggerXml = `    <TimeTrigger>
+      <Repetition>
+        <Interval>PT${mins}M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>${startDateStr}T${startTimeStr}</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>`;
+  } else if (job.schedule.frequency === 'logon') {
+    triggerXml = `    <LogonTrigger>
+      <Enabled>true</Enabled>
+    </LogonTrigger>`;
+  } else if (job.schedule.frequency === 'weekly') {
+    const days = job.schedule.weeklyDays && job.schedule.weeklyDays.length > 0
+      ? job.schedule.weeklyDays
+      : ['Mon', 'Wed', 'Fri'];
+    const daysXml = days
+      .map(d => XML_WEEKDAY_MAP[d] || 'Monday')
+      .map(tag => `          <${tag} />`)
+      .join('\n');
+    triggerXml = `    <CalendarTrigger>
+      <StartBoundary>${startDateStr}T${startTimeStr}</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByWeek>
+        <DaysOfWeek>
+${daysXml}
+        </DaysOfWeek>
+        <WeeksInterval>1</WeeksInterval>
+      </ScheduleByWeek>
+    </CalendarTrigger>`;
+  } else {
+    triggerXml = `    <CalendarTrigger>
+      <StartBoundary>${startDateStr}T${startTimeStr}</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>`;
+  }
 
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Date>${new Date().toISOString()}</Date>
     <Author>RoboBackup Studio</Author>
-    <Description>Robocopy Scheduled Backup: ${job.name}</Description>
+    <Description>Robocopy Scheduled Backup: ${escapeXml(job.name)}</Description>
   </RegistrationInfo>
   <Triggers>
-    <CalendarTrigger>
-      <StartBoundary>${new Date().toISOString().split('T')[0]}T${job.schedule.dailyTime || '03:00'}:00</StartBoundary>
-      <Enabled>true</Enabled>
-      <ScheduleByDay>
-        <DaysInterval>1</DaysInterval>
-      </ScheduleByDay>
-    </CalendarTrigger>
+${triggerXml}
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -627,7 +740,7 @@ export function generateTaskSchedulerXml(job: BackupJob): string {
   <Actions Context="Author">
     <Exec>
       <Command>cmd.exe</Command>
-      <Arguments>/c \${robocopyCmd}</Arguments>
+      <Arguments>/c ${escapeXml(robocopyCmd)}</Arguments>
     </Exec>
   </Actions>
 </Task>`;
@@ -647,7 +760,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="RoboBackup Studio v2.18.1 - High Performance Robocopy Studio" Height="880" Width="1160"
+        Title="RoboBackup Studio v2.20.5 - High Performance Robocopy Studio" Height="880" Width="1160"
         Background="#0b0f19" Foreground="#f8fafc">
 
     <Window.DataContext>
@@ -715,7 +828,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
                             <TextBlock Text="RoboBackup" Foreground="#ffffff" FontSize="20" FontWeight="Bold"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v2.18.1" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="v2.20.5" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Windows High-Speed Robocopy GUI &amp; C# WPF Generator" Foreground="#94a3b8" FontSize="11"/>
@@ -1201,7 +1314,7 @@ namespace RoboBackupStudio.Services
     public class RobocopyResult
     {
         public int ExitCode { get; set; }
-        public bool IsSuccess => ExitCode <= 7; // Robocopy exit code <= 7 means success or minor differences
+        public bool IsSuccess => ExitCode >= 0 && ExitCode <= 7; // Robocopy exit code 0..7 means success or minor differences
     }
 
     public class RobocopyService
@@ -1493,9 +1606,9 @@ namespace RoboBackupStudio
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>robocopy.ico</ApplicationIcon>
     <StartupObject>RoboBackupStudio.Program</StartupObject>
-    <Version>2.10.1</Version>
-    <AssemblyVersion>2.10.1.0</AssemblyVersion>
-    <FileVersion>2.10.1.0</FileVersion>
+    <Version>2.20.5</Version>
+    <AssemblyVersion>2.20.5.0</AssemblyVersion>
+    <FileVersion>2.20.5.0</FileVersion>
     <AssemblyTitle>RoboBackup Studio</AssemblyTitle>
     <Product>RoboBackup Studio - High Performance Robocopy GUI</Product>
     <Copyright>Copyright © 2026 AhBiYout</Copyright>
@@ -1534,11 +1647,11 @@ namespace RoboBackupStudio
 ; ====================================================================
 
 #define MyAppName "RoboBackup Studio"
-#define MyAppVersion "v2.19.1"
+#define MyAppVersion "v2.20.5"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "RoboBackupStudio.exe"
-#define MyAppOutputName "RoboBackupStudio_v2.19.1_Setup"
+#define MyAppOutputName "RoboBackupStudio_v2.20.5_Setup"
 
 [Setup]
 AppId={{8B237C9F-3F1E-4E2F-A5C0-9A2E12F3D9A1}}
@@ -1607,7 +1720,7 @@ cd /d "%~dp0"
 REM 1. Set Project Name and Default Version
 set "APP_NAME=RoboBackupStudio"
 set "PATCH_FILE=docs\\PATCH_NOTES.md"
-set "VERSION=v2.19.1"
+set "VERSION=v2.20.5"
 
 if exist "%PATCH_FILE%" (
     echo [*] Reading latest patch version from %PATCH_FILE%...
@@ -1746,7 +1859,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\\PATCH_NOTES.md"
-$Version = "v2.16.0"
+$Version = "v2.20.5"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile

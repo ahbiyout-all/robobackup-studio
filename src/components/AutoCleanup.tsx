@@ -27,6 +27,31 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { BackupJob, RegisteredCleanupTaskItem } from '../types';
+import { escapeXml } from '../utils/robocopy';
+
+const escapePowerShellSingleQuoted = (val: string): string =>
+  (val || '').replace(/[\r\n]+/g, ' ').replace(/'/g, "''");
+
+const isDangerousCleanupPath = (folderPath: string): boolean => {
+  const normalized = (folderPath || '').trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  if (!normalized) return true;
+  if (/^[a-z]:$/.test(normalized)) return true;
+  if (normalized === '\\\\') return true;
+  const protectedRoots = [
+    'c:\\windows',
+    'c:\\program files',
+    'c:\\program files (x86)',
+    'c:\\programdata',
+    'c:\\users',
+    'c:\\system volume information',
+    'c:\\$recycle.bin',
+  ];
+  return (
+    protectedRoots.some((root) => normalized === root) ||
+    normalized.startsWith('c:\\windows\\system32') ||
+    normalized.startsWith('c:\\windows\\syswow64')
+  );
+};
 
 interface FileItem {
   id: string;
@@ -146,6 +171,8 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   const [hasScanned, setHasScanned] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusMessage, setStatusMessage] = useState('실제 로컬 디렉터리를 불러오거나 경로를 입력하고 스캔을 실행하세요.');
+  const [confirmExecuteCleanup, setConfirmExecuteCleanup] = useState(false);
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
 
   // Auto connect real files from JobDesigner if present
   useEffect(() => {
@@ -225,6 +252,15 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
 
   // Auto Scan logic on active files
   const handleScan = () => {
+    if (isDangerousCleanupPath(cleanupFolder)) {
+      const warnMsg = '안전 차단: 드라이브 루트(예: C:\\) 또는 Windows 시스템 보호 폴더는 자동정리 대상으로 지정할 수 없습니다.';
+      setStatusMessage(warnMsg);
+      setStatusNotification(warnMsg);
+      setHasScanned(false);
+      setScanResult([]);
+      return;
+    }
+
     if (activeFiles.length === 0) {
       setStatusMessage('정리 대상 폴더에 로드된 파일이 없습니다. 상단의 "📂 실제 폴더 불러오기" 버튼을 눌러 로컬 디렉터리를 지정해 주세요.');
       setHasScanned(true);
@@ -281,14 +317,18 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
 
   const handleExecuteCleanup = () => {
     if (scanResult.length === 0) {
-      alert('정리 대상 파일이 없습니다. 먼저 스캔해 주세요.');
+      setStatusMessage('정리 대상 파일이 없습니다. 먼저 [정리 조건 스캔]을 실행해 주세요.');
+      return;
+    }
+
+    if (!confirmExecuteCleanup) {
+      setConfirmExecuteCleanup(true);
       return;
     }
 
     const totalPurgeMb = scanResult.reduce((sum, f) => sum + f.sizeMb, 0);
-    const confirm = window.confirm(`총 ${scanResult.length}개 파일 (${(totalPurgeMb / 1024).toFixed(2)} GB)을 영구 정리하시겠습니까?\n이 작업은 취소할 수 없습니다.`);
-    if (!confirm) return;
-
+    const purgedCount = scanResult.length;
+    setConfirmExecuteCleanup(false);
     setIsDeleting(true);
     setStatusMessage('오래된 파일 정리 작업 진행 중...');
 
@@ -299,33 +339,43 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
       setScanResult([]);
       setHasScanned(false);
       setIsDeleting(false);
-      setStatusMessage(`정리 완료! 총 ${(totalPurgeMb / 1024).toFixed(2)} GB 저장 공간이 안전하게 확보되었습니다.`);
-      alert(`오래된 아카이브 파일 (${scanResult.length}개) 정리가 완료되었습니다!`);
+      const doneMsg = `정리 완료! 오래된 아카이브 파일 ${purgedCount}개 (${(totalPurgeMb / 1024).toFixed(2)} GB)가 안전하게 정리되었습니다.`;
+      setStatusMessage(doneMsg);
+      setStatusNotification(doneMsg);
     }, 1000);
+  };
+
+  const buildPowerShellCleanupCommandBody = () => {
+    const safeFolder = escapePowerShellSingleQuoted(cleanupFolder.trim());
+    const safeLogPath = escapePowerShellSingleQuoted(cleanupLogFilePath.trim());
+    const safePattern = escapePowerShellSingleQuoted(filePattern.trim());
+    const safeDays = Math.max(0, Number.isFinite(cleanupDays) ? Math.floor(cleanupDays) : 30);
+    const safeSizeGb = Math.max(1, Number.isFinite(cleanupSizeGb) ? Math.floor(cleanupSizeGb) : 50);
+
+    const logPipe =
+      enableAutoLogging && safeLogPath
+        ? ` | Out-File -FilePath '${safeLogPath}' -Append -Encoding utf8`
+        : '';
+
+    const patternFilter = safePattern && safePattern !== '*.*' ? ` -Filter '${safePattern}'` : '';
+    const recurseOpt = includeSubdirs ? ' -Recurse' : '';
+
+    if (cleanupType === 'days') {
+      return `Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | Remove-Item -Force${logPipe}`;
+    }
+    if (cleanupType === 'size') {
+      return `$maxBytes=${safeSizeGb}GB; $files=Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item -LiteralPath $f.FullName -Force${logPipe}; $acc+=$f.Length } }`;
+    }
+    return `$days=${safeDays}; $maxBytes=${safeSizeGb}GB; Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$days) } | Remove-Item -Force${logPipe}; $files=Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item -LiteralPath $f.FullName -Force${logPipe}; $acc+=$f.Length } }`;
   };
 
   // Generate PowerShell Cleanup One-Liner Script
   const generateCleanupScript = () => {
     const formattedDate = scheduleStartDate.replace(/-/g, '/');
     const timeStr = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
-    const effectiveTaskName = cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup';
-    
-    let logPipe = '';
-    if (enableAutoLogging && cleanupLogFilePath) {
-      logPipe = ` | Out-File -FilePath '${cleanupLogFilePath}' -Append -Encoding utf8`;
-    }
-
-    const patternFilter = filePattern && filePattern !== '*.*' ? ` -Filter '${filePattern}'` : '';
-    const recurseOpt = includeSubdirs ? ' -Recurse' : '';
-
-    let psAction = '';
-    if (cleanupType === 'days') {
-      psAction = `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Path '${cleanupFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${cleanupDays}) } | Remove-Item -Force${logPipe}"`;
-    } else if (cleanupType === 'size') {
-      psAction = `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$maxBytes=${cleanupSizeGb}GB; $files=Get-ChildItem -Path '${cleanupFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item $f.FullName -Force${logPipe}; $acc+=$f.Length } }"`;
-    } else {
-      psAction = `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$days=${cleanupDays}; $maxBytes=${cleanupSizeGb}GB; Get-ChildItem -Path '${cleanupFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$days) } | Remove-Item -Force${logPipe}; $files=Get-ChildItem -Path '${cleanupFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item $f.FullName -Force${logPipe}; $acc+=$f.Length } }"`;
-    }
+    const effectiveTaskName = (cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup').replace(/"/g, '');
+    const psBody = buildPowerShellCleanupCommandBody();
+    const psAction = `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${psBody}"`;
 
     let scheduleArg = `/sc ${scheduleFreq}`;
     if (scheduleFreq === 'WEEKLY') {
@@ -340,7 +390,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
       // ONSTART/ONLOGON doesn't take /sd or /st
     }
 
-    let cmd = `schtasks /create /tn "${effectiveTaskName}" /tr "\\"${psAction}\\"" ${scheduleArg} /f`;
+    let cmd = `schtasks /create /tn "${effectiveTaskName}" /tr "${psAction.replace(/"/g, '\\"')}" ${scheduleArg} /f`;
     if (runWithHighest) {
       cmd += ' /rl HIGHEST';
     }
@@ -348,13 +398,21 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   };
 
   const downloadCleanupTaskXml = () => {
+    if (isDangerousCleanupPath(cleanupFolder)) {
+      const warnMsg = '안전 차단: 드라이브 루트 또는 Windows 시스템 폴더에 대한 스케줄러 XML 생성이 차단되었습니다.';
+      setStatusMessage(warnMsg);
+      setStatusNotification(warnMsg);
+      return;
+    }
     const effectiveTaskName = cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup';
+    const psBody = buildPowerShellCleanupCommandBody();
+    const psArguments = `-NoProfile -ExecutionPolicy Bypass -Command "${psBody}"`;
     const xml = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Date>${new Date().toISOString()}</Date>
     <Author>RoboBackup Studio</Author>
-    <Description>Auto Cleanup Scheduled Task for ${cleanupFolder}</Description>
+    <Description>Auto Cleanup Scheduled Task for ${escapeXml(cleanupFolder)}</Description>
   </RegistrationInfo>
   <Triggers>
     <CalendarTrigger>
@@ -371,7 +429,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   <Actions Context="Author">
     <Exec>
       <Command>powershell.exe</Command>
-      <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Path '${cleanupFolder}' -Recurse -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${cleanupDays}) } | Remove-Item -Force"</Arguments>
+      <Arguments>${escapeXml(psArguments)}</Arguments>
     </Exec>
   </Actions>
 </Task>`;
@@ -387,19 +445,33 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   };
 
   const downloadPowerShellScript = () => {
+    if (isDangerousCleanupPath(cleanupFolder)) {
+      const warnMsg = '안전 차단: 드라이브 루트 또는 Windows 시스템 폴더에 대한 PowerShell 스크립트 생성이 차단되었습니다.';
+      setStatusMessage(warnMsg);
+      setStatusNotification(warnMsg);
+      return;
+    }
+
+    const safeFolder = escapePowerShellSingleQuoted(cleanupFolder.trim());
+    const safePattern = escapePowerShellSingleQuoted(filePattern.trim());
+    const safeDays = Math.max(0, Number.isFinite(cleanupDays) ? Math.floor(cleanupDays) : 30);
+    const safeSizeGb = Math.max(1, Number.isFinite(cleanupSizeGb) ? Math.floor(cleanupSizeGb) : 50);
+    const patternFilter = safePattern && safePattern !== '*.*' ? ` -Filter '${safePattern}'` : '';
+    const recurseOpt = includeSubdirs ? ' -Recurse' : '';
+
     const ruleLabel = cleanupType === 'days' 
-      ? `${cleanupDays}일 초과 삭제` 
+      ? `${safeDays}일 초과 삭제` 
       : cleanupType === 'size' 
-      ? `최대 ${cleanupSizeGb}GB 초과분 정리` 
-      : `${cleanupDays}일 초과 + 최대 ${cleanupSizeGb}GB 모두 적용`;
+      ? `최대 ${safeSizeGb}GB 초과분 정리` 
+      : `${safeDays}일 초과 + 최대 ${safeSizeGb}GB 모두 적용`;
 
     const psCoreBody = cleanupType === 'days'
-      ? `Get-ChildItem -Path "${cleanupFolder}" -Recurse -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${cleanupDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item $_.FullName -Force\n}\n`
+      ? `Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n}\n`
       : cleanupType === 'size'
-      ? `$maxBytes = ${cleanupSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -Path "${cleanupFolder}" -Recurse -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`
-      : `# 1. 기간 기준 정리\nGet-ChildItem -Path "${cleanupFolder}" -Recurse -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${cleanupDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item $_.FullName -Force\n}\n# 2. 용량 한도 체크 및 정리\n$maxBytes = ${cleanupSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -Path "${cleanupFolder}" -Recurse -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 추가 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`;
+      ? `$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`
+      : `# 1. 기간 기준 정리\nGet-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n}\n# 2. 용량 한도 체크 및 정리\n$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 추가 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`;
 
-    const script = `# ==========================================================\n# RoboBackup Studio - 자동정리 무인 PowerShell 스크립트\n# 대상 폴더: ${cleanupFolder}\n# 조건: ${ruleLabel}\n# ==========================================================\n\nWrite-Host "[RoboBackup Studio] 오래된 백업 파일 정리 시작..." -ForegroundColor Cyan\n\n${psCoreBody}\nWrite-Host "[RoboBackup Studio] 정리 완료!" -ForegroundColor Green\n`;
+    const script = `# ==========================================================\n# RoboBackup Studio - 자동정리 무인 PowerShell 스크립트\n# 대상 폴더: ${cleanupFolder.replace(/[\r\n]+/g, ' ')}\n# 조건: ${ruleLabel}\n# ==========================================================\n\nWrite-Host "[RoboBackup Studio] 오래된 백업 파일 정리 시작..." -ForegroundColor Cyan\n\n${psCoreBody}\nWrite-Host "[RoboBackup Studio] 정리 완료!" -ForegroundColor Green\n`;
 
     const blob = new Blob([script], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -412,6 +484,13 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
 
   // Register New Cleanup Task into Master List
   const handleRegisterScheduler = () => {
+    if (isDangerousCleanupPath(cleanupFolder)) {
+      const warnMsg = '안전 차단: 드라이브 루트 또는 Windows 시스템 보호 폴더는 자동정리 스케줄러로 등록할 수 없습니다.';
+      setStatusMessage(warnMsg);
+      setStatusNotification(warnMsg);
+      return;
+    }
+
     const effectiveTaskName = cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup';
     const timeStr = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
     const nextRun = `${scheduleStartDate} ${timeStr}:00 (대기 중)`;
@@ -453,8 +532,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
     });
     setSelectedCleanupTaskId(newTask.id);
 
-    setStatusNotification(`자동정리 작업 '${effectiveTaskName}'이(가) Windows 작업 스케줄러 목록에 등록되었습니다.`);
-    alert(`[자동정리 작업 스케줄러 등록 완료]\n\n작업 이름: ${effectiveTaskName}\n주기: ${freqDesc}\n대상 폴더: ${cleanupFolder}\n\n등록 현황 목록에서 상세 정보를 확인하거나 즉시 실행할 수 있습니다.`);
+    setStatusNotification(`자동정리 작업 '${effectiveTaskName}' (${freqDesc}, 대상: ${cleanupFolder})이(가) Windows 작업 스케줄러 목록에 등록되었습니다.`);
   };
 
   const handleDeleteCleanupTask = (id: string, e?: React.MouseEvent) => {
@@ -462,8 +540,12 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
     const taskToDelete = registeredCleanupTasks.find(t => t.id === id);
     if (!taskToDelete) return;
 
-    if (!window.confirm(`정말로 등록된 자동정리 작업 '${taskToDelete.taskName}'을(를) 삭제하시겠습니까?`)) return;
+    if (confirmDeleteTaskId !== id) {
+      setConfirmDeleteTaskId(id);
+      return;
+    }
 
+    setConfirmDeleteTaskId(null);
     setRegisteredCleanupTasks(prev => prev.filter(t => t.id !== id));
     if (selectedCleanupTaskId === id) {
       const remaining = registeredCleanupTasks.filter(t => t.id !== id);
@@ -473,8 +555,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   };
 
   const handleRunCleanupTaskNow = (task: RegisteredCleanupTaskItem) => {
-    setStatusNotification(`자동정리 작업 '${task.taskName}' 즉시 실행 요청을 전송했습니다.`);
-    alert(`[자동정리 작업 즉시 실행]\n\n작업 이름: ${task.taskName}\n대상 폴더: ${task.targetFolder}\n규칙: ${task.ruleDescription}\n\nWindows 백그라운드 프로세스가 실행되었습니다.`);
+    setStatusNotification(`자동정리 작업 '${task.taskName}' (${task.targetFolder} | ${task.ruleDescription}) 즉시 실행 요청을 전송했습니다.`);
   };
 
   const handleLoadCleanupTask = (task: RegisteredCleanupTaskItem) => {
@@ -1018,15 +1099,40 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
 
             {/* Action Trigger */}
             {hasScanned && scanResult.length > 0 && (
-              <div className="pt-4 mt-auto">
-                <button
-                  onClick={handleExecuteCleanup}
-                  disabled={isDeleting}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-lg shadow-red-600/20 cursor-pointer active:scale-98"
-                >
-                  <AlertTriangle className="w-4 h-4 text-amber-300 animate-pulse" />
-                  <span>{isDeleting ? '영구 삭제 처리 중...' : `감지된 ${scanResult.length}개 파일 (${(scanResult.reduce((sum, f) => sum + f.sizeMb, 0) / 1024).toFixed(2)} GB) 즉시 정리 실행`}</span>
-                </button>
+              <div className="pt-4 mt-auto space-y-2">
+                {confirmExecuteCleanup ? (
+                  <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/60 space-y-2 animate-fadeIn">
+                    <p className="text-xs text-rose-200 font-semibold">
+                      ⚠️ 총 {scanResult.length}개 파일 ({(scanResult.reduce((sum, f) => sum + f.sizeMb, 0) / 1024).toFixed(2)} GB)을 영구 정리하시겠습니까? 이 작업은 취소할 수 없습니다.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExecuteCleanup}
+                        disabled={isDeleting}
+                        className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-colors cursor-pointer"
+                      >
+                        예, 영구 삭제 실행
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmExecuteCleanup(false)}
+                        className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors cursor-pointer"
+                      >
+                        취소
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleExecuteCleanup}
+                    disabled={isDeleting}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-lg shadow-red-600/20 cursor-pointer active:scale-98"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-300 animate-pulse" />
+                    <span>{isDeleting ? '영구 삭제 처리 중...' : `감지된 ${scanResult.length}개 파일 (${(scanResult.reduce((sum, f) => sum + f.sizeMb, 0) / 1024).toFixed(2)} GB) 즉시 정리 실행`}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1232,14 +1338,32 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
                     >
                       <span>설정 불러오기</span>
                     </button>
-                    <button
-                      onClick={(e) => handleDeleteCleanupTask(selectedCleanupTask.id, e)}
-                      className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-800/60 text-xs font-semibold transition-colors"
-                      title="스케줄러에서 이 자동정리 작업 삭제"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>삭제</span>
-                    </button>
+                    {confirmDeleteTaskId === selectedCleanupTask.id ? (
+                      <div className="flex items-center space-x-1.5 bg-rose-950/80 border border-rose-500/60 px-2 py-1 rounded-lg">
+                        <span className="text-[11px] text-rose-200 font-semibold">삭제할까요?</span>
+                        <button
+                          onClick={(e) => handleDeleteCleanupTask(selectedCleanupTask.id, e)}
+                          className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
+                        >
+                          확인
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteTaskId(null)}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold"
+                        >
+                          취소
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={(e) => handleDeleteCleanupTask(selectedCleanupTask.id, e)}
+                        className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-800/60 text-xs font-semibold transition-colors"
+                        title="스케줄러에서 이 자동정리 작업 삭제"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>삭제</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

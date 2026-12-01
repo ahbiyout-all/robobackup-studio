@@ -8,7 +8,7 @@ namespace RoboBackupStudio.Core
 {
     /// <summary>
     /// [Core DLL / System Tray] SystemTrayNotifier
-    /// 시스템 트레이 백그라운드 구동 및 실시간/예약 백업 알림(Balloon Tooltip / Toast) 관리 엔진 (v2.17.0)
+    /// 시스템 트레이 백그라운드 구동 및 실시간/예약 백업 알림(Balloon Tooltip / Toast) 관리 엔진
     /// </summary>
     public class SystemTrayNotifier : IDisposable
     {
@@ -35,7 +35,7 @@ namespace RoboBackupStudio.Core
             try
             {
                 _notifyIcon = new NotifyIcon();
-                _notifyIcon.Text = "RoboBackup Studio (v2.17.0) - 고성능 백업 스튜디오";
+                _notifyIcon.Text = $"RoboBackup Studio ({RoboBackupStudio.ViewModels.MainViewModel.CurrentAppVersion}) - 백업 스튜디오";
 
                 // Load Icon from local executable directory
                 try
@@ -57,7 +57,7 @@ namespace RoboBackupStudio.Core
 
                 var contextMenu = new ContextMenuStrip();
                 
-                var titleItem = new ToolStripMenuItem("RoboBackup Studio (v2.17.0)")
+                var titleItem = new ToolStripMenuItem($"RoboBackup Studio ({RoboBackupStudio.ViewModels.MainViewModel.CurrentAppVersion})")
                 {
                     Enabled = false
                 };
@@ -111,7 +111,7 @@ namespace RoboBackupStudio.Core
         public void NotifyBackupCompleted(string source, string destination, int exitCode, int copiedFiles, TimeSpan elapsed, bool isScheduled = false)
         {
             if (!ShowCompletionNotifications) return;
-            bool isSuccess = exitCode <= 7;
+            bool isSuccess = RobocopyExitCodeAnalyzer.Analyze(exitCode).IsSuccess;
             string prefix = isScheduled 
                 ? (isSuccess ? "⏰ [예약 백업 완료]" : "❌ [예약 백업 오류]")
                 : (isSuccess ? "✅ [백업 완료]" : "❌ [백업 실패]");

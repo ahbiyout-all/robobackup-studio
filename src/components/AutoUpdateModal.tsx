@@ -17,12 +17,13 @@ interface GitHubReleaseInfo {
 }
 
 export const AutoUpdateModal: React.FC = () => {
-  const currentVersion = 'v2.19.1';
+  const currentVersion = 'v2.20.5';
   const [isOpen, setIsOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [latestRelease, setLatestRelease] = useState<GitHubReleaseInfo | null>(null);
   const [hasUpdate, setHasUpdate] = useState(false);
   const [installerUrl, setInstallerUrl] = useState<string | null>(null);
+  const [upToDateMsg, setUpToDateMsg] = useState<string | null>(null);
 
   const githubRepoUrl = 'https://github.com/AhBiYout-all/robobackup-studio';
   const githubReleasesUrl = `${githubRepoUrl}/releases`;
@@ -83,12 +84,14 @@ export const AutoUpdateModal: React.FC = () => {
 
       if (isNewer) {
         setHasUpdate(true);
+        setUpToDateMsg(null);
         // Automatically launch update notification popup when update is detected!
         setIsOpen(true);
       } else {
         setHasUpdate(false);
         if (!isSilent) {
-          alert(`현재 최신 버전(${currentVersion})을 사용 중입니다. (새로운 업데이트가 없습니다)`);
+          setUpToDateMsg(`현재 최신 버전(${currentVersion})을 사용 중입니다. (새로운 업데이트가 없습니다)`);
+          setIsOpen(true);
         }
       }
     } catch (err: any) {
@@ -157,6 +160,22 @@ export const AutoUpdateModal: React.FC = () => {
                     안정성 향상과 최신 기능이 포함된 신규 버전이 출시되었습니다. 아래 버튼을 눌러 즉시 설치 관리자를 다운로드하세요.
                   </p>
                 </div>
+              </div>
+            )}
+
+            {!hasUpdate && upToDateMsg && (
+              <div className="p-3 rounded-xl bg-blue-950/50 border border-blue-500/40 text-xs text-blue-200 flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
+                  <span>{upToDateMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUpToDateMsg(null)}
+                  className="text-blue-300 hover:text-white font-bold px-1"
+                >
+                  ✕
+                </button>
               </div>
             )}
 

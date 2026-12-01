@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Wand2,
   Zap,
@@ -27,6 +27,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { BackupJob } from '../types';
+import { formatRobocopyPath, isUncPath } from '../utils/robocopy';
 
 export type CoreModuleKey = 'diff' | 'vss' | 'syncwatch' | 'vault' | 'timemachine';
 
@@ -130,10 +131,31 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
     newCopiedCount: 24
   });
 
+  const watchIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!isOpen && watchIntervalRef.current) {
+      clearInterval(watchIntervalRef.current);
+      watchIntervalRef.current = null;
+      setWatchSimulating(false);
+    }
+    return () => {
+      if (watchIntervalRef.current) {
+        clearInterval(watchIntervalRef.current);
+        watchIntervalRef.current = null;
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   // Handle module change
   const handleSwitchModule = (moduleKey: CoreModuleKey) => {
+    if (watchIntervalRef.current) {
+      clearInterval(watchIntervalRef.current);
+      watchIntervalRef.current = null;
+      setWatchSimulating(false);
+    }
     setActiveModule(moduleKey);
     setCurrentStep(1);
     setApplySuccessMsg(null);
@@ -184,13 +206,21 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
       `[${new Date().toLocaleTimeString()}] ⏳ 버스트 디바운스 타이머 가동 (${watchDebounce}초 동안 추가 변경 대기)`
     ]);
 
+    if (watchIntervalRef.current) {
+      clearInterval(watchIntervalRef.current);
+      watchIntervalRef.current = null;
+    }
+
     setWatchSimCountdown(watchDebounce);
     let left = watchDebounce;
-    const interval = setInterval(() => {
+    watchIntervalRef.current = setInterval(() => {
       left -= 1;
       setWatchSimCountdown(left);
       if (left <= 0) {
-        clearInterval(interval);
+        if (watchIntervalRef.current) {
+          clearInterval(watchIntervalRef.current);
+          watchIntervalRef.current = null;
+        }
         setWatchSimulating(false);
         setWatchStep2Done(true);
         setWatchSimLogs(prev => [
@@ -232,7 +262,7 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
   // Step 3 Apply Actions (Applies settings to main BackupJob)
   const applySettingsToMainJob = () => {
     if (!setCurrentJob) {
-      alert('백업 작업 상태 업데이트 함수를 찾을 수 없습니다.');
+      setApplySuccessMsg('⚠️ 백업 작업 상태 업데이트 함수를 찾을 수 없습니다.');
       return;
     }
 
@@ -278,15 +308,21 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
       }));
       setApplySuccessMsg('✅ RoboSyncWatch 실시간 감시 파라미터가 백업 작업에 성공적으로 반영되었습니다!');
     } else if (activeModule === 'vault') {
+      const shareIsUnc = isUncPath(vaultShare);
       setCurrentJob(prev => ({
         ...prev,
         targetPath: vaultShare,
+        flags: {
+          ...prev.flags,
+          restartableBackupMode: shareIsUnc ? false : prev.flags.restartableBackupMode,
+          fft: true,
+        },
         nasAuth: {
           isNasDetected: true,
           server: vaultShare.replace(/^\\\\/, '').split('\\')[0],
           sharePath: vaultShare,
           username: vaultUser,
-          authMode: vaultType === 'cmdkey' ? 'cmdkey' : 'cmdkey',
+          authMode: 'cmdkey',
           isConnected: true,
           autoDisconnect: false
         }
@@ -393,7 +429,7 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
               <div className="flex items-center space-x-2">
                 <h3 className="font-bold text-white text-base">코어 DLL 모듈별 기능 사용 마법사</h3>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
-                  v2.9.0 Core Wizard
+                  v2.20.5 Core Wizard
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -1350,7 +1386,7 @@ RoboBackupStudio.Core.exe --vss-release "%SHADOW_PATH%"`}
                     <span className="text-xs font-bold text-white block">평문 비밀번호 0% 노출 Robocopy 실행 예시</span>
                     <pre className="p-3 rounded bg-slate-900 font-mono text-[11px] text-slate-300 overflow-x-auto leading-relaxed border border-slate-800">
 {`REM 비밀번호를 배치 파일에 적지 않아도 Windows DPAPI 볼트가 자동 인증합니다.
-robocopy "${currentJob.sourcePath}" "${vaultShare}" /MIR /FFT /MT:16 /ZB`}
+robocopy ${formatRobocopyPath(currentJob.sourcePath, 'C:\\SourcePath')} ${formatRobocopyPath(vaultShare, '\\\\NAS-SERVER\\EnterpriseBackup')} /MIR /FFT /MT:16${isUncPath(vaultShare) ? '' : ' /ZB'}`}
                     </pre>
                   </div>
 

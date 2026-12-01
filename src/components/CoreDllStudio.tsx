@@ -253,7 +253,7 @@ export const CoreDllStudio: React.FC<CoreDllStudioProps> = ({ currentJob, setCur
               </span>
               <h2 className="text-xl font-bold text-white tracking-tight">엔터프라이즈 전용 코어 DLL 모듈 스위트</h2>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                v2.10.2 Core Engines &amp; Scenarios
+                v2.20.5 Core &amp; Safety Engines
               </span>
             </div>
             <p className="text-sm text-slate-400">

@@ -29,7 +29,7 @@ import {
   Info
 } from 'lucide-react';
 import { BackupJob, ScheduleConfig, RegisteredTaskItem } from '../types';
-import { generateSchtasksCommand, generateTaskSchedulerXml, buildRobocopyCommand, calculateNextScheduleRun } from '../utils/robocopy';
+import { generateSchtasksCommand, generateTaskSchedulerXml, buildRobocopyCommand, calculateNextScheduleRun, resolveScheduleTaskName, escapeBatchEcho } from '../utils/robocopy';
 
 interface TaskSchedulerProps {
   currentJob: BackupJob;
@@ -81,7 +81,7 @@ export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCur
   const [isServiceAutoVssEnabled, setIsServiceAutoVssEnabled] = useState(false);
   const [serviceStatus, setServiceStatus] = useState<'running' | 'stopped' | 'not_installed'>('stopped');
   const [isFirewallRegistered, setIsFirewallRegistered] = useState(true);
-  const firewallRuleBaseName = 'RoboBackup Studio v2.17.2';
+  const firewallRuleBaseName = 'RoboBackup Studio v2.20.5';
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
 
   // System Tray & Background Notification States (v2.17.0)
@@ -143,17 +143,17 @@ export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCur
   const schtasksCmd = generateSchtasksCommand(currentJob);
   const xmlContent = generateTaskSchedulerXml(currentJob);
   const robocopyCmd = buildRobocopyCommand(currentJob.sourcePath, currentJob.targetPath, currentJob.flags);
-  
+
   const batchScriptContent = `@echo off
 chcp 65001 >nul
 :: ====================================================================
 :: [RoboBackup Studio] Windows Task Scheduler Execution Batch
-:: Job: ${currentJob.name}
+:: Job: ${(currentJob.name || '').replace(/[\r\n]+/g, ' ')}
 :: Generated At: ${new Date().toLocaleString()}
 :: ====================================================================
-echo [INFO] Starting RoboBackup Task: ${currentJob.name}
-echo [INFO] Robocopy Source: ${currentJob.sourcePath}
-echo [INFO] Robocopy Target: ${currentJob.targetPath}
+echo [INFO] Starting RoboBackup Task: ${escapeBatchEcho(currentJob.name)}
+echo [INFO] Robocopy Source: ${escapeBatchEcho(currentJob.sourcePath)}
+echo [INFO] Robocopy Target: ${escapeBatchEcho(currentJob.targetPath)}
 echo.
 
 ${robocopyCmd}
@@ -161,13 +161,12 @@ ${robocopyCmd}
 set RC_EXIT=%ERRORLEVEL%
 echo.
 echo [ROBOCOPY RESULT] Exit Code: %RC_EXIT%
-if %RC_EXIT% LEQ 7 (
+if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7 (
   echo [SUCCESS] Backup completed successfully.
   exit /b 0
-) else (
-  echo [ERROR] Robocopy encountered fatal errors.
-  exit /b %RC_EXIT%
 )
+echo [ERROR] Robocopy encountered fatal errors.
+exit /b %RC_EXIT%
 `;
 
   const copySchtasks = () => {
@@ -183,7 +182,7 @@ if %RC_EXIT% LEQ 7 (
   };
 
   const downloadXmlFile = () => {
-    const taskName = schedule.taskName || `RoboBackup_${currentJob.name.replace(/[^a-zA-Z0-9_]/g, '')}`;
+    const taskName = resolveScheduleTaskName(currentJob);
     const blob = new Blob([xmlContent], { type: 'application/xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -195,7 +194,7 @@ if %RC_EXIT% LEQ 7 (
   };
 
   const downloadBatFile = () => {
-    const taskName = schedule.taskName || `RoboBackup_${currentJob.name.replace(/[^a-zA-Z0-9_]/g, '')}`;
+    const taskName = resolveScheduleTaskName(currentJob);
     const blob = new Blob([batchScriptContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -210,13 +209,15 @@ if %RC_EXIT% LEQ 7 (
 
   // Register or Update Task into list
   const handleRegisterTask = () => {
-    const taskName = schedule.taskName || `RoboBackup_${currentJob.name.replace(/[^a-zA-Z0-9_]/g, '') || 'AutoSync'}`;
+    const taskName = resolveScheduleTaskName(currentJob);
     const existingIndex = registeredTasks.findIndex(t => t.taskName.toLowerCase() === taskName.toLowerCase());
 
     const freqText = schedule.frequency === 'daily' 
       ? `매일 ${schedule.dailyTime}` 
       : schedule.frequency === 'weekly' 
-      ? `매주 ${schedule.dailyTime}` 
+      ? `매주 (${(schedule.weeklyDays && schedule.weeklyDays.length > 0 ? schedule.weeklyDays : ['Mon', 'Wed', 'Fri']).join(',')}) ${schedule.dailyTime}` 
+      : schedule.frequency === 'hourly'
+      ? `매시간 실행 (시작 ${schedule.dailyTime || '00:00'})`
       : schedule.frequency === 'interval' 
       ? `${schedule.intervalMinutes}분 주기 반복` 
       : '로그인 시';
@@ -856,9 +857,9 @@ if %RC_EXIT% LEQ 7 (
               </div>
               <input
                 type="text"
-                value={schedule.taskName || `RoboBackup_${currentJob.name.replace(/[^a-zA-Z0-9_]/g, '') || 'AutoSync'}`}
+                value={schedule.taskName ?? ''}
                 onChange={(e) => updateSchedule({ taskName: e.target.value })}
-                placeholder="예: RoboBackup_MyJob"
+                placeholder={`예: ${resolveScheduleTaskName({ ...currentJob, schedule: { ...schedule, taskName: '' } })}`}
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -873,21 +874,74 @@ if %RC_EXIT% LEQ 7 (
               >
                 <option value="daily">매일 지정 시각 실행 (Daily)</option>
                 <option value="weekly">매주 특정 요일 실행 (Weekly)</option>
+                <option value="hourly">매시간 실행 (Hourly)</option>
                 <option value="interval">지정 분 주기 반복 (Interval)</option>
                 <option value="logon">윈도우 사용자 로그인 시 (On Logon)</option>
               </select>
             </div>
 
-            {/* Daily Time */}
-            {(schedule.frequency === 'daily' || schedule.frequency === 'weekly') && (
+            {/* Daily / Weekly / Hourly Start Time */}
+            {(schedule.frequency === 'daily' || schedule.frequency === 'weekly' || schedule.frequency === 'hourly') && (
               <div>
-                <label className="text-xs font-semibold text-slate-400 block mb-1.5">백업 시작 시각</label>
+                <label className="text-xs font-semibold text-slate-400 block mb-1.5">
+                  {schedule.frequency === 'hourly' ? '매시간 기준 시작 시각' : '백업 시작 시각'}
+                </label>
                 <input
                   type="time"
                   value={schedule.dailyTime}
                   onChange={(e) => updateSchedule({ dailyTime: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 font-mono focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+            )}
+
+            {/* Weekly Days Selector */}
+            {schedule.frequency === 'weekly' && (
+              <div>
+                <label className="text-xs font-semibold text-slate-400 block mb-1.5">실행 요일 선택 (다중 선택 가능)</label>
+                <div className="grid grid-cols-7 gap-1">
+                  {[
+                    { key: 'Mon', label: '월' },
+                    { key: 'Tue', label: '화' },
+                    { key: 'Wed', label: '수' },
+                    { key: 'Thu', label: '목' },
+                    { key: 'Fri', label: '금' },
+                    { key: 'Sat', label: '토' },
+                    { key: 'Sun', label: '일' },
+                  ].map((d) => {
+                    const activeDays = schedule.weeklyDays && schedule.weeklyDays.length > 0 ? schedule.weeklyDays : ['Mon', 'Wed', 'Fri'];
+                    const isSelected = activeDays.includes(d.key);
+                    return (
+                      <button
+                        key={d.key}
+                        type="button"
+                        onClick={() => {
+                          const nextDays = isSelected
+                            ? activeDays.filter((x) => x !== d.key)
+                            : [...activeDays, d.key];
+                          if (nextDays.length > 0) {
+                            updateSchedule({ weeklyDays: nextDays });
+                          }
+                        }}
+                        className={`py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white border-indigo-400 shadow-sm'
+                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Hourly Info Banner */}
+            {schedule.frequency === 'hourly' && (
+              <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-xs text-indigo-200 flex items-center space-x-2">
+                <Clock className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span>매 1시간(60분) 간격으로 Windows 작업 스케줄러(<code className="font-mono text-indigo-300">/sc HOURLY /mo 1</code>)가 백업을 자동 실행합니다.</span>
               </div>
             )}
 
@@ -1326,7 +1380,7 @@ if %RC_EXIT% LEQ 7 (
                     <div>로그온 모드: 사용자 로그온 여부와 관계없이 실행 (대화형 비활성)</div>
                     <div>마지막 실행 시간: {selectedTask.lastRunTime}</div>
                     <div>마지막 결과: {selectedTask.lastResult}</div>
-                    <div>작성자: RoboBackup Studio (v2.13.0)</div>
+                    <div>작성자: RoboBackup Studio (v2.20.5)</div>
                     <div>작업 실행: cmd.exe /c "C:\ProgramData\RoboBackupStudio\tasks\{selectedTask.taskName}_runner.bat"</div>
                     <div>예약 유형: {selectedTask.frequency.toUpperCase()} ({selectedTask.timeInfo})</div>
                   </div>

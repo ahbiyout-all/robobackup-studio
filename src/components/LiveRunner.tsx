@@ -202,6 +202,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
   const [summaryReport, setSummaryReport] = useState<RobocopySummaryReportState | null>(null);
   const [hasSummaryReport, setHasSummaryReport] = useState<boolean>(false);
   const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(true);
+  const [runnerNotice, setRunnerNotice] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
 
   const logContainerRef = useRef<HTMLDivElement>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -227,6 +228,15 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
     if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
     if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return `${bytes} Bytes`;
+  };
+
+  // Format elapsed seconds as H:MM:SS (Robocopy summary style)
+  const formatElapsedHms = (totalSeconds: number): string => {
+    const whole = Math.max(0, Math.floor(totalSeconds));
+    const hours = Math.floor(whole / 3600);
+    const mins = Math.floor((whole % 3600) / 60);
+    const secs = whole % 60;
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   // Generate realistic simulated files for instant live sync testing
@@ -334,21 +344,28 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
         const totalMb = effectiveTotalBytes / (1024 * 1024);
         const speedMbPerSec = parseFloat((totalMb / elapsedSec).toFixed(1));
         const speedBytesPerSec = Math.floor(effectiveTotalBytes / elapsedSec);
+        const elapsedHms = formatElapsedHms(elapsedSec);
+        const excludedBytes = excludedFiles.reduce((sum, ex) => sum + (ex.file?.sizeBytes || 0), 0);
+        const formatLogCompactBytes = (b: number) =>
+          b <= 0
+            ? '0'
+            : b >= 1024 * 1024 * 1024
+            ? (b / (1024 * 1024 * 1024)).toFixed(2) + ' g'
+            : (b / (1024 * 1024)).toFixed(2) + ' m';
 
         const summaryHeader: RobocopyLogEntry = {
           id: `log-end-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'HEADER',
-          message: `-------------------------------------------------------------------------------\n               Total    Copied   Skipped  Mismatch    FAILED    Extras\n    Dirs :${String(uniqueDirs).padStart(10)} ${String(uniqueDirs).padStart(9)}         0         0         0         0\n   Files :${String(effectiveTotalFiles).padStart(10)} ${String(effectiveTotalFiles).padStart(9)} ${String(excludedFiles.length).padStart(9)}         0         0         0\n   Bytes :${(effectiveTotalBytes / (1024 * 1024 * 1024) >= 1 ? (effectiveTotalBytes / (1024 * 1024 * 1024)).toFixed(2) + ' g' : (effectiveTotalBytes / (1024 * 1024)).toFixed(2) + ' m').padStart(10)} ${(effectiveTotalBytes / (1024 * 1024 * 1024) >= 1 ? (effectiveTotalBytes / (1024 * 1024 * 1024)).toFixed(2) + ' g' : (effectiveTotalBytes / (1024 * 1024)).toFixed(2) + ' m').padStart(9)}         0         0         0         0\n   Times :   0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}   0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}                       0:00:00   0:00:00\n\n   Speed :            ${speedBytesPerSec.toLocaleString()} Bytes/sec.\n   Speed :              ${(speedMbPerSec * 60).toFixed(1)} MB/min.\n-------------------------------------------------------------------------------`,
+          message: `-------------------------------------------------------------------------------\n               Total    Copied   Skipped  Mismatch    FAILED    Extras\n    Dirs :${String(uniqueDirs).padStart(10)} ${String(uniqueDirs).padStart(9)}         0         0         0         0\n   Files :${String(effectiveTotalFiles).padStart(10)} ${String(effectiveTotalFiles).padStart(9)} ${String(excludedFiles.length).padStart(9)}         0         0         0\n   Bytes :${formatLogCompactBytes(effectiveTotalBytes).padStart(10)} ${formatLogCompactBytes(effectiveTotalBytes).padStart(9)} ${formatLogCompactBytes(excludedBytes).padStart(9)}         0         0         0\n   Times :   ${elapsedHms}   ${elapsedHms}                       0:00:00   0:00:00\n\n   Speed :            ${speedBytesPerSec.toLocaleString()} Bytes/sec.\n   Speed :              ${(speedMbPerSec * 60).toFixed(1)} MB/min.\n-------------------------------------------------------------------------------`,
         };
 
         setCurrentActiveFile('동기화 완료 (Completed)');
         setCurrentActiveDetail(`총 ${effectiveTotalFiles}개 파일 동기화 완료 · 평균 속도: ${speedMbPerSec} MB/s`);
         setLatestLogMessage('Robocopy 백업 작업이 정상 종료되었습니다 (ExitCode: 0/1)');
 
-        const formattedBytes = effectiveTotalBytes >= 1024 * 1024 * 1024
-          ? (effectiveTotalBytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
-          : (effectiveTotalBytes / (1024 * 1024)).toFixed(2) + ' MB';
+        const formattedBytes = formatByteSize(effectiveTotalBytes);
+        const formattedSkippedBytes = formatByteSize(excludedBytes);
 
         const finalReport: RobocopySummaryReportState = {
           dirsTotal: String(uniqueDirs),
@@ -367,13 +384,13 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
 
           bytesTotal: formattedBytes,
           bytesCopied: formattedBytes,
-          bytesSkipped: '0 B',
+          bytesSkipped: formattedSkippedBytes,
           bytesMismatch: '0 B',
           bytesFailed: '0 B',
           bytesExtras: '0 B',
 
-          timesTotal: `0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}`,
-          timesCopied: `0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}`,
+          timesTotal: elapsedHms,
+          timesCopied: elapsedHms,
           timesFailed: '0:00:00',
           timesExtras: '0:00:00',
 
@@ -553,9 +570,13 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
 
     const rawFiles = getExecutableFiles();
     if (rawFiles.length === 0) {
-      alert('백업할 실제 파일이 로드되지 않았습니다. 상단의 [📂 실제 로컬 폴더 불러오기]를 눌러 폴더를 선택해 주세요.');
+      setRunnerNotice({
+        type: 'warn',
+        text: '백업할 실제 파일이 로드되지 않았습니다. 상단의 [📂 실제 폴더 불러오기]를 눌러 폴더를 선택해 주세요.',
+      });
       return;
     }
+    setRunnerNotice(null);
 
     // Evaluate exclusions against active Robocopy flags (/XF, /XD, /MIN, /MAX)
     const evaluation = evaluateFileExclusions(rawFiles, currentJob.flags);
@@ -778,6 +799,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
     const uniqueDirs = Math.max(1, uniqueDirsRef.current || 1);
     const dirsCopied = Math.min(uniqueDirs, Math.max(1, Math.ceil(uniqueDirs * (copiedCount / Math.max(1, totalFiles)))));
 
+    const stopExcludedBytes = excludedFilesRef.current.reduce((sum, ex) => sum + (ex.file?.sizeBytes || 0), 0);
+    const stopElapsedHms = formatElapsedHms(elapsedSec);
+
     const stopReport: RobocopySummaryReportState = {
       dirsTotal: String(uniqueDirs),
       dirsCopied: String(dirsCopied),
@@ -795,13 +819,13 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
 
       bytesTotal: formattedTotalBytes,
       bytesCopied: formattedCopiedBytes,
-      bytesSkipped: '0 B',
+      bytesSkipped: formatByteSize(stopExcludedBytes),
       bytesMismatch: '0 B',
       bytesFailed: '0 B',
       bytesExtras: '0 B',
 
-      timesTotal: `0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}`,
-      timesCopied: `0:00:${String(Math.floor(elapsedSec)).padStart(2, '0')}`,
+      timesTotal: stopElapsedHms,
+      timesCopied: stopElapsedHms,
       timesFailed: '0:00:00',
       timesExtras: '0:00:00',
 
@@ -883,13 +907,14 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.18.1]
+[RoboBackup Studio v2.20.5]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
 ===============================================================================`;
     navigator.clipboard.writeText(reportText);
-    alert('최종 백업 통계 리포트가 클립보드에 복사되었습니다.');
+    setRunnerNotice({ type: 'info', text: '최종 백업 통계 리포트가 클립보드에 복사되었습니다.' });
+    setTimeout(() => setRunnerNotice(null), 3500);
   };
 
   const downloadFullReport = () => {
@@ -908,7 +933,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.18.1
+제품명: RoboBackup Studio v2.20.5
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]
@@ -937,7 +962,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
       setHasSummaryReport(true);
       setIsSummaryExpanded(true);
     } else {
-      alert('아직 완료된 백업 요약 리포트가 없습니다. 백업 작업을 먼저 실행해 주세요.');
+      setRunnerNotice({
+        type: 'warn',
+        text: '아직 완료된 백업 요약 리포트가 없습니다. 백업 작업을 먼저 실행해 주세요.',
+      });
     }
   };
 
@@ -1011,6 +1039,24 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
           >
             <Upload className="w-3.5 h-3.5" />
             <span>📂 실제 폴더 불러오기</span>
+          </button>
+        </div>
+      )}
+
+      {/* Runner Notice Banner (iFrame-safe replacement for window.alert) */}
+      {runnerNotice && (
+        <div className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 animate-fadeIn ${
+          runnerNotice.type === 'warn'
+            ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
+            : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-200'
+        }`}>
+          <span>{runnerNotice.type === 'warn' ? '⚠️ ' : '✅ '}{runnerNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setRunnerNotice(null)}
+            className="opacity-75 hover:opacity-100 font-bold px-1.5"
+          >
+            ✕
           </button>
         </div>
       )}

@@ -1,9 +1,9 @@
-# RoboBackup Studio 순수 창작 6대 코어 DLL 아키텍처 및 세부 동작 원리 기술 명세서
+# RoboBackup Studio 순수 창작 코어 DLL & 안전성·보안 엔진 아키텍처 기술 명세서
 
-> **문서 버전**: v2.17.9  
+> **문서 버전**: v2.20.5  
 > **작성자 / 총괄 개발**: AhBiYout (블로그: [ahbiyoutvibe.blogspot.com](https://ahbiyoutvibe.blogspot.com/) | GitHub: [github.com/AhBiYout-all](https://github.com/AhBiYout-all))  
 > **네임스페이스**: `RoboBackupStudio.Core`  
-> **대상 플랫폼**: Windows 10 / 11 / Windows Server 2016~2025 (x64 / ARM64, .NET 8 / .NET Framework 4.8 Dual Runtime)
+> **대상 플랫폼**: Windows 10 / 11 / Windows Server 2016~2025 (x64 / ARM64, .NET 8.0 `net8.0-windows`)
 
 ---
 
@@ -25,7 +25,12 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  [UI Layer]                                                                       │
 │    ├─ C# WPF MVVM Presentation (MainWindow.xaml / MainViewModel.cs)              │
-│    └─ React 18 TypeScript Preview Studio (CoreDllStudio.tsx / App.tsx)            │
+│    └─ React 19 TypeScript Preview Studio (CoreDllStudio.tsx / App.tsx)            │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│  [3대 안전·보안 코어 엔진 (Safety & Command Hardening - v2.20.0+)]                  │
+│    ├─ RobocopyCommandBuilder.cs    : 중앙 명령줄 빌더, 후행 \ 보호 & 셸 이스케이프     │
+│    ├─ BackupSafetyValidator.cs     : 경로 가드레일(루트/시스템/재귀) & /L 드라이런    │
+│    └─ RobocopyExitCodeAnalyzer.cs  : 5-비트 종료코드 분해, 음수(-1) 차단 & 권장 조치  │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  [6대 순수 창작 코어 DLL 엔진 (RoboBackupStudio.Core)]                               │
 │    ├─ [1] RoboDiffEngine.cs        : 초고속 파일 차이 사전 분석 & 바이트 예측 프리플라이트    │
@@ -37,7 +42,7 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  [Windows OS Native Subsystem]                                                    │
 │    ├─ Win32 Kernel32 / Advapi32 P/Invoke (CreateHardLinkW, CredReadW, CredWriteW) │
-│    ├─ Windows Volume Shadow Copy Service (VSS / vssadmin.exe)                     │
+│    ├─ Windows Volume Shadow Copy Service (VSS / vssadmin.exe / WMI Win32_Shadow)  │
 │    ├─ Win32 FileSystemWatcher & ReadDirectoryChangesW Event Kernel                │
 │    └─ Windows Data Protection API (DPAPI / CryptProtectData)                      │
 └───────────────────────────────────────────────────────────────────────────────────┘
@@ -61,9 +66,9 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 ### [2] RoboVssProvider.cs — VSS 섀도 복사본 잠금 파일 무중단 복제 엔진
 - **역할**: 운영 체제나 다른 프로세스(SQL Server, Outlook, Excel 등)가 독점 잠금(Exclusive Lock)하고 있는 파일을 원본 중단 없이 백업합니다.
 - **동작 원리**:
-  1. `vssadmin` 및 COM Interop을 통해 대상 드라이브(예: `C:\`)의 볼륨 섀도 복사본(Shadow Copy Snapshot)을 백그라운드에 생성합니다.
-  2. 생성된 심볼릭 링크 경로(`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyX\...`)를 Robocopy 소스 경로로 동적 치환합니다.
-  3. 잠긴 파일들도 섀도 스냅쉽을 통해 읽기 전용으로 완벽하게 복제한 후, 백업 종료 직후 VSS 스냅샷을 안전하게 자동 해제(Cleanup)합니다.
+  1. 드라이브 문자(`^[A-Za-z]:$`) 화이트리스트 검증 후 `vssadmin.exe` 또는 WMI `Win32_ShadowCopy`를 `ProcessStartInfo.ArgumentList` 기반으로 안전 실행하여 스냅샷을 생성합니다.
+  2. 생성된 디바이스 경로(`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyX`)를 `%TEMP%\RoboVss_<GUID>` 임시 디렉터리 심볼릭 링크(`mklink /d`)로 마운트하여 Robocopy 소스 경로로 치환합니다.
+  3. 백업 완료 또는 `DisposeAsync()` 호출 시 `Guid.TryParse` 검증 및 `%TEMP%\RoboVss_` prefix 확인 후 임시 마운트(`rmdir`)와 VSS 스냅샷을 안전하게 자동 해제합니다.
 
 ---
 
@@ -72,7 +77,7 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 - **동작 원리**:
   1. 표준 `FileSystemWatcher`를 기반으로 하되, 파일 변경 이벤트 발생 시 타이머를 재설정(Reset Timer)합니다.
   2. 지정된 안정화 시간(예: 2,000ms) 동안 추가 변경 이벤트가 발생하지 않을 때만 최종 동기화 트리거를 호출합니다.
-  3. 중복 트리거를 방지하고 시스템 리소스 낭비를 원천 차단합니다.
+  3. 중복 트리거를 방지하고 `MainViewModel`에서 `!IsBusy && !IsRobocopyRunning` 이중 가드로 실행 중 재진입을 차단하여 시스템 리소스 낭비를 원천 예방합니다.
 
 ---
 
@@ -103,11 +108,24 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 
 ---
 
-## 📌 3. 빌드 및 배포 무결성 검증
+## 📌 3. 3대 안전·보안 코어 엔진 (Safety & Command Hardening - v2.20.0+)
 
-1. **외부 종속성 완전 배제 (Zero External Dependency)**:
-   - Nuget 외부 패키지를 일절 사용하지 않고 .NET 표준 BCL 및 Windows Native API만을 사용하여 빌드 호환성 문제가 원천 차단됩니다.
+1. **`RobocopyCommandBuilder.cs`**:
+   - UI(`UpdateCommand`)와 실행(`RunRobocopyAsync`), 시뮬레이션(`/L`), 배치 내보내기 전체가 동일한 중앙 명령 생성 로직을 공유합니다.
+   - `/MT:{Threads}` 중복 방지, `/XF`/`/XD` 후행 역슬래시(`\"`) 깨짐 방지, `/RH:HHMM-HHMM` 정규식 검증, 배치/PowerShell 인젝션 이스케이프 및 `GetSafeOemEncoding()`(`CodePagesEncodingProvider`)을 제공합니다.
+2. **`BackupSafetyValidator.cs`**:
+   - `ValidatePaths()` 및 `IsDriveRootOrSystemFolder()`로 동일 경로, 자기 포함 재귀 루프, 드라이브 루트(`C:\`), OS 시스템 폴더에 대한 `/MIR` 및 자동정리 등록을 차단합니다.
+   - `RunDryRunAsync()`로 실제 `robocopy.exe ... /L` 드라이런을 수행하여 `*EXTRA` 삭제 대상 수량·용량·미리보기 경로를 사전 산출합니다.
+3. **`RobocopyExitCodeAnalyzer.cs`**:
+   - `0~7` 정상 완료와 `-1`(강제 중지/오류) 및 `8+` 오류를 5-비트 플래그(`1`, `2`, `4`, `8`, `16`)로 분해하여 `SystemTrayNotifier`와 요약 HUD 모두 일관된 진단 결과를 제공합니다.
+
+---
+
+## 📌 4. 빌드 및 배포 무결성 검증
+
+1. **최소 외부 종속성 (BCL 중심 설계)**:
+   - .NET 8.0 (`net8.0-windows`) 표준 BCL, Windows Native Win32 P/Invoke 및 공식 `System.ServiceProcess.ServiceController` 패키지만 사용하여 빌드 호환성을 보장합니다.
 2. **`build.bat` 자동 빌드 지원**:
-   - `build.bat` 실행 시 .NET SDK가 `RoboBackupStudio.csproj`를 단일 실행 파일(`RoboBackupStudio_v2.13.0.exe`)로 컴파일하고 Inno Setup 설치 패키지까지 단번에 빌드합니다.
+   - `build.bat` 실행 시 `docs/PATCH_NOTES.md` 최신 버전을 자동 파싱하여 단일 실행 파일(`publish/RoboBackupStudio_v2.20.5_Portable.exe`), 언팩 앱(`publish/app/`), Inno Setup 설치 패키지(`publish/RoboBackupStudio_v2.20.5_Setup.exe`)를 빌드합니다.
 3. **최소 실행 권한**:
-   - VSS 스냅샷 생성(`RoboVssProvider`) 및 시스템 볼륨 하드링크 구성(`RoboTimeMachine`) 시에는 Windows 관리자 권한(UAC 승인)이 권장되며, 이는 `app.manifest`에 `<requestedExecutionLevel level="requireAdministrator" />`로 사전에 내장되어 있습니다.
+   - VSS 스냅샷 생성(`RoboVssProvider`), 방화벽 등록(`netsh`), 작업 스케줄러(`schtasks`) 및 NTFS 하드링크(`RoboTimeMachine`) 구동 시 관리자 권한(UAC 승인)이 권장되며 `app.manifest`에 `<requestedExecutionLevel level="requireAdministrator" />`로 선언되어 있습니다.

@@ -1,5 +1,134 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.20.5] - 2026-12-01
+### 🌐 초보자 안심 마법사 NAS 사전 인증(아이디/패스워드) & SMB 폴더 미연결 현상 차단
+1. **C# WPF 데스크탑 앱 이지 백업 마법사 NAS 사전 접속 인증 구현 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml`)**:
+   - 마법사 2단계(폴더 지정)에서 **NAS 네트워크 백업** 선택 또는 UNC(`\\서버\공유폴더`) 경로 감지 시 전용 **NAS 사전 접속 인증 패널**(`EasyWizardNasUsername`, `EasyWizardNasPassword`, `cmdkey`/`net use` 인증 방식 선택, `EasyWizardTestNasCommand`)을 표시합니다.
+   - `AuthenticateSmbShareAsync()` 및 `EnsureEasyWizardNasConnectedAsync()`를 구현하여 `[폴더 찾기]` 다이얼로그 열기 전, 2단계 ➔ 3단계 이동 시, 4단계 `/L` 사전 시뮬레이션 전, 5단계 `[즉시 시작]` 직전 및 `RunRobocopyAsync()` 실행 최상단(`EnsureSmbSessionBeforeBackupAsync()`)에 `cmdkey.exe` 등록 및 `net.exe use`(1219 기존 세션 충돌 자동 정리 및 재시도 포함)를 `ProcessStartInfo.ArgumentList`로 안전하게 선행 연결합니다.
+   - 마법사에서 입력한 NAS 계정·인증 방식·연결 상태를 메인 `MainViewModel`(`NasServerAddress`, `NasSharePath`, `NasUsername`, `NasPassword`, `NasAuthMode`, `IsNasConnected`)에 자동 동기화하고, 원클릭 `.bat` 내보내기(`EasyWizardExportBat`) 시 평문 비밀번호를 기록하지 않는 안전 SMB 사전 연결 블록(`dir "\\server\share" >nul 2>&1 || net use ... * /user:...` / `net use ... *`)을 포함합니다.
+2. **React 웹 프리뷰 이지 백업 마법사 100% 기능 동기화 (`src/components/EasyBackupWizardModal.tsx`)**:
+   - 마법사 2단계에 NAS 접속 아이디·비밀번호(표시/숨김 토글)·인증 방식(`cmdkey` / `net_use`)·사전 연결 테스트 UI와 2단계 진행 시 자동 연결 검증 가드를 추가했습니다.
+   - 5단계 완료 요약 카드 및 `applySettingsToJob()`(`currentJob.nasAuth` + `robobackup_nas_credentials` 메타데이터 연동), `.bat` 다운로드(`handleExportBat`)의 SMB 사전 연결 프리앰블까지 데스크탑 앱과 동일하게 구현했습니다.
+3. **프로젝트 버전 메타데이터 & 기술 문서 일괄 최신화 (`v2.20.5`)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 전체 문서를 `v2.20.5` 기준으로 동기화했습니다.
+
+---
+
+## 📌 [v2.20.4] - 2026-12-01
+### 🔍 자아성찰(Deep Audit) 동시성·명령 이스케이프·자동정리 안전성·리포트 정합성 결함 수정 & `docs/` 전면 최신화
+1. **C# WPF `MainViewModel` 실시간 감시 재진입 경합 차단 (`ViewModels/MainViewModel.cs`)**:
+   - `_syncWatcher.SyncTriggered` 이벤트 핸들러가 `!IsBusy`만 검사하던 결함을 `!IsBusy && !IsRobocopyRunning`으로 보강(기존 `RunRobocopyAsync()`는 사전 스캔 종료 후 `IsRobocopyRunning = true; IsBusy = false;`로 전환하므로 백업 실행 중 파일 변경 시 중복 백업이 동시 기동될 수 있는 경합 조건 차단)하고 스킵 로그를 남기도록 수정.
+   - `RunRobocopyAsync()` 진입부 최상단에 `if (IsRobocopyRunning) return;` 재진입 가드를 추가해 이지 백업 마법사 즉시 실행(`EasyWizardApplyAndStart`)·스케줄 타이머·수동 실행 간 중복 호출을 원천 차단.
+2. **React 웹 프리뷰 이지 마법사 배치·코어 위자드·스케줄러 작업명 정합성 수리 (`src/components/EasyBackupWizardModal.tsx`, `src/components/CoreDllWizardModal.tsx`, `src/utils/robocopy.ts`, `src/components/TaskScheduler.tsx`)**:
+   - `EasyBackupWizardModal.handleExportBat()`가 `buildRobocopyCommand()`와 `escapeBatchEcho()`를 사용하도록 교체하여 후행 역슬래시(`\"`) 따옴표 탈출 깨짐, UNC(`\\`) NAS 경로의 `/ZB` 강제 포함 문제, 배치 메타문자 미이스케이프 및 `GEQ 0` 누락을 일괄 해소하고 `/TEE /LOG+:"C:\RoboBackup_EasyLog.txt"` 출력 누락을 복원.
+   - `CoreDllWizardModal`의 `RoboSyncWatch` 시뮬레이션 `setInterval`이 모달 닫힘·언마운트·모듈 전환 시 누수되던 문제를 `watchIntervalRef`로 정리하고, `RoboVault` 마법사 적용·미리보기에서 UNC 경로 감지 시 `formatRobocopyPath()` 적용 및 `/ZB` 자동 해제 처리.
+   - `resolveScheduleTaskName()`, `escapeBatchEcho()`, `escapeXml()`를 `src/utils/robocopy.ts` 중앙 헬퍼로 통합하여 `schtasks` CLI, XML 다운로드, `.bat` 다운로드, 작업 등록 목록, 입력 필드 플레이스홀더 간 순수 한글 작업명 폴백(`RoboBackup_AutoSync`) 불일치를 해소.
+3. **자동정리(Auto Cleanup) PowerShell/XML 보안 강화 & 라이브 러너 요약 리포트 정확도 개선 (`src/components/AutoCleanup.tsx`, `src/components/LiveRunner.tsx`)**:
+   - `AutoCleanup.tsx`에 `isDangerousCleanupPath()` 가드를 추가해 드라이브 루트(`C:\` 등) 및 Windows 시스템 보호 폴더에 대한 스캔·스크립트(`.ps1`)·스케줄러 XML·작업 등록을 원천 차단(C# `BackupSafetyValidator.IsDriveRootOrSystemFolder()`와 완전 동기화).
+   - `AutoCleanup.tsx`의 XML 내보내기가 `days`/`size`/`both`, `includeSubdirs`, `filePattern`, `enableAutoLogging` 설정을 모두 반영하도록 `buildPowerShellCleanupCommandBody()`를 단일화하고 `-LiteralPath`, PowerShell 작은따옴표(`''`) 및 `escapeXml()` 이스케이프를 적용.
+   - `LiveRunner.tsx` 최종 요약 및 중지 리포트의 경과 시간(`Times`)이 60초 이상일 때 `0:00:75`처럼 잘못 표기되던 버그를 `formatElapsedHms()`(`H:MM:SS`)로 수정하고, 제외 파일 용량(`Bytes Skipped`)을 실제 `excludedFiles` 크기 합계로 정확히 산출.
+4. **프로젝트 버전 메타데이터 & `docs/` 전체 기술 문서 일괄 동기화 (`v2.20.4`)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `MainViewModel.cs`, `src/` UI·템플릿 및 `README.md`, `docs/` 전체 문서 12종을 `v2.20.4` (`2026-12-01`) 기준으로 최신화.
+
+---
+
+## 📌 [v2.20.3] - 2026-11-27
+### 🔍 자아성찰(Deep Audit) 정합성·자동저장·배치/프리셋 결함 일괄 수정 및 `docs/` 전면 최신화
+1. **C# WPF 프리셋·플래그 양방향 동기화 및 자동 저장 영속성 결함 수정 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml.cs`)**:
+   - `IsMt16` 체크박스 해제/재선택 시 `_threads` 값이 갱신되지 않아 `RobocopyCommandBuilder` 명령줄의 `/MT:` 스레드 수가 UI와 어긋나던 버그를 해결(`_threads = value ? 16 : 1` 양방향 동기화).
+   - `IsMir`, `IsE`, `IsS` 복사 모드 상호 배타 상태 정합성 보강 및 `IsCopySubdirectoriesWithEmpty` getter가 `/MIR` 상태를 오판하지 않도록 교정(`IsE` 단일 참조).
+   - `ApplyPreset()`에서 `"incremental"`(`📦 증분 차등 백업 (/E /XO /XC)`), `"safe_test"`(`🛡️ 안전 백업 테스트 (/L /NP 시뮬레이션)`), `"high_speed_mirror"`, `"lan_nas"` 적용 시 누락된 `IsE`/`IsExcludeChanged`/`IsListOnly`/`Threads` 및 고급 프리셋 선택 해제 상태를 UI 레이블과 100% 일치시킴.
+   - `AutoSaveProfileSnapshot`에 `CurrentTheme` 필드를 추가하고 `InitializeThemes()` 직후 복원(`ApplyLoadedAutoSaveTheme()`)하도록 개선했으며, `FlushAutoSaveIfPending()`을 통해 5초 타이머 대기 중 창 종료·트레이 최소화 시에도 미저장 변경분을 즉시 디스크에 플러시하도록 보강.
+   - C# NAS 전용 배치 클립보드 복사 스크립트의 `if %ROBO_EXIT% leq 7` 조건에도 `geq 0` 가드를 추가하여 `-1` 종료코드가 정상 완료로 처리되지 않도록 교정.
+2. **React 웹 프리뷰 NAS 배치 종료코드·스케줄러 작업명·프리셋 상태 동기화 수정 (`src/utils/robocopy.ts`, `src/components/JobDesigner.tsx`)**:
+   - `generateNasBatchScript()` 내 대소문자 소문자 분기(`if %ROBO_EXIT% leq 7`)가 음수(`-1`)를 정상 완료로 오판하던 버그를 `if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7`로 수정.
+   - `generateSchtasksCommand()`에서 작업명이 순수 한글 등 비영문 문자만 포함할 때 접미사가 비어 `'RoboBackup_'`로 생성되던 문제를 `'RoboBackup_DefaultTask'` 폴백으로 해결.
+   - `JobDesigner.tsx`에서 `localStorage` 자동 저장 복원이나 수동 플래그 변경 후에도 상단 프리셋 선택 배지가 `'fast_mirror'`로 고정되던 문제를 `inferStandardPresetId()` 기반 `useMemo` 실시간 매칭으로 교정.
+3. **`docs/` 전체 기술 문서 및 프로젝트 버전 메타데이터 일괄 최신화 (`v2.20.3`)**:
+   - `docs/` 내 12종 전체 문서(`PATCH_NOTES.md`, `WorkLog.md`, `README.md`, `CORE_DLL_ARCHITECTURE.md`, `WPF_MVVM_ARCHITECTURE.md`, `ROBOCOPY_FLAGS_GUIDE.md`, `TASK_SCHEDULER_GUIDE.md`, `NAS_AUTHENTICATION_GUIDE.md`, `CSHARP_WPF_RECOMMENDATION.md`, `THIRD_PARTY_LICENSES.md`, `GOOGLE_BLOGGER_*`) 및 빌드·UI·템플릿 파일 버전을 `v2.20.3`으로 완전 동기화.
+
+---
+
+## 📌 [v2.20.2] - 2026-11-27
+### 💾 백업 프로필 설정 자동 저장(`Auto-save settings`) 영구 토글 및 듀얼 동기화 구현
+1. **웹 프리뷰 `localStorage` 기반 영구 자동 저장 (`src/App.tsx`, `src/components/JobDesigner.tsx`)**:
+   - JobDesigner(백업 프로필 설계) 탭 상단에 **Auto-save settings (설정 자동 저장)** 영구 토글 스위치, 작업 프로필 이름 입력란, 실시간 저장 상태 배지 및 `지금 저장` 버튼을 추가했습니다.
+   - 토글 상태(`robobackup_autosave_enabled`)와 백업 프로필 설정(`robobackup_profile_autosave`, 경로·플래그·스케줄·NAS 호스트 정보 등)을 `localStorage`에 영구 보관하고, 변경 감지 디바운스(900ms)·10초 주기 인터벌·창 닫기(`beforeunload`) 시점에 자동 저장 및 페이지 재로딩 시 자동 복원을 수행합니다.
+2. **Windows 데스크탑 앱 C# WPF 100% 동일 구현 (`MainWindow.xaml`, `ViewModels/MainViewModel.cs`)**:
+   - `MainWindow.xaml` 백업 프로필 설계 탭 상단에 `IsAutoSaveEnabled`, `AutoSaveStatusText`, `SaveProfileNowCommand` 바인딩을 추가했습니다.
+   - `MainViewModel.cs`에 `AutoSaveProfileSnapshot` DTO, `%LocalAppData%\RoboBackupStudio\autosave_profile.json` 영구 로드/저장, `DispatcherTimer`(5초 주기 검사) + 변경 감지 디바운스를 구현하여 데스크탑 재실행 시에도 토글 상태와 작업 프로필 설정이 완벽히 유지됩니다.
+
+---
+
+## 📌 [v2.20.1] - 2026-11-27
+### 🔍 자아성찰(Deep Audit) 기반 런타임/배치/XAML 결함 일괄 수정 및 전체 문서(`docs/`) 최신화
+1. **XAML 바인딩·트레이·종료코드 정합성 결함 수정 (`MainWindow.xaml`, `Core/SystemTrayNotifier.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `MainWindow.xaml` 실시간 백업 컨트롤러 헤더의 미정의 속성 바인딩(`ThemeForeground`)을 `ThemeCardHeaderForeground`로 교정하여 라이트/베이지 테마 가독성 소실 결함 해결.
+   - `Core/SystemTrayNotifier.cs`의 `exitCode <= 7` 판별을 `RobocopyExitCodeAnalyzer.Analyze(exitCode).IsSuccess`로 교체하여 `-1`(강제 중지/실행 실패) 종료코드가 정상 완료로 오표시되던 버그 수정.
+   - `MainViewModel.ParseSummaryReport()`의 사용자 중지(`isCancelled`) 분기에서도 `ExitCodeBitmaskSummary`와 `ExitCodeRecommendedAction`을 완결 채우도록 보완하고, GitHub 자동 업데이트 `User-Agent` 하드코딩(`2.16.10`)을 `CurrentAppVersion` 동적 참조로 교체.
+2. **`/MIR` Dry-Run 취소 경합 조건 차단 및 배치(`.bat`)·VSS 스크립트 엔진 전면 수리 (`ViewModels/MainViewModel.cs`, `Core/BackupSafetyValidator.cs`, `src/components/TaskScheduler.tsx`)**:
+   - `RunRobocopyAsync()`에서 `/MIR` 사전 `/L` 검증 도중 사용자가 중지(`StopRobocopy`)할 경우 예외가 삼켜져 실제 `/MIR` 백업이 그대로 실행되던 경합 조건을 차단(`dryRunCancelled` / `dryPreCheck == null` 시 즉시 중단).
+   - Windows 서비스 큐(`EnqueueServiceJobAsync`) 및 작업 스케줄러(`RegisterTaskAsync`)가 생성하는 `.bat` 내 `if %RC_EXIT% LEQ 7`가 음수(`-1`)를 참으로 오판하던 결함을 `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7`로 수정(`src/components/TaskScheduler.tsx` 동시 적용).
+   - 배치 VSS 프리앰블의 `delims=: ` 공백 분리로 `Shadow Copy ID`/`Shadow Copy Volume Name`이 절대 매칭되지 않던 버그, 지연 확장(`setlocal enabledelayedexpansion` / `!VAR!`) 누락, 한국어 Windows(`섀도 복사본 ID`/`섀도 복사본 볼륨`) 미인식 및 `mklink /d` 임시 마운트·`rmdir` 정리 로직을 전면 수정.
+   - `EnqueueServiceJobAsync`에 `BackupSafetyValidator.ValidatePaths`, 작업명 파일명 정제(`Path.GetInvalidFileNameChars`), `EscapeBatchCommandLine`/`EscapeBatchEchoText`를 적용하고, `EasyWizard`(`UpdateEasyWizardCommand`, `RunEasyWizardSimulationAsync`, `EasyWizardExportBat`)에도 중앙 빌더·경로 검증·배치 이스케이프를 통합.
+   - `RegisterCleanupTaskAsync`에 `BackupSafetyValidator.IsDriveRootOrSystemFolder()` 차단을 추가하여 드라이브 루트·시스템 폴더의 자동 삭제 등록을 방지하고, `schtasks`/`netsh` 호출에 `ArgumentList` 분리 및 `GetSafeOemEncoding()` 다국어 인코딩 적용.
+3. **React 프리뷰 템플릿 정합성 보완 & `docs/` 기술 문서 10종 전면 최신화**:
+   - `src/components/CoreDllStudio.tsx` 구버전 배지(`v2.10.2`), `src/utils/robocopy.ts` `build.ps1` 템플릿(`v2.16.0`)을 `v2.20.1`으로 동기화.
+   - `docs/CORE_DLL_ARCHITECTURE.md`, `WPF_MVVM_ARCHITECTURE.md`, `ROBOCOPY_FLAGS_GUIDE.md`, `TASK_SCHEDULER_GUIDE.md`, `NAS_AUTHENTICATION_GUIDE.md`, `CSHARP_WPF_RECOMMENDATION.md`, `README.md`, `WorkLog.md`, `GOOGLE_BLOGGER_*`를 `v2.20.1` 아키텍처 기준으로 일괄 개편.
+
+---
+
+## 📌 [v2.20.0] - 2026-11-15
+### 🛡️ Windows 데스크탑 앱(C# WPF) 안전성·보안 아키텍처 강화 (MINOR)
+1. **중앙 Robocopy 명령줄 빌더 & 셸 이스케이프 엔진 신설 (`Core/RobocopyCommandBuilder.cs`, `src/utils/robocopy.ts`)**:
+   - `MainViewModel.UpdateCommand()`와 `RunRobocopyAsync()`에 이원화되어 있던 플래그 조합 로직을 `RobocopyCommandBuilder`로 단일화하고, 기존에 `/MT:{Threads}` 플래그가 2회 중복 출력되던 버그를 해결.
+   - `/XF`·`/XD` 필터 토큰에 공백 또는 후행 역슬래시(`\`)가 포함될 때 CLI 따옴표 이스케이프(`\"`) 깨짐이 발생하지 않도록 `FormatFilterToken`/`formatRobocopyFilterToken` 적용.
+   - `/RH:HHMM-HHMM` 실행 허용시간대 정규식 검증 및 배치 파일 메타문자(`EscapeBatchEchoText`, `EscapeBatchCommandLine`), PowerShell 작은따옴표(`EscapePowerShellSingleQuoted`) 이스케이프 유틸리티 도입.
+2. **실제 `/L` 시뮬레이션 & `/MIR` 삭제 사전검증 가드 도입 (`Core/BackupSafetyValidator.cs`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`)**:
+   - `ValidatePaths()`로 `원본 == 대상`, `대상 ⊂ 원본` 무한 재귀 루프, `/MIR` 환경에서의 `원본 ⊂ 대상`, 드라이브 루트(`C:\` 등) 미러링, Windows 시스템 폴더(`Windows`, `Program Files`, `System32` 등) 미러링을 실행 전 원천 차단.
+   - `/L`(List Only) 체크박스, `🧪 /L 시뮬레이션` 실행 버튼 및 `🛡️ /MIR 삭제 사전검증` 옵션을 추가하고, `/MIR` 실행 전 실제 `robocopy.exe ... /L` 드라이런을 선행하여 `*EXTRA` 영구 삭제 파일/폴더 수량·용량·최대 30건 경로 샘플을 표시하는 인터랙티브 승인 모달(`IsDryRunReviewOpen`) 구현.
+   - 초보자 이지 백업 마법사의 드라이런 시뮬레이션(`RunEasyWizardSimulationAsync`)도 하드코딩 값 대신 실제 `BackupSafetyValidator.RunDryRunAsync` 결과와 연동.
+3. **Robocopy 5-비트 종료코드 정밀 분석기 & 통계표 누락 해결 (`Core/RobocopyExitCodeAnalyzer.cs`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`)**:
+   - 기존 `exitCode <= 7` 조건으로 인해 `-1` 프로세스 읽기/실행 오류가 정상 백업으로 오판되던 결함을 `exitCode >= 0 && exitCode <= 7`로 수정하고, 5-비트 플래그(`1`=복사, `2`=추가파일, `4`=불일치, `8`=실패, `16`=치명오류)를 분해해 상태 제목·배지 색상·비트마스크 요약·권장 조치를 UI에 동적 바인딩.
+   - `RunRobocopyAsync`에서 `Process.WaitForExit()` 이후 비동기 `stdout`/`stderr` EOF 대기 및 `Dispatcher.InvokeAsync(..., DispatcherPriority.Background)` 플러시를 보장하여 최종 요약 테이블 파싱 누락 현상을 제거.
+4. **외부 프로세스 `ArgumentList` 전환, VSS 검증 & 서비스 실패 큐 격리 (`Core/RoboVssProvider.cs`, `Services/RoboBackupWindowsService.cs`, `Program.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `RoboVssProvider`의 드라이브 문자(`^[A-Za-z]:$`) 및 Shadow ID(`Guid.TryParse`) 화이트리스트 검증, `%TEMP%\RoboVss_` prefix 검증 후 정리, `vssadmin`/`powershell`/`cmd`(`mklink`/`rmdir`) 호출을 `ArgumentList`로 전환.
+   - `RegisterTaskAsync`, `RegisterCleanupTaskAsync`, NAS `cmdkey`/`net use` 호출을 `ArgumentList` 및 `EscapePowerShellSingleQuoted` 기반으로 강화하고, 클립보드 복사 스크립트 내 NAS 비밀번호는 `<NAS_PASSWORD_입력>` 플레이스홀더로 마스킹 처리.
+   - `RoboBackupWindowsService`에서 실패/취소된 큐 배치 스크립트를 즉시 삭제하지 않고 `ProgramData\RoboBackupStudio\Queue\Failed` 폴더로 `.error.log`와 함께 격리 보존하며, `Program.cs` 진입점에 `CodePagesEncodingProvider.Instance`를 등록하여 서비스/GUI 모두 다국어 OEM 코드페이지를 안전 지원.
+5. **버전 메타데이터 일괄 동기화 (v2.20.0)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/utils/robocopy.ts`, `package.json`, `App.tsx`, `Navbar.tsx`, `AutoUpdateModal.tsx`, `HelpAndLicense.tsx`, `TaskScheduler.tsx`, `LiveRunner.tsx`, 문서 전반의 버전을 `v2.20.0`으로 일괄 갱신.
+
+---
+
+## 📌 [v2.19.3] - 2026-11-15
+### 🔍 코드베이스 전면 자가 점검(Self-Reflection Audit) 및 런타임/스케줄러/UI 버그 일괄 수정
+1. **C# WPF 작업 스케줄러(`schtasks.exe`) 로케일 및 주기 등록 오류 수정 (`ViewModels/MainViewModel.cs`)**:
+   - 한국어/다국어 Windows 환경에서 `/sd "yyyy/MM/dd"` 고정 포맷 전달 시 발생하던 `잘못된 시작 날짜입니다` 오류 해결: 시작일이 오늘 이하인 경우 `/sd` 생략 및 그 외에는 `CultureInfo.CurrentCulture` 짧은 날짜 포맷(`"d"`) 적용 (`RegisterTaskAsync`, `RegisterCleanupTaskAsync` 모두 반영).
+   - `RegisterTaskAsync`에서 `HOURLY`(`/sc HOURLY /mo 1`), `WEEKLY`(`/sc WEEKLY /d MON,WED,FRI`), `MONTHLY`(`/sc MONTHLY /d {일}`) 플래그를 명시적으로 조립하도록 보완.
+   - `Core/SystemTrayNotifier.cs` 및 `installer.iss`의 하드코딩 구버전 문자열(`v2.17.0`, `v2.17.9`)을 `MainViewModel.CurrentAppVersion` 동적 참조 및 `v2.19.3`으로 동기화.
+2. **예약 백업 CLI / 작업 스케줄러 XML 생성 엔진 정밀도 향상 (`src/utils/robocopy.ts`, `TaskScheduler.tsx`)**:
+   - `TaskScheduler.tsx`에 매주(`weekly`) 실행 시 7개 요일(`Mon`~`Sun`) 선택 토글 UI 및 매시간(`hourly`) 시작 기준 시각 설정 UI를 추가.
+   - `generateSchtasksCommand`에서 사용자가 선택한 `weeklyDays`를 실제 반영하고 `hourly` 모드에도 `/st` 시작 시각을 포함하도록 수정.
+   - `generateTaskSchedulerXml`에 XML 특수문자 이스케이프(`escapeXml`: `&`, `<`, `>`, `"`, `'`) 및 주간 트리거 `<ScheduleByWeek><DaysOfWeek>` 노드 생성을 추가하고, 명령줄 템플릿 변수 누락(`\${robocopyCmd}`) 버그를 수정.
+3. **iFrame / 웹 프리뷰 네이티브 대화상자(`alert`/`confirm`/`prompt`) 전면 제거 및 인앱 UI 교체**:
+   - `App.tsx`, `AutoUpdateModal.tsx`, `EasyBackupWizardModal.tsx`, `CoreDllWizardModal.tsx`, `JobDesigner.tsx`, `LiveRunner.tsx`, `AutoCleanup.tsx` 내 15개 브라우저 기본 대화상자 호출을 인앱 토스트 배너, 인라인 오류/성공 알림, 2단계 확인 버튼, 인라인 경로 편집 UI로 전면 대체.
+4. **버전 메타데이터 일괄 동기화 (v2.19.3)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/utils/robocopy.ts`, `package.json`, `App.tsx`, `Navbar.tsx`, `AutoUpdateModal.tsx`, `HelpAndLicense.tsx`, 문서 전반의 버전을 `v2.19.3`으로 일괄 갱신.
+
+---
+
+## 📌 [v2.19.2] - 2026-11-13
+### ⏰ 스케줄러 매시간 실행(Hourly) 옵션 추가 및 C# WPF 듀얼 동기화
+1. **작업 스케줄러 매시간(Hourly) 실행 옵션 탑재**:
+   - 백업 작업 스케줄러 설정에 `매시간 실행 (Hourly)` 주기를 추가하여 1시간 간격으로 무인 자동 백업을 수행할 수 있도록 개선.
+   - `calculateNextScheduleRun` 및 `generateSchtasksCommand`에서 Windows `schtasks.exe /sc HOURLY /mo 1` 명령어 및 다음 실행 시각 산출 로직 완비.
+2. **C# WPF 데스크탑 앱 100% 듀얼 동기화**:
+   - `MainWindow.xaml` 스케줄러 탭 내 ComboBox에 매시간 실행 항목 반영 및 데스크탑 앱 빌드 무결성 유지.
+3. **버전 메타데이터 일괄 동기화 (v2.19.2)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/utils/robocopy.ts`, `package.json`, `App.tsx`, `Navbar.tsx`, `AutoUpdateModal.tsx`, `HelpAndLicense.tsx` 등 전체 버전 일괄 갱신.
+
+---
+
 ## 📌 [v2.19.1] - 2026-11-09
 ### 🛠️ WPF 런타임 프로그레스바 TwoWay 바인딩 예외 긴급 패치 & 듀얼 동기화 고도화
 1. **WPF `RangeBase.Value` 바인딩 예외 수정**:
