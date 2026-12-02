@@ -119,7 +119,9 @@ namespace RoboBackupStudio.Core
             ToolTipIcon icon = isSuccess ? ToolTipIcon.Info : ToolTipIcon.Error;
             string shortSource = GetShortPath(source);
             string shortDest = GetShortPath(destination);
-            string timeStr = $"{elapsed.Minutes}분 {elapsed.Seconds}초";
+            string timeStr = elapsed.TotalHours >= 1
+                ? $"{(int)elapsed.TotalHours}시간 {elapsed.Minutes}분 {elapsed.Seconds}초"
+                : $"{elapsed.Minutes}분 {elapsed.Seconds}초";
 
             string message = isSuccess
                 ? $"백업이 성공적으로 완료되었습니다 ({timeStr}).\n복사 완료: {copiedFiles:N0}개 파일\n경로: {shortSource} ➔ {shortDest}"

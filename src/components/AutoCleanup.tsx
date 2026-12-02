@@ -238,16 +238,23 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
     setStatusMessage(`실제 로컬 파일 ${parsed.length}개 로드 완료 (총 ${totalSize} MB). 정리 조건을 설정하고 스캔하세요.`);
   };
 
-  // Pattern matching helper
+  // Pattern matching helper (supports multi-patterns separated by , or ; and * / ? wildcards)
   const matchesPattern = (fileName: string, pattern: string) => {
-    if (!pattern || pattern.trim() === '*.*' || pattern.trim() === '*') return true;
-    const cleanPattern = pattern.trim().toLowerCase();
+    if (!pattern || !pattern.trim() || pattern.trim() === '*.*' || pattern.trim() === '*') return true;
+    const patterns = pattern
+      .split(/[,;]+/)
+      .map(p => p.trim().replace(/^["']|["']$/g, '').toLowerCase())
+      .filter(Boolean);
+    if (patterns.length === 0 || patterns.some(p => p === '*.*' || p === '*')) return true;
+
     const cleanName = fileName.toLowerCase();
-    if (cleanPattern.startsWith('*.')) {
-      const ext = cleanPattern.substring(1);
-      return cleanName.endsWith(ext);
-    }
-    return cleanName.includes(cleanPattern.replace(/\*/g, ''));
+    return patterns.some((pat) => {
+      if (pat.includes('*') || pat.includes('?')) {
+        const escaped = pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+        return new RegExp('^' + escaped + '$', 'i').test(cleanName);
+      }
+      return cleanName === pat;
+    });
   };
 
   // Auto Scan logic on active files
@@ -272,7 +279,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
 
     let filtered: FileItem[] = [];
     if (cleanupType === 'days') {
-      filtered = patternMatched.filter(f => f.lastModifiedDaysAgo > cleanupDays);
+      filtered = patternMatched.filter(f => f.lastModifiedDaysAgo >= cleanupDays);
     } else if (cleanupType === 'size') {
       const sorted = [...patternMatched].sort((a, b) => b.lastModifiedDaysAgo - a.lastModifiedDaysAgo);
       const totalSizeMb = sorted.reduce((sum, f) => sum + f.sizeMb, 0);
@@ -289,11 +296,11 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
       }
     } else {
       // 'both' (기간 + 용량)
-      const expired = patternMatched.filter(f => f.lastModifiedDaysAgo > cleanupDays);
+      const expired = patternMatched.filter(f => f.lastModifiedDaysAgo >= cleanupDays);
       filtered = [...expired];
 
       const remaining = patternMatched
-        .filter(f => f.lastModifiedDaysAgo <= cleanupDays)
+        .filter(f => f.lastModifiedDaysAgo < cleanupDays)
         .sort((a, b) => b.lastModifiedDaysAgo - a.lastModifiedDaysAgo);
       
       const remainingTotalSizeMb = remaining.reduce((sum, f) => sum + f.sizeMb, 0);

@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.20.5 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.20.8 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.5 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.8 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -333,49 +333,13 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Paths Card -->
-                        <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="16" Margin="0,0,0,16" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Source -->
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="📁 원본 폴더 경로 (Source Path)" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="찾아보기..." Command="{Binding BrowseSourceCommand}" Width="80" Height="36" Margin="8,0,0,0" Background="#334155" Foreground="White" BorderThickness="0"/>
-                                        <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=PropertyChanged}" Background="{Binding ThemeInputBackground}" Foreground="{Binding ThemeInputForeground}" Padding="10,8" BorderThickness="1" BorderBrush="{Binding ThemeInputBorder}" FontSize="13" VerticalContentAlignment="Center"/>
-                                    </DockPanel>
-                                </StackPanel>
-
-                                <!-- Swap Button -->
-                                <Button Grid.Column="1" Command="{Binding SwapPathsCommand}" Width="40" Height="36" Margin="12,20,12,0" Background="#334155" Foreground="#60a5fa" FontSize="16" FontWeight="Bold" Content="⇄" BorderThickness="0" ToolTip="원본과 대상 경로 반전"/>
-
-                                <!-- Destination -->
-                                <StackPanel Grid.Column="2">
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock Text="💾 대상 폴더 경로 (Destination Path)" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        <Button Command="{Binding ApplyNasPathCommand}" Content="🌐 NAS 주소 적용" ToolTip="설정된 NAS 공유 경로(\\IP\Share)를 백업 대상 폴더로 자동 설정" HorizontalAlignment="Right" Padding="8,2" Background="#1e1b4b" Foreground="#a7f3d0" BorderBrush="#4338ca" BorderThickness="1" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
-                                    </DockPanel>
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="찾아보기..." Command="{Binding BrowseDestinationCommand}" Width="75" Height="36" Margin="6,0,0,0" Background="#334155" Foreground="White" BorderThickness="0"/>
-                                        <Button DockPanel.Dock="Right" Content="🌐 NAS 폴더 선택..." Command="{Binding OpenNasFolderCommand}" ToolTip="NAS 네트워크 주소(\IP\Share) 내의 백업 대상 폴더를 찾아보고 선택" Height="36" Padding="8,0" Margin="6,0,0,0" Background="#4338ca" Foreground="#a7f3d0" BorderThickness="0" FontWeight="Bold" FontSize="11" Cursor="Hand"/>
-                                        <TextBox x:Name="DestinationPathTextBox" Text="{Binding DestinationPath, UpdateSourceTrigger=PropertyChanged}" LostFocus="DestinationTextBox_LostFocus" Background="{Binding ThemeInputBackground}" Foreground="{Binding ThemeInputForeground}" Padding="10,8" BorderThickness="1" BorderBrush="{Binding ThemeInputBorder}" FontSize="13" VerticalContentAlignment="Center"/>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-
-                        <!-- NAS Network Credentials Expander (Collapsible) -->
+                        <!-- NAS Network Credentials & Discovery Expander (Moved Above Paths Card for Proper NAS Entry Order in v2.20.8) -->
                         <Border Background="#1e1b4b" CornerRadius="12" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#4338ca">
                             <Expander IsExpanded="{Binding IsNasExpanderOpen, FallbackValue=False}" Background="Transparent" Foreground="#e0e7ff" Padding="12" BorderThickness="0">
                                 <Expander.Header>
                                     <DockPanel Width="820">
                                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="🔑 NAS / 네트워크 자격 증명 (접이식 설정)" Foreground="#e0e7ff" FontSize="13" FontWeight="Bold"/>
+                                            <TextBlock Text="🔑 NAS / 네트워크 사전 연결 &amp; 위치 탐색 (접이식)" Foreground="#e0e7ff" FontSize="13" FontWeight="Bold"/>
                                             <Border Background="#312e81" CornerRadius="8" Padding="8,2" Margin="10,0,0,0">
                                                 <TextBlock Text="{Binding NasDetectionBadgeText}" Foreground="#a5b4fc" FontSize="11" FontWeight="SemiBold"/>
                                             </Border>
@@ -384,6 +348,12 @@
                                 </Expander.Header>
 
                                 <StackPanel Margin="0,12,0,0">
+                                    <!-- NAS Entry Flow Guidance Banner (v2.20.8) -->
+                                    <Border Background="#0f172a" BorderBrush="#3b82f6" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
+                                        <TextBlock Text="🧭 NAS 백업 권장 순서: ① 아래 아이디·비밀번호 입력 ➔ ② [🔍 네트워크 NAS 자동 탐색]·[공유폴더 조회]로 위치 선택 ➔ ③ cmdkey/net use 사전 연결 ➔ ④ 하단 원본/대상 확인 후 실행"
+                                                   Foreground="#93c5fd" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </Border>
+
                                     <Grid Margin="0,0,0,12">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -396,28 +366,98 @@
 
                                         <!-- NAS Host/IP -->
                                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10">
-                                            <TextBlock Text="🌐 NAS 서버 IP / 호스트명" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBlock Text="🌐 ① NAS 서버 IP / 호스트명" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <TextBox Text="{Binding NasServerAddress, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8" BorderThickness="1" BorderBrush="#4338ca" FontSize="12" IsEnabled="{Binding IsNotNasBusy}" ToolTip="NAS의 IP 주소 또는 네트워크 호스트명을 입력합니다. (예: 192.168.0.200)"/>
                                         </StackPanel>
 
                                         <!-- NAS Share Path -->
                                         <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10">
-                                            <TextBlock Text="📁 NAS 전체 UNC 공유 경로 (자동 연동)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBlock Text="📁 ③ NAS 전체 UNC 공유 경로 (자동 연동)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <TextBox Text="{Binding NasSharePath, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8" BorderThickness="1" BorderBrush="#4338ca" FontSize="12" IsEnabled="{Binding IsNotNasBusy}" ToolTip="net use 세션 및 Robocopy가 연결할 전체 UNC 경로입니다. (예: \\192.168.0.200)"/>
                                         </StackPanel>
 
                                         <!-- Username -->
                                         <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,0">
-                                            <TextBlock Text="👤 NAS 사용자 아이디 (Username)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBlock Text="👤 ① NAS 사용자 아이디 (Username)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <TextBox Text="{Binding NasUsername, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8" BorderThickness="1" BorderBrush="#4338ca" FontSize="12" IsEnabled="{Binding IsNotNasBusy}"/>
                                         </StackPanel>
 
                                         <!-- Password -->
                                         <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,0">
-                                            <TextBlock Text="🔒 비밀번호 (Password)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBlock Text="🔒 ① 비밀번호 (Password)" Foreground="#c7d2fe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <TextBox Text="{Binding NasPassword, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8" BorderThickness="1" BorderBrush="#4338ca" FontSize="12" IsEnabled="{Binding IsNotNasBusy}"/>
                                         </StackPanel>
                                     </Grid>
+
+                                    <!-- LAN NAS & Shared Folder Auto-Discovery Bar (v2.20.8) -->
+                                    <Border Background="#0b1120" BorderBrush="#2563eb" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="📡 ② 로컬 네트워크 NAS · 공유 폴더 자동 찾기" Foreground="#93c5fd" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="  (SMB/445 · WS-Discovery · NetShareEnum)" Foreground="#64748b" FontSize="10" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Command="{Binding DiscoverLanNasCommand}" Content="{Binding DiscoverLanNasButtonText}" Background="#2563eb" Foreground="White" BorderThickness="0" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="Bold" Cursor="Hand" IsEnabled="{Binding IsNotNasBusy}"/>
+                                                    <Button Command="{Binding EnumerateNasSharesCommand}" Content="📂 입력 IP 공유폴더 조회" Background="#312e81" Foreground="#c7d2fe" BorderBrush="#4f46e5" BorderThickness="1" Padding="10,5" FontSize="11" FontWeight="SemiBold" Cursor="Hand" IsEnabled="{Binding IsNotNasBusy}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <ProgressBar IsIndeterminate="True" Height="2" Margin="0,0,0,6" Foreground="#38bdf8" Background="#1e293b" BorderThickness="0"
+                                                         Visibility="{Binding IsScanningLanNas, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                                            <TextBlock Text="{Binding NasDiscoveryStatusText}" Foreground="#bfdbfe" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
+                                                       Visibility="{Binding HasNasDiscoveryStatus, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                                            <!-- Discovered NAS Hosts -->
+                                            <StackPanel Visibility="{Binding HasDiscoveredNasHosts, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,6">
+                                                <TextBlock Text="🖥️ 탐색된 NAS / SMB 장비 (클릭 시 공유 폴더 조회):" Foreground="#94a3b8" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <ItemsControl ItemsSource="{Binding DiscoveredNasHosts}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding DataContext.SelectDiscoveredNasHostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                    Background="#1e293b" Foreground="#f8fafc" BorderBrush="#3b82f6" BorderThickness="1" Padding="9,5" Margin="0,0,6,6" Cursor="Hand">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="🖧 " Foreground="#60a5fa" FontSize="11"/>
+                                                                    <TextBlock Text="{Binding DisplayLabel}" FontWeight="Bold" FontSize="11" Margin="0,0,6,0"/>
+                                                                    <TextBlock Text="{Binding ShareSummaryText}" Foreground="#34d399" FontSize="10"/>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+
+                                            <!-- Discovered Exact Shared Folders -->
+                                            <StackPanel Visibility="{Binding HasDiscoveredNasShares, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <TextBlock Text="📂 백업 가능한 공유 폴더 (클릭 시 아래 대상 경로에 즉시 적용):" Foreground="#6ee7b7" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <ItemsControl ItemsSource="{Binding DiscoveredNasShares}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding DataContext.SelectDiscoveredNasShareCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                    Background="#064e3b" Foreground="#ecfdf5" BorderBrush="#10b981" BorderThickness="1" Padding="9,5" Margin="0,0,6,6" Cursor="Hand"
+                                                                    ToolTip="{Binding DisplayText}">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="📁 " FontSize="11"/>
+                                                                    <TextBlock Text="{Binding FullUncPath}" FontFamily="Consolas" FontWeight="Bold" FontSize="11"/>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
 
                                     <!-- Duplicate / Conflict Warning Banner (v2.3.9) -->
                                     <Border Background="#451a03" BorderBrush="#f59e0b" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10"
@@ -506,6 +546,42 @@
                                     </Border>
                                 </StackPanel>
                             </Expander>
+                        </Border>
+
+                        <!-- Paths Card -->
+                        <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="16" Margin="0,0,0,16" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Source -->
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="📁 원본 폴더 경로 (Source Path)" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="찾아보기..." Command="{Binding BrowseSourceCommand}" Width="80" Height="36" Margin="8,0,0,0" Background="#334155" Foreground="White" BorderThickness="0"/>
+                                        <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=PropertyChanged}" Background="{Binding ThemeInputBackground}" Foreground="{Binding ThemeInputForeground}" Padding="10,8" BorderThickness="1" BorderBrush="{Binding ThemeInputBorder}" FontSize="13" VerticalContentAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+
+                                <!-- Swap Button -->
+                                <Button Grid.Column="1" Command="{Binding SwapPathsCommand}" Width="40" Height="36" Margin="12,20,12,0" Background="#334155" Foreground="#60a5fa" FontSize="16" FontWeight="Bold" Content="⇄" BorderThickness="0" ToolTip="원본과 대상 경로 반전"/>
+
+                                <!-- Destination -->
+                                <StackPanel Grid.Column="2">
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="💾 대상 폴더 경로 (Destination Path)" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <Button Command="{Binding ApplyNasPathCommand}" Content="🌐 NAS 주소 적용" ToolTip="설정된 NAS 공유 경로(\\IP\Share)를 백업 대상 폴더로 자동 설정" HorizontalAlignment="Right" Padding="8,2" Background="#1e1b4b" Foreground="#a7f3d0" BorderBrush="#4338ca" BorderThickness="1" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="찾아보기..." Command="{Binding BrowseDestinationCommand}" Width="75" Height="36" Margin="6,0,0,0" Background="#334155" Foreground="White" BorderThickness="0"/>
+                                        <Button DockPanel.Dock="Right" Content="🌐 NAS 폴더 선택..." Command="{Binding OpenNasFolderCommand}" ToolTip="NAS 네트워크 주소(\IP\Share) 내의 백업 대상 폴더를 찾아보고 선택" Height="36" Padding="8,0" Margin="6,0,0,0" Background="#4338ca" Foreground="#a7f3d0" BorderThickness="0" FontWeight="Bold" FontSize="11" Cursor="Hand"/>
+                                        <TextBox x:Name="DestinationPathTextBox" Text="{Binding DestinationPath, UpdateSourceTrigger=PropertyChanged}" LostFocus="DestinationTextBox_LostFocus" Background="{Binding ThemeInputBackground}" Foreground="{Binding ThemeInputForeground}" Padding="10,8" BorderThickness="1" BorderBrush="{Binding ThemeInputBorder}" FontSize="13" VerticalContentAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Grid>
                         </Border>
 
                         <!-- Robocopy Core Flags Configuration + Collapsible Advanced Options -->
@@ -1423,7 +1499,7 @@
                                                         <TextBlock Text="버전 정보 포함 앱 이름 자동 등록" Foreground="#a7f3d0" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.20.5')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.20.8')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                                     <TextBlock Text="등록 대상 규칙 명칭: " Foreground="#64748b" FontSize="11"/>
                                                     <TextBlock Text="{Binding FirewallRuleBaseName}" Foreground="#60a5fa" FontSize="11" FontWeight="Bold"/>
@@ -1956,7 +2032,7 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="🧩 엔터프라이즈 전용 코어 DLL 모듈 스위트" Foreground="#f8fafc" FontSize="16" FontWeight="Bold"/>
                                         <Border Background="#10b981" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                            <TextBlock Text="v2.20.5 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.8 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="Robocopy 실행 전후의 안전성과 성능을 극대화하는 5대 고성능 순수 C# 네이티브 코어 엔진 모듈입니다. 모듈별 단계별 마법사로 안전하게 설정하세요." Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
@@ -2371,7 +2447,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 순수 창작 5대 코어 DLL 아키텍처 &amp; 세부 동작 원리 명세서" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.20.5 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.8 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2529,7 +2605,7 @@
                     <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.5 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.8 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
 
         <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
@@ -2629,7 +2705,7 @@
                                 <TextBlock Text="1️⃣ 용도 선택" Foreground="White" FontSize="11" FontWeight="Bold" TextAlignment="Center"/>
                             </Border>
                             <Border Background="{Binding EasyStep2Brush}" CornerRadius="6" Padding="6,6" Margin="2,0,2,0">
-                                <TextBlock Text="2️⃣ 폴더 지정" Foreground="White" FontSize="11" FontWeight="Bold" TextAlignment="Center"/>
+                                <TextBlock Text="{Binding EasyStep2Title, FallbackValue='2️⃣ 폴더 지정'}" Foreground="White" FontSize="11" FontWeight="Bold" TextAlignment="Center"/>
                             </Border>
                             <Border Background="{Binding EasyStep3Brush}" CornerRadius="6" Padding="6,6" Margin="2,0,2,0">
                                 <TextBlock Text="3️⃣ 모드 &amp; 속도" Foreground="White" FontSize="11" FontWeight="Bold" TextAlignment="Center"/>
@@ -2715,67 +2791,150 @@
                                     </Border>
                                 </StackPanel>
 
-                                <!-- STEP 2: 폴더 지정 및 유효성 검사 -->
+                                <!-- STEP 2: NAS 연결·폴더 지정 및 유효성 검사 (v2.20.8 진입 순서 최적화) -->
                                 <StackPanel Visibility="{Binding EasyStep2Active, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <TextBlock Text="백업할 원본 폴더와 저장할 대상 폴더를 선택하세요." Foreground="#f8fafc" FontSize="15" FontWeight="Bold" Margin="0,0,0,6"/>
-                                    <TextBlock Text="동일 폴더 지정이나 하위 폴더 중복 지정을 자동 검사하여 데이터 유실을 사전 차단합니다." Foreground="#94a3b8" FontSize="12" Margin="0,0,0,16"/>
+                                    <TextBlock Text="{Binding EasyStep2HeaderTitle, FallbackValue='백업할 원본 폴더와 저장할 대상 폴더를 선택하세요.'}" Foreground="#f8fafc" FontSize="15" FontWeight="Bold" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding EasyStep2HeaderDesc, FallbackValue='동일 폴더 지정이나 하위 폴더 중복 지정을 자동 검사하여 데이터 유실을 사전 차단합니다.'}" Foreground="#94a3b8" FontSize="12" Margin="0,0,0,14" TextWrapping="Wrap"/>
 
-                                    <!-- Source Folder -->
-                                    <TextBlock Text="📂 원본 폴더 (Source - 복사해올 폴더)" Foreground="#6ee7b7" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
-                                    <DockPanel Margin="0,0,0,16">
-                                        <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseSourceCommand}" Content="📁 폴더 찾기" Background="#059669" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
-                                        <TextBox Text="{Binding EasyWizardSourcePath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
-                                    </DockPanel>
+                                    <!-- A. NAS Mode Ordered Flow: ① NAS Auth & Discovery -> ② Target NAS Share -> ③ Source Folder -->
+                                    <StackPanel Visibility="{Binding IsEasyWizardNasSectionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <!-- ① NAS Pre-Authentication & Auto-Discovery Panel FIRST -->
+                                        <Border Background="#172554" BorderBrush="#3b82f6" BorderThickness="1.5" CornerRadius="10" Padding="14" Margin="0,0,0,14">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <TextBlock DockPanel.Dock="Left" Text="① NAS 접속 계정 입력 &amp; 위치 자동 탐색 (먼저 연결)" Foreground="#93c5fd" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    <Border DockPanel.Dock="Right" Background="#0f172a" CornerRadius="6" Padding="8,3" HorizontalAlignment="Right">
+                                                        <TextBlock Text="{Binding EasyWizardNasShareDisplay}" Foreground="#60a5fa" FontSize="11" FontFamily="Consolas"/>
+                                                    </Border>
+                                                </DockPanel>
+                                                <TextBlock Text="1-1) NAS 아이디·비밀번호를 먼저 입력하면, 1-2) 네트워크 탐색 시 보안 공유 폴더 목록까지 바로 열람하고 사전 인증까지 원스톱 연결됩니다." Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
-                                    <!-- Destination Folder -->
-                                    <TextBlock Text="🎯 대상 폴더 (Destination - 저장될 백업 폴더)" Foreground="#60a5fa" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
-                                    <DockPanel Margin="0,0,0,12">
-                                        <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseTargetCommand}" Content="📁 폴더 찾기" Background="#2563eb" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
-                                        <TextBox Text="{Binding EasyWizardTargetPath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
-                                    </DockPanel>
+                                                <!-- 1-1. Credentials FIRST so NetShareEnum/IPC$ uses them -->
+                                                <Grid Margin="0,0,0,10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="12"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="👤 1-1. NAS 접속 아이디 (Username)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                        <TextBox Text="{Binding EasyWizardNasUsername, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 로그인 계정명을 입력하세요. (예: admin)"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="🔒 1-1. NAS 접속 패스워드 (Password)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                        <TextBox Text="{Binding EasyWizardNasPassword, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 계정 비밀번호를 입력하세요."/>
+                                                    </StackPanel>
+                                                </Grid>
 
-                                    <!-- NAS Pre-Authentication Panel (v2.20.5) -->
-                                    <Border Background="#172554" BorderBrush="#3b82f6" BorderThickness="1.5" CornerRadius="10" Padding="14" Margin="0,0,0,12"
-                                            Visibility="{Binding IsEasyWizardNasSectionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,8">
-                                                <TextBlock DockPanel.Dock="Left" Text="🔑 NAS 네트워크 공유 폴더 사전 접속 인증 (연결 끊김 방지)" Foreground="#93c5fd" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
-                                                <Border DockPanel.Dock="Right" Background="#0f172a" CornerRadius="6" Padding="8,3" HorizontalAlignment="Right">
-                                                    <TextBlock Text="{Binding EasyWizardNasShareDisplay}" Foreground="#60a5fa" FontSize="11" FontFamily="Consolas"/>
+                                                <!-- 1-2. NAS LAN Discovery Toolbar -->
+                                                <Border Background="#0b1120" BorderBrush="#2563eb" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                                    <StackPanel>
+                                                        <DockPanel Margin="0,0,0,6">
+                                                            <TextBlock DockPanel.Dock="Left" Text="📡 1-2. 같은 네트워크 NAS 서버 · 공유 폴더 선택" Foreground="#7dd3fc" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                                <Button Command="{Binding EasyWizardDiscoverNasCommand}" Content="{Binding EasyWizardDiscoverButtonText}" Background="#0284c7" Foreground="White" FontWeight="Bold" FontSize="11" Padding="10,5" Margin="0,0,6,0" BorderThickness="0" Cursor="Hand"/>
+                                                                <Button Command="{Binding EasyWizardEnumSharesCommand}" Content="📂 입력 IP 공유폴더 조회" Background="#312e81" Foreground="#c7d2fe" FontWeight="SemiBold" FontSize="11" Padding="10,5" BorderBrush="#4f46e5" BorderThickness="1" Cursor="Hand"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+
+                                                        <ProgressBar IsIndeterminate="True" Height="2" Margin="0,0,0,6" Foreground="#38bdf8" Background="#1e293b" BorderThickness="0"
+                                                                     Visibility="{Binding EasyWizardIsDiscoveringNas, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                                                        <TextBlock Text="{Binding EasyWizardNasDiscoveryStatus}" Foreground="#bfdbfe" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
+                                                                   Visibility="{Binding HasEasyWizardNasDiscoveryStatus, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                                                        <ItemsControl ItemsSource="{Binding EasyWizardDiscoveredHosts}"
+                                                                      Visibility="{Binding HasEasyWizardDiscoveredHosts, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                                      Margin="0,0,0,4">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Command="{Binding DataContext.EasyWizardSelectDiscoveredHostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                            Background="#1e293b" Foreground="#f8fafc" BorderBrush="#38bdf8" BorderThickness="1" Padding="8,4" Margin="0,0,6,4" Cursor="Hand">
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock Text="🖧 " Foreground="#38bdf8" FontSize="11"/>
+                                                                            <TextBlock Text="{Binding DisplayLabel}" FontWeight="Bold" FontSize="11" Margin="0,0,6,0"/>
+                                                                            <TextBlock Text="{Binding ShareSummaryText}" Foreground="#34d399" FontSize="10"/>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <ItemsControl ItemsSource="{Binding EasyWizardDiscoveredShares}"
+                                                                      Visibility="{Binding HasEasyWizardDiscoveredShares, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Command="{Binding DataContext.EasyWizardSelectDiscoveredShareCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                                            Background="#064e3b" Foreground="#ecfdf5" BorderBrush="#10b981" BorderThickness="1" Padding="8,4" Margin="0,0,6,4" Cursor="Hand"
+                                                                            ToolTip="{Binding DisplayText}">
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock Text="📁 " FontSize="11"/>
+                                                                            <TextBlock Text="{Binding FullUncPath}" FontFamily="Consolas" FontWeight="Bold" FontSize="11"/>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
                                                 </Border>
-                                            </DockPanel>
-                                            <TextBlock Text="백업 시작 전이나 [폴더 찾기] 단계에서 미리 NAS 아이디/비밀번호로 SMB 세션을 열어 접속 폴더 미연결 오류를 원천 차단합니다." Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
-                                            <Grid Margin="0,0,0,10">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="12"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock Text="👤 NAS 접속 아이디 (Username)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                                    <TextBox Text="{Binding EasyWizardNasUsername, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 로그인 계정명을 입력하세요. (예: admin)"/>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="🔒 NAS 접속 패스워드 (Password)" Foreground="#bfdbfe" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                                    <TextBox Text="{Binding EasyWizardNasPassword, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" Padding="8,7" BorderBrush="#3b82f6" BorderThickness="1" FontSize="12" ToolTip="NAS 계정 비밀번호를 입력하세요."/>
-                                                </StackPanel>
-                                            </Grid>
+                                                <!-- 1-3. Auth Mode & Connection Test -->
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <RadioButton IsChecked="{Binding IsEasyWizardNasCmdkey, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔑 cmdkey 영구 등록 + SMB 연결 (권장)" Foreground="#e2e8f0" FontSize="11" Margin="0,0,14,0" VerticalContentAlignment="Center"/>
+                                                        <RadioButton IsChecked="{Binding IsEasyWizardNasNetUse, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔗 net use 임시 세션 연결" Foreground="#e2e8f0" FontSize="11" VerticalContentAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <Button DockPanel.Dock="Right" Command="{Binding EasyWizardTestNasCommand}" Content="{Binding EasyWizardNasTestButtonText}" Background="#2563eb" Foreground="White" FontWeight="Bold" FontSize="11" Padding="12,6" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right"/>
+                                                </DockPanel>
 
-                                            <DockPanel Margin="0,0,0,8">
-                                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <RadioButton IsChecked="{Binding IsEasyWizardNasCmdkey, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔑 cmdkey 영구 등록 + SMB 연결 (권장)" Foreground="#e2e8f0" FontSize="11" Margin="0,0,14,0" VerticalContentAlignment="Center"/>
-                                                    <RadioButton IsChecked="{Binding IsEasyWizardNasNetUse, Mode=TwoWay}" GroupName="EasyWizardNasMode" Content="🔗 net use 임시 세션 연결" Foreground="#e2e8f0" FontSize="11" VerticalContentAlignment="Center"/>
-                                                </StackPanel>
-                                                <Button DockPanel.Dock="Right" Command="{Binding EasyWizardTestNasCommand}" Content="{Binding EasyWizardNasTestButtonText}" Background="#2563eb" Foreground="White" FontWeight="Bold" FontSize="11" Padding="12,6" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right"/>
-                                            </DockPanel>
+                                                <Border Background="{Binding EasyWizardNasStatusBg}" BorderBrush="{Binding EasyWizardNasStatusBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7"
+                                                        Visibility="{Binding HasEasyWizardNasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                    <TextBlock Text="{Binding EasyWizardNasStatusText}" Foreground="{Binding EasyWizardNasStatusFg}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
 
-                                            <Border Background="{Binding EasyWizardNasStatusBg}" BorderBrush="{Binding EasyWizardNasStatusBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7"
-                                                    Visibility="{Binding HasEasyWizardNasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                <TextBlock Text="{Binding EasyWizardNasStatusText}" Foreground="{Binding EasyWizardNasStatusFg}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                            </Border>
-                                        </StackPanel>
-                                    </Border>
+                                        <!-- ② Destination NAS Share Folder (Selected/Confirmed AFTER Auth & Discovery) -->
+                                        <TextBlock Text="🎯 ② 백업 대상 NAS 공유 폴더 (위에서 클릭 선택 또는 하위 폴더 찾아보기)" Foreground="#60a5fa" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                                        <DockPanel Margin="0,0,0,14">
+                                            <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseTargetCommand}" Content="📁 폴더 찾기" Background="#2563eb" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
+                                            <TextBox Text="{Binding EasyWizardTargetPath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1" ToolTip="예: \\192.168.0.100\Backup_Storage"/>
+                                        </DockPanel>
+
+                                        <!-- ③ Source PC Folder -->
+                                        <TextBlock Text="📂 ③ 백업할 PC 원본 폴더 (Source - 복사해올 내 파일 위치)" Foreground="#6ee7b7" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                                        <DockPanel Margin="0,0,0,12">
+                                            <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseSourceCommand}" Content="📁 폴더 찾기" Background="#059669" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
+                                            <TextBox Text="{Binding EasyWizardSourcePath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
+                                        </DockPanel>
+                                    </StackPanel>
+
+                                    <!-- B. Standard Local/USB Flow: ① Source -> ② Target -->
+                                    <StackPanel Visibility="{Binding IsEasyWizardLocalSectionVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <!-- Source Folder -->
+                                        <TextBlock Text="📂 ① 원본 폴더 (Source - 복사해올 폴더)" Foreground="#6ee7b7" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                                        <DockPanel Margin="0,0,0,16">
+                                            <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseSourceCommand}" Content="📁 폴더 찾기" Background="#059669" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
+                                            <TextBox Text="{Binding EasyWizardSourcePath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
+                                        </DockPanel>
+
+                                        <!-- Destination Folder -->
+                                        <TextBlock Text="🎯 ② 대상 폴더 (Destination - 저장될 백업 폴더)" Foreground="#60a5fa" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                                        <DockPanel Margin="0,0,0,12">
+                                            <Button DockPanel.Dock="Right" Command="{Binding EasyWizardBrowseTargetCommand}" Content="📁 폴더 찾기" Background="#2563eb" Foreground="White" FontWeight="Bold" Padding="14,8" Cursor="Hand" Margin="8,0,0,0"/>
+                                            <TextBox Text="{Binding EasyWizardTargetPath, UpdateSourceTrigger=PropertyChanged}" FontSize="13" Padding="8,8" Background="#0f172a" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1"/>
+                                        </DockPanel>
+                                    </StackPanel>
 
                                     <!-- Warning Banner if invalid path -->
                                     <Border Background="#450a0a" BorderBrush="#ef4444" BorderThickness="1.5" CornerRadius="8" Padding="12" Visibility="{Binding HasPathWarning, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -3091,7 +3250,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersion, FallbackValue='v2.20.5'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersion, FallbackValue='v2.20.8'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -3100,7 +3259,7 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, FallbackValue='v2.20.5'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, FallbackValue='v2.20.8'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>

@@ -257,8 +257,22 @@ namespace RoboBackupStudio.Core
             foreach (var pat in patterns)
             {
                 if (string.IsNullOrWhiteSpace(pat)) continue;
-                string cleanPat = pat.Trim().Trim('"').Trim('*');
-                if (name.IndexOf(cleanPat, StringComparison.OrdinalIgnoreCase) >= 0)
+                string cleanPat = pat.Trim().Trim('"').TrimEnd('\\', '/');
+                if (string.IsNullOrWhiteSpace(cleanPat)) continue;
+
+                // Full path segment match fallback (e.g. C:\Foo\Temp -> extract leaf segment "Temp")
+                if (cleanPat.Contains('\\') || cleanPat.Contains('/'))
+                {
+                    cleanPat = Path.GetFileName(cleanPat);
+                    if (string.IsNullOrWhiteSpace(cleanPat)) continue;
+                }
+
+                if (cleanPat.Contains('*') || cleanPat.Contains('?'))
+                {
+                    if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(cleanPat, name, ignoreCase: true))
+                        return true;
+                }
+                else if (string.Equals(name, cleanPat, StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }

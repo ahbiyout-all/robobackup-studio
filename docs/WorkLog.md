@@ -4,11 +4,27 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.20.5 (2026-12-01)
+- **최신 릴리즈 버전**: v2.20.8 (2026-12-02)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-02] - [v2.20.8] 자아성찰(Deep Audit) 코어·파이프·필터·템플릿 결함 일괄 수정 & `docs/` 전면 최신화
+- **C# 코어 엔진 정밀도·안정성 개선 (`Core/`)**: `NasDiscoveryService` 물리/게이트웨이 어댑터 우선순위(상위 3개 서브넷)·WS-Discovery `CancellationTokenSource` 타임아웃 적용, `RoboDiffEngine`/`RoboTimeMachine` `Path.GetRelativePath` 전환, `SystemTrayNotifier` `(int)elapsed.TotalHours` 장기 경과 시간 보정, `RoboDirectoryCrawler` `FileSystemName.MatchesSimpleExpression` `/XD` 필터 정확 일치 개선.
+- **C# WPF 파이프 데드락 차단·스레드/자동정리/NAS 가드 보강 (`ViewModels/MainViewModel.cs`)**: `IsMt16`/`Threads` 덮어쓰기 순서 교정, `EasyWizardApplyAndStartAsync()` `try/catch` 전환, `TotalFiles`/`TotalDirs` 실행 시작 초기화, `cmdkey`/`net use`/`schtasks` 병렬 `Task.Run` 파이프 읽기·실제 등록 검증(`QuerySchtasksWithEncodingSafe`), `GetCandidateFilesForCleanup` 다중 패턴(`,`, `;`) 매칭 및 `ShowNasPathInputDialog`/`SetSampleNasPath` 가짜 IP 주입 제거.
+- **React 프리뷰·템플릿 동기화 & `docs/` 최신화 (`src/`, `docs/`)**: `/XF`/`/XD` 필터 정합성(`robocopy.ts`, `LiveRunner.tsx`), `generateSchtasksCommand`·`generateNasBatchScript` 이스케이프, `AutoCleanup` 다중 패턴·임계치 동기화, `JobDesigner`/`EasyBackupWizardModal` 가짜 IP 주입 제거, `CSHARP_MVVM_TEMPLATES` `both`/다중 패턴 동기화 및 프로젝트/문서 전체 `v2.20.8` 일괄 갱신.
+
+### [2026-12-01] - [v2.20.7] NAS 백업 진입 순서 최적화 (계정·NAS 탐색 ➔ 대상 공유폴더 ➔ PC 원본)
+- **초보자 안심 마법사 2단계 NAS 전용 레이아웃 개편 (`MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/components/EasyBackupWizardModal.tsx`)**: NAS 목적 선택 시 가짜 IP 주입 제거, 2단계 진입 즉시 LAN NAS 자동 탐색 시작, UI 순서를 `① 1-1. ID/PW → 1-2. LAN NAS·공유폴더 자동 탐색 → 1-3. 연결 테스트` ➔ `② 대상 NAS 공유폴더` ➔ `③ PC 원본 폴더`로 재정렬(로컬 모드는 기존 `원본 → 대상` 유지).
+- **메인 화면 NAS 패널 배치·프리셋 연동 개선 (`MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `JobDesigner.tsx`, `NasAuthManager.tsx`)**: NAS 연결·탐색 패널을 프리셋 직후·원본/대상 폴더 드롭존 상단으로 이동하고 `lan_nas`/`nas_safe` 선택 시 자동 확장 및 LAN 탐색 자동 실행 구현. `ShowNasPathInputDialog` 계정 입력 순서도 버튼 상단으로 정렬.
+- **`docs/` 전체 문서 및 버전 메타데이터 `v2.20.7` 일괄 동기화**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 최신화.
+
+### [2026-12-01] - [v2.20.6] 로컬 네트워크 NAS 자동 탐색(TCP 445/WS-Discovery) & Win32 NetShareEnum 공유 폴더 조회 구현
+- **C# 네이티브 NAS 탐색 엔진 (`Core/NasDiscoveryService.cs`) 신설**: `WNetGetConnection`, `net use`, `cmdkey /list`, WS-Discovery UDP 3702, ARP + 로컬 /24 서브넷 TCP 445 병렬 스캔과 Win32 `NetShareEnum` (`netapi32.dll`, `IPC$` 선인증 및 `net view` 폴백 포함) 구현.
+- **C# WPF 데스크탑 UI 3중 통합 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml`)**: 메인 NAS 자격 증명 패널, 초보자 안심 마법사 2단계, `ShowNasPathInputDialog` 대화상자에 NAS 서버·공유 폴더 자동 탐색 및 원클릭 대상 적용 연동.
+- **React 웹 프리뷰 듀얼 동기화 (`src/components/NasAuthManager.tsx`, `src/components/EasyBackupWizardModal.tsx`)**: NAS 자동 탐색·공유 폴더 후보 선택 UI 및 원클릭 `targetPath` 적용 반영.
+- **`docs/` 전체 문서 및 버전 메타데이터 `v2.20.6` 일괄 동기화**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `src/`, `README.md` 및 `docs/` 최신화.
 
 ### [2026-12-01] - [v2.20.5] 초보자 안심 백업 마법사 NAS 사전 인증(아이디/패스워드) & SMB 폴더 미연결 방지 구현
 - **C# WPF 이지 마법사 및 실행기 NAS 사전 연결 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml`)**: 마법사 2단계 NAS 계정(ID/PW)·`cmdkey`/`net use` 사전 인증 패널 신설, `[폴더 찾기]`/단계 이동/`/L` 시뮬레이션/`RunRobocopyAsync()` 실행 전 `ArgumentList` 기반 SMB 자동 연결 및 1219 세션 충돌 정리 재시도 적용, 메인 프로필 `NasAuth` 동기화 및 무평문 `.bat` SMB 연결 프리앰블 추가.

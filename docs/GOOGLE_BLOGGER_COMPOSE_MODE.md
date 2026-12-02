@@ -1,4 +1,4 @@
-# [v2.20.5] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
+# [v2.20.8] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
 
 ## 🚀 고성능 Robocopy 엔진과 모던 UI의 만남
 RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기반으로 한 하이 퍼포먼스 백업 관리 솔루션입니다. 복잡한 명령줄 대신 직관적인 GUI를 통해 서버급 백업 인프라를 구축하고, 클릭 한 번으로 실제 작동하는 **C# WPF MVVM 소스 코드**까지 생성해주는 독보적인 개발 도구입니다.
@@ -17,10 +17,10 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 
 ---
 
-## 📢 최신 업데이트 내용 (v2.20.5)
-- **초보자 안심 마법사 NAS 사전 인증(아이디/패스워드) & 미연결 현상 원천 차단 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml`, `EasyBackupWizardModal.tsx`)**: 마법사 2단계에서 NAS 접속 아이디/비밀번호 및 `cmdkey`/`net use` 인증 방식을 미리 입력·테스트하고, `[폴더 찾기]`·`/L` 시뮬레이션·실행 직전 SMB 세션을 자동 선행 연결(1219 세션 충돌 정리 포함)하여 NAS 공유 폴더 미연결 오류 방지
-- **무평문 `.bat` NAS 사전 연결 스크립트 & 메인 프로필 동기화**: 마법사에서 입력한 NAS 자격 증명을 메인 `NasAuth` 프로필에 자동 반영하며, 내보낸 `.bat` 파일에 평문 비밀번호를 남기지 않고 안전하게 SMB 세션을 연결하도록 개선
-- **C# WPF 동시성 경합·재진입 차단 & 안전 가드레일 (`Core/`)**: `RunRobocopyAsync()` 재진입 가드, `/MIR` 실행 전 `/L` 드라이런 `*EXTRA` 삭제 확인 모달, `RobocopyCommandBuilder` 인젝션/이스케이프, 5-비트 종료코드 정밀 분석 및 프로필 자동 저장(`Auto-save settings`) 완벽 지원
+## 📢 최신 업데이트 내용 (v2.20.8)
+- **자아성찰(Deep Audit) 코어·파이프·필터 안정성 전면 개선 (`Core/`, `ViewModels/MainViewModel.cs`, `src/`)**: `NasDiscoveryService` 물리·게이트웨이 어댑터 우선순위 탐색, `Path.GetRelativePath` 특수문자 경로 안전화, `cmdkey`/`net use`/`schtasks` 병렬 stdout/stderr 파이프 읽기로 멈춤 현상 예방, `RegisterCleanupTaskAsync` 사후 조회 검증 및 `/XF`·`/XD`·자동정리 다중 패턴 일치 정확도 보강
+- **NAS 백업 진입 순서 최적화 (`MainWindow.xaml`, `EasyBackupWizardModal.tsx`, `JobDesigner.tsx`)**: NAS 프리셋/마법사 선택 시 가짜 IP 주입 없이 **① NAS 아이디·패스워드 입력 및 로컬 LAN NAS·공유폴더 자동 탐색/사전 연결 → ② 백업 대상 NAS 공유폴더 → ③ PC 원본 폴더** 순서로 자동 전환·확장되어 미연결 및 권한 오류 원천 차단
+- **초보자 안심 마법사 NAS 사전 인증(아이디/패스워드) & 안전 가드레일 (`Core/`)**: 마법사/실행 직전 `cmdkey`/`net use` SMB 세션 자동 선행 연결(1219 세션 충돌 정리 포함), `RunRobocopyAsync()` 재진입 가드, `/MIR` 실행 전 `/L` 드라이런 `*EXTRA` 삭제 확인 모달, 5-비트 종료코드 정밀 분석 및 프로필 자동 저장(`Auto-save settings`) 완벽 지원
 
 ---
 
@@ -38,8 +38,8 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📋 버전 및 시스템 정보
-- **최신 버전**: v2.20.5 Stable
-- **출시 일자**: 2026-12-01
+- **최신 버전**: v2.20.8 Stable
+- **출시 일자**: 2026-12-02
 - **권장 사양**: Windows 10/11, Windows Server 2016 이상 (x64)
 - **필수 환경**: .NET 8.0 / .NET 10.0 (인스톨러에 포함되어 자동 설치)
 
@@ -53,6 +53,9 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📜 전체 업데이트 히스토리 (기능 개선 중심)
+- **[v2.20.8]** 자아성찰(Deep Audit) 코어 어댑터 우선순위·`Path.GetRelativePath`·프로세스 파이프 병렬 읽기·`/XF`/`/XD`/다중패턴 정밀화 및 `docs/` 전면 최신화
+- **[v2.20.7]** NAS 백업 진입 순서 최적화 (① 계정(ID/PW)·NAS 위치 자동 탐색·사전 연결 → ② 대상 NAS 공유폴더 → ③ PC 원본 폴더) 및 메인/마법사 동선 동기화
+- **[v2.20.6]** 로컬 LAN NAS 자동 탐색(SMB/445 · WS-Discovery · 매핑 드라이브) 및 Win32 `NetShareEnum` 공유 폴더 자동 조회·원클릭 적용 구현 (`Core/NasDiscoveryService.cs`)
 - **[v2.20.5]** 초보자 안심 마법사 NAS 사전 접속 인증(아이디/패스워드, `cmdkey`/`net use` 자동 연결, 무평문 `.bat` SMB 프리앰블) 구현 및 공유 폴더 미연결 오류 방지
 - **[v2.20.4]** 자아성찰(Deep Audit) 동시성 재진입(`IsRobocopyRunning`)·이지 마법사 `.bat`/UNC·자동정리 `-LiteralPath`/루트 차단·리포트 `H:MM:SS`/제외 바이트 수정 및 `docs/` 최신화
 - **[v2.20.3]** 자아성찰(Deep Audit) 결함 일괄 수정 (`IsMt16`/`Threads`·프리셋 플래그 동기화, 테마 저장/종료 플러시, NAS `.bat` `geq 0 leq 7`, 한글 작업명 폴백) 및 `docs/` 전면 최신화

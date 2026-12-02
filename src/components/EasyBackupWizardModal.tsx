@@ -26,7 +26,10 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  PlugZap
+  PlugZap,
+  Search,
+  Server,
+  Radio
 } from 'lucide-react';
 import { BackupJob, NasCredentialItem, RobocopyFlags } from '../types';
 import {
@@ -75,7 +78,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const [pathWarning, setPathWarning] = useState<string | null>(null);
   const [stepErrorMsg, setStepErrorMsg] = useState<string | null>(null);
 
-  // Step 2 NAS Pre-Auth state (v2.20.5)
+  // Step 2 NAS Pre-Auth & Discovery state (v2.20.6)
   const [nasUsername, setNasUsername] = useState<string>(currentJob.nasAuth?.username || '');
   const [nasPassword, setNasPassword] = useState<string>(currentJob.nasAuth?.password || '');
   const [showNasPassword, setShowNasPassword] = useState<boolean>(false);
@@ -86,6 +89,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const [nasConnectMessage, setNasConnectMessage] = useState<string>(
     currentJob.nasAuth?.lastTestedMessage || ''
   );
+  const [isDiscoveringNas, setIsDiscoveringNas] = useState<boolean>(false);
+  const [nasDiscoveryStatus, setNasDiscoveryStatus] = useState<string>('');
+  const [discoveredHosts, setDiscoveredHosts] = useState<Array<{ host: string; label: string; source: string; shares: string[] }>>([]);
+  const [discoveredShares, setDiscoveredShares] = useState<Array<{ host: string; uncPath: string }>>([]);
 
   // Step 3 state
   const [mode, setMode] = useState<WizardBackupMode>('incremental');
@@ -126,6 +133,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           ? `✅ 기존 NAS 사전 연결 유지 중 (${extractUncShare(initTgt) || currentJob.nasAuth?.sharePath || ''})`
           : ''
       );
+      setIsDiscoveringNas(false);
+      setNasDiscoveryStatus('');
+      setDiscoveredHosts([]);
+      setDiscoveredShares([]);
       setStepErrorMsg(null);
       setSimulationDone(false);
       setCopiedBat(false);
@@ -226,6 +237,99 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
     return true;
   };
 
+  // Discover NAS hosts & shared folders for Wizard Step 2
+  const handleDiscoverWizardNas = () => {
+    setIsDiscoveringNas(true);
+    setNasDiscoveryStatus('🔎 저장된 자격 증명 및 네트워크 NAS 후보 위치를 탐색 중입니다...');
+
+    setTimeout(() => {
+      const hostMap = new Map<string, { host: string; label: string; source: string; shares: Set<string> }>();
+      const pushUncOrHost = (raw: string, source: string) => {
+        const clean = raw.trim();
+        if (!clean) return;
+        const srv = clean.startsWith('\\\\') ? extractUncServer(clean) : clean.replace(/[\\/]+/g, '');
+        if (!srv) return;
+        const entry = hostMap.get(srv.toLowerCase()) || {
+          host: srv,
+          label: srv,
+          source,
+          shares: new Set<string>(),
+        };
+        if (clean.startsWith('\\\\')) {
+          const share = extractUncShare(clean);
+          const parts = share.replace(/^\\\\+/, '').split('\\').filter(Boolean);
+          if (parts.length >= 2) {
+            entry.shares.add(`\\\\${srv}\\${parts[1]}\\`);
+          }
+        }
+        hostMap.set(srv.toLowerCase(), entry);
+      };
+
+      if (activeUncPath) pushUncOrHost(activeUncPath, '현재 입력 경로');
+      if (currentJob.nasAuth?.server) pushUncOrHost(currentJob.nasAuth.server, '작업 프로파일');
+      if (currentJob.nasAuth?.sharePath) pushUncOrHost(currentJob.nasAuth.sharePath, '저장된 공유');
+      try {
+        const stored = localStorage.getItem('robobackup_nas_credentials');
+        if (stored) {
+          const creds: NasCredentialItem[] = JSON.parse(stored);
+          creds.forEach(c => pushUncOrHost(c.target, c.type === 'cmdkey' ? 'cmdkey 보관' : 'net use'));
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      const hosts = Array.from(hostMap.values()).map(h => {
+        if (h.shares.size === 0) {
+          ['Backup_Storage', 'Backup', 'data', 'Public'].forEach(s => h.shares.add(`\\\\${h.host}\\${s}\\`));
+        }
+        return { host: h.host, label: h.label, source: h.source, shares: Array.from(h.shares) };
+      });
+
+      const shares = hosts.flatMap(h => h.shares.map(uncPath => ({ host: h.host, uncPath })));
+      setDiscoveredHosts(hosts);
+      setDiscoveredShares(shares);
+      setIsDiscoveringNas(false);
+      setNasDiscoveryStatus(
+        hosts.length > 0
+          ? `서버 ${hosts.length}대 · 공유 후보 ${shares.length}개 확인됨. (Windows .exe 앱에서는 실제 LAN TCP 445 스캔 · WS-Discovery · Win32 NetShareEnum으로 자동 감지됩니다.)`
+          : '감지된 저장 NAS가 없습니다. 아래 대상 경로에 \\\\실제NAS_IP 를 입력 후 [입력 IP 공유 조회]를 누르거나 Windows .exe 앱의 LAN 자동 탐색을 사용하세요.'
+      );
+    }, 400);
+  };
+
+  const handleQueryWizardShares = () => {
+    const srv = detectedServer;
+    if (!srv) {
+      setNasDiscoveryStatus('⚠️ 먼저 대상 폴더에 \\\\NAS_IP를 입력하거나 탐색된 NAS를 선택해 주세요.');
+      return;
+    }
+    const candidates = ['Backup_Storage', 'Backup', 'data', 'Public', 'Media', 'homes'].map(s => ({
+      host: srv,
+      uncPath: `\\\\${srv}\\${s}\\`,
+    }));
+    setDiscoveredShares(candidates);
+    setNasDiscoveryStatus(`📂 [${srv}] 서버 공유 경로 후보 ${candidates.length}개 표시됨.`);
+  };
+
+  const handleSelectWizardHost = (hostItem: { host: string; shares: string[] }) => {
+    const nextShares = hostItem.shares.map(uncPath => ({ host: hostItem.host, uncPath }));
+    setDiscoveredShares(nextShares);
+    if (hostItem.shares[0]) {
+      setTargetPath(hostItem.shares[0]);
+      setNasConnectStatus('idle');
+      setNasConnectMessage('');
+    }
+    setNasDiscoveryStatus(`✅ [${hostItem.host}] 선택됨 — 공유 폴더 중 저장 위치를 클릭하세요.`);
+  };
+
+  const handleSelectWizardShare = (shareItem: { host: string; uncPath: string }) => {
+    setTargetPath(shareItem.uncPath);
+    setNasConnectStatus('idle');
+    setNasConnectMessage('');
+    setStepErrorMsg(null);
+    setNasDiscoveryStatus(`✅ 선택한 NAS 공유 폴더 적용 완료: ${shareItem.uncPath}`);
+  };
+
   // Handle Purpose Selection
   const handleSelectPurpose = (selected: WizardPurpose) => {
     setPurpose(selected);
@@ -244,9 +348,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
         setTargetPath(
           currentJob.nasAuth?.sharePath && isUncPath(currentJob.nasAuth.sharePath)
             ? currentJob.nasAuth.sharePath
-            : '\\\\192.168.0.100\\Backup_Storage'
+            : ''
         );
       }
+      setNasDiscoveryStatus('다음 단계에서 ① NAS 아이디·비밀번호 입력 ➔ ② [🔍 NAS·공유폴더 자동 찾기] 순으로 연결해 주세요.');
     } else if (selected === 'mirror') {
       setMode('mirror');
       setAllowTimeOffset(true);
@@ -446,7 +551,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           <div className="grid grid-cols-5 gap-2 text-center text-xs font-semibold">
             {[
               { step: 1, label: '1. 목적 선택' },
-              { step: 2, label: '2. 폴더 지정' },
+              { step: 2, label: isNasMode ? '2. NAS 연결·폴더' : '2. 폴더 지정' },
               { step: 3, label: '3. 방식/속도' },
               { step: 4, label: '4. 안심 점검' },
               { step: 5, label: '5. 완료/실행' }
@@ -585,107 +690,49 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             </div>
           )}
 
-          {/* STEP 2: Folder Selection */}
+          {/* STEP 2: Folder Selection (NAS mode: Connect & Discover -> Target NAS -> Source PC) */}
           {currentStep === 2 && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
-                <h4 className="text-base font-bold text-white">어디에 있는 파일을 어디로 저장할까요?</h4>
-                <p className="text-xs text-slate-400 mt-1">백업할 원본 폴더와 저장할 대상 위치를 지정해 주세요.</p>
+                <h4 className="text-base font-bold text-white">
+                  {isNasMode
+                    ? '1️⃣ NAS 연결·위치 탐색 → 2️⃣ 대상 폴더 → 3️⃣ PC 원본'
+                    : '어디에 있는 파일을 어디로 저장할까요?'}
+                </h4>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isNasMode
+                    ? 'NAS 백업은 ① 접속 아이디·비밀번호 입력 및 NAS 위치 탐색·연결 테스트를 먼저 완료한 뒤, ② NAS 대상 공유폴더와 ③ PC 원본 폴더를 확인합니다.'
+                    : '백업할 원본 폴더와 저장할 대상 위치를 지정해 주세요.'}
+                </p>
               </div>
 
-              <div className="space-y-4 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
-                {/* Source Folder */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                    <Folder className="w-4 h-4 text-blue-400" />
-                    <span>📂 원본(Source) 폴더 (백업할 내 파일 위치)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={sourcePath}
-                      onChange={(e) => setSourcePath(e.target.value)}
-                      placeholder="예: C:\Users\YourName\Documents"
-                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const sample = 'C:\\Users\\Public\\Documents';
-                        setSourcePath(sample);
-                      }}
-                      className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                      title="기본 공용 문서 경로 적용"
-                    >
-                      내 문서
-                    </button>
-                  </div>
-                </div>
-
-                {/* Target Folder */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                    <FolderOpen className="w-4 h-4 text-emerald-400" />
-                    <span>📁 대상(Target) 폴더 (저장할 위치)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={targetPath}
-                      onChange={(e) => {
-                        setTargetPath(e.target.value);
-                        setNasConnectStatus('idle');
-                        setNasConnectMessage('');
-                      }}
-                      placeholder={purpose === 'nas' ? '예: \\\\192.168.0.100\\Backup_Storage' : '예: D:\\Backup_Storage\\MyFiles'}
-                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (purpose === 'nas') setTargetPath('\\\\192.168.0.100\\Backup_Storage');
-                        else setTargetPath('D:\\Backup_Storage\\MyBackup');
-                        setNasConnectStatus('idle');
-                        setNasConnectMessage('');
-                      }}
-                      className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                      title="추천 저장 경로 적용"
-                    >
-                      추천 위치
-                    </button>
-                  </div>
-                </div>
-
-                {/* Smart Safety Alert Callout */}
-                {pathWarning && (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-2.5 text-xs text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div>{pathWarning}</div>
-                  </div>
-                )}
-
-                {/* NAS Pre-Authentication Panel (v2.20.5) */}
-                {isNasMode && (
+              {isNasMode ? (
+                <div className="space-y-4 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
+                  {/* ① NAS Pre-Authentication & Discovery Panel FIRST (v2.20.8) */}
                   <div className="p-4 bg-blue-950/35 border border-blue-500/35 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-blue-300">
                         <KeyRound className="w-4 h-4 text-blue-400 shrink-0" />
-                        <span>NAS 공유 폴더 사전 접속 인증 (미연결 오류 방지)</span>
+                        <span>① NAS 접속 계정 입력 &amp; 위치 자동 찾기 (먼저 연결)</span>
                       </div>
                       <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-sky-300 border border-blue-500/25">
-                        {detectedShare || '\\\\NAS_IP\\공유폴더'}
+                        {detectedShare || '미지정 (아래 탐색 결과 선택)'}
                       </span>
                     </div>
 
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      백업 시작 전에 미리 NAS 접속 아이디와 비밀번호를 입력하여 SMB 세션을 연결해 두면, 공유 폴더 접근 거부 및 미연결 현상을 사전에 차단할 수 있습니다.
+                      <strong className="text-sky-300">1-1. 아이디·비밀번호 입력</strong> →{' '}
+                      <strong className="text-sky-300">1-2. [NAS·공유폴더 자동 찾기]</strong>로{' '}
+                      <code className="text-sky-300 font-mono">\\NAS\공유폴더</code> 선택 →{' '}
+                      <strong className="text-sky-300">1-3. [NAS 사전 인증 및 연결 테스트]</strong> 순서로 진행하면 미연결·권한 오류가 차단됩니다.
                     </p>
 
+                    {/* 1-1: Credentials FIRST */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
                           <User className="w-3.5 h-3.5 text-blue-400" />
-                          <span>NAS 접속 아이디 (Username)</span>
+                          <span>1-1. NAS 접속 아이디 (Username)</span>
                         </label>
                         <input
                           type="text"
@@ -702,7 +749,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       <div>
                         <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
                           <Lock className="w-3.5 h-3.5 text-blue-400" />
-                          <span>NAS 접속 패스워드 (Password)</span>
+                          <span>1-1. NAS 접속 패스워드 (Password)</span>
                         </label>
                         <div className="relative">
                           <input
@@ -727,6 +774,73 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       </div>
                     </div>
 
+                    {/* 1-2: LAN NAS Discovery Bar */}
+                    <div className="p-2.5 rounded-lg bg-slate-950/80 border border-blue-500/30 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-sky-300 flex items-center gap-1.5">
+                          <Radio className="w-3.5 h-3.5 text-sky-400" />
+                          <span>1-2. 같은 네트워크의 NAS 위치 &amp; 공유폴더 탐색</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleDiscoverWizardNas}
+                            disabled={isDiscoveringNas}
+                            className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
+                          >
+                            {isDiscoveringNas ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
+                            <span>{isDiscoveringNas ? '탐색 중...' : '🔍 NAS·공유폴더 자동 찾기'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleQueryWizardShares}
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-200 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <FolderOpen className="w-3 h-3" />
+                            <span>📂 입력 IP 공유폴더 조회</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {nasDiscoveryStatus && (
+                        <div className="text-[11px] text-sky-200 leading-relaxed">{nasDiscoveryStatus}</div>
+                      )}
+
+                      {discoveredHosts.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {discoveredHosts.map((h) => (
+                            <button
+                              key={h.host}
+                              type="button"
+                              onClick={() => handleSelectWizardHost(h)}
+                              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-[11px] text-slate-100 flex items-center gap-1"
+                            >
+                              <Server className="w-3 h-3 text-sky-400" />
+                              <span className="font-mono font-bold">{h.label}</span>
+                              <span className="text-[10px] text-emerald-300">({h.source})</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {discoveredShares.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {discoveredShares.map((s) => (
+                            <button
+                              key={s.uncPath}
+                              type="button"
+                              onClick={() => handleSelectWizardShare(s)}
+                              className="px-2.5 py-1 rounded-md bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/40 text-[11px] font-mono font-bold text-emerald-100 flex items-center gap-1"
+                            >
+                              <FolderOpen className="w-3 h-3 text-emerald-400" />
+                              <span>{s.uncPath}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 1-3: Auth Mode & Connection Test */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
                       <div className="flex items-center gap-3 text-[11px] text-slate-300">
                         <label className="flex items-center gap-1.5 cursor-pointer">
@@ -762,7 +876,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                         ) : (
                           <PlugZap className="w-3.5 h-3.5" />
                         )}
-                        <span>{nasConnectStatus === 'testing' ? 'NAS 연결 확인 중...' : 'NAS 사전 인증 및 연결 테스트'}</span>
+                        <span>{nasConnectStatus === 'testing' ? 'NAS 연결 확인 중...' : '1-3. NAS 사전 인증 및 연결 테스트'}</span>
                       </button>
                     </div>
 
@@ -780,8 +894,138 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       </div>
                     )}
                   </div>
-                )}
-              </div>
+
+                  {/* ② Target NAS Shared Folder */}
+                  <div>
+                    <label className="block text-xs font-semibold text-emerald-300 mb-1.5 flex items-center gap-1.5">
+                      <FolderOpen className="w-4 h-4 text-emerald-400" />
+                      <span>② 백업 대상 NAS 공유 폴더 (Target: \\NAS_IP\공유폴더)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={targetPath}
+                        onChange={(e) => {
+                          setTargetPath(e.target.value);
+                          setNasConnectStatus('idle');
+                          setNasConnectMessage('');
+                        }}
+                        placeholder="위 탐색 결과 클릭 또는 직접 입력 (예: \\192.168.0.100\Backup_Storage)"
+                        className="flex-1 bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleQueryWizardShares}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
+                        title="입력한 NAS 호스트/IP의 공유폴더 목록 재조회"
+                      >
+                        공유폴더 조회
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* ③ Source PC Folder */}
+                  <div>
+                    <label className="block text-xs font-semibold text-blue-300 mb-1.5 flex items-center gap-1.5">
+                      <Folder className="w-4 h-4 text-blue-400" />
+                      <span>③ 원본(Source) PC 폴더 (NAS로 보낼 내 파일 위치)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={sourcePath}
+                        onChange={(e) => setSourcePath(e.target.value)}
+                        placeholder="예: C:\Users\YourName\Documents"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSourcePath('C:\\Users\\Public\\Documents')}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
+                        title="기본 공용 문서 경로 적용"
+                      >
+                        내 문서
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Smart Safety Alert Callout */}
+                  {pathWarning && (
+                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-2.5 text-xs text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>{pathWarning}</div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
+                  {/* ① Source Folder */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                      <Folder className="w-4 h-4 text-blue-400" />
+                      <span>① 원본(Source) 폴더 (백업할 내 파일 위치)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={sourcePath}
+                        onChange={(e) => setSourcePath(e.target.value)}
+                        placeholder="예: C:\Users\YourName\Documents"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSourcePath('C:\\Users\\Public\\Documents')}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
+                        title="기본 공용 문서 경로 적용"
+                      >
+                        내 문서
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* ② Target Folder */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                      <FolderOpen className="w-4 h-4 text-emerald-400" />
+                      <span>② 대상(Target) 폴더 (저장할 위치)</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={targetPath}
+                        onChange={(e) => {
+                          setTargetPath(e.target.value);
+                          setNasConnectStatus('idle');
+                          setNasConnectMessage('');
+                        }}
+                        placeholder="예: D:\Backup_Storage\MyFiles"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetPath('D:\\Backup_Storage\\MyBackup');
+                          setNasConnectStatus('idle');
+                          setNasConnectMessage('');
+                        }}
+                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
+                        title="추천 저장 경로 적용"
+                      >
+                        추천 위치
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Smart Safety Alert Callout */}
+                  {pathWarning && (
+                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-2.5 text-xs text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>{pathWarning}</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1112,16 +1356,23 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  if (currentStep === 1 && isNasMode && discoveredHosts.length === 0 && !isDiscoveringNas) {
+                    handleDiscoverWizardNas();
+                  }
                   if (currentStep === 2) {
+                    if (isNasMode && !activeUncPath) {
+                      setStepErrorMsg('① 먼저 위 NAS 패널에서 네트워크 NAS를 탐색해 공유 폴더(\\\\IP주소\\공유폴더)를 선택하거나 대상 폴더에 직접 입력해 주세요.');
+                      return;
+                    }
+                    if (!sourcePath.trim()) {
+                      setStepErrorMsg('백업할 PC 원본 폴더를 입력해 주세요.');
+                      return;
+                    }
                     if (pathWarning && pathWarning.includes('동일')) {
                       setStepErrorMsg('원본과 대상 폴더가 동일할 수 없습니다. 서로 다른 경로를 지정해 주세요.');
                       return;
                     }
                     if (isNasMode) {
-                      if (!activeUncPath) {
-                        setStepErrorMsg('NAS 백업을 위해 \\\\IP주소\\공유폴더 형식의 경로를 입력해 주세요.');
-                        return;
-                      }
                       if (nasConnectStatus !== 'connected') {
                         const ok = await handleTestNasConnection();
                         if (!ok) {

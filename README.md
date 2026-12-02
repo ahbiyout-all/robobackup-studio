@@ -1,4 +1,4 @@
-# 🚀 RoboBackup Studio (v2.20.5)
+# 🚀 RoboBackup Studio (v2.20.8)
 
 > **High-Performance Robocopy GUI, Real-time Monitor, Scheduler & C# WPF MVVM Generator**  
 > **개발자**: AhBiYout | **공식 블로그**: [ahbiyoutvibe.blogspot.com](https://ahbiyoutvibe.blogspot.com/) | **GitHub**: [github.com/AhBiYout-all](https://github.com/AhBiYout-all)
@@ -31,8 +31,8 @@ RoboBackup Studio 오픈소스 프로젝트는 개인 및 기업 사용자를 �
    - BFS 비동기 큐 기반으로 윈도우 깊은 트리, 권한 보호 폴더(`System Volume Information`, `$RECYCLE.BIN`), 정션(Junction) 예외 없이 정밀 사전 집계.
 4. **🔄 GitHub Releases 실시간 라이브 자동 업데이트 센터**:
    - GitHub API 연동으로 새 릴리스 인스톨러(`Setup.exe`) 출시 시 푸시 알림 및 원클릭 자동 업데이트.
-5. **🧙‍♂️ 초보자 안심 백업 마법사 (5단계 가이드 & NAS 사전 인증)**:
-   - USB/외장하드, NAS, 1:1 미러링, 누적 보관 등 목적별 최적 옵션 자동 세팅 및 **NAS 아이디/패스워드 사전 SMB 연결**로 공유 폴더 미연결 오류 방지.
+5. **🧙‍♂️ 초보자 안심 백업 마법사 (5단계 가이드 & NAS 진입 순서 최적화)**:
+   - USB/외장하드, NAS, 1:1 미러링, 누적 보관 등 목적별 최적 옵션 자동 세팅, NAS 선택 시 **① 계정(ID/PW) 입력 및 로컬 네트워크 NAS·공유폴더 자동 탐색/사전 연결 → ② 대상 NAS 공유폴더 지정 → ③ PC 원본 폴더 확인** 순서로 공유 폴더 미연결 오류 원천 차단.
 6. **🧩 순수 C# 6대 코어 모듈 & 3대 안전/보안 엔진 (`Core/`)**:
    - **RoboDiffEngine / RoboVssProvider / RoboSyncWatch / RoboVault / RoboTimeMachine / RoboBandwidthThrottler**: 사전 차이 분석, VSS 잠금 파일 스냅샷, 실시간 디바운스 감시, DPAPI NAS 볼트, NTFS 하드링크 타임머신, 대역폭 제어.
    - **RobocopyCommandBuilder / BackupSafetyValidator / RobocopyExitCodeAnalyzer**: 중앙 명령줄 이스케이프·`ArgumentList` 인젝션 방어, `/L` 사전 시뮬레이션 & `/MIR` 삭제 가드, 5-비트 종료코드 정밀 분석.
@@ -50,7 +50,7 @@ RoboBackup Studio 오픈소스 프로젝트는 개인 및 기업 사용자를 �
 
 ## 🚀 빠른 시작 (Quick Start)
 
-[GitHub Releases 페이지](https://github.com/AhBiYout-all/robobackup-studio/releases/latest)에서 최신 `RoboBackupStudio_v2.20.5_Setup.exe` 설치 관리자를 다운로드하여 즉시 설치할 수 있습니다. Windows 10/11 및 Windows Server 환경(PC 전용)에서 안정적으로 작동하며, 모바일 OS(Android APK / iOS)는 Robocopy 유틸리티 미지원으로 제외됩니다.
+[GitHub Releases 페이지](https://github.com/AhBiYout-all/robobackup-studio/releases/latest)에서 최신 `RoboBackupStudio_v2.20.8_Setup.exe` 설치 관리자를 다운로드하여 즉시 설치할 수 있습니다. Windows 10/11 및 Windows Server 환경(PC 전용)에서 안정적으로 작동하며, 모바일 OS(Android APK / iOS)는 Robocopy 유틸리티 미지원으로 제외됩니다.
 
 ---
 

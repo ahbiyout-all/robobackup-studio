@@ -25,7 +25,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.20.5 - High Performance Robocopy GUI & Auto-Save Profile Engine)
+    /// RoboBackup Studio MainViewModel (v2.20.8 - High Performance Robocopy GUI & Reliability Audit)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public class MainViewModel : ViewModelBase
@@ -433,9 +433,9 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        // NAS / Network Credentials Properties (New v1.4.0)
-        private string _nasServerAddress = "192.168.0.100";
-        private string _nasSharePath = @"\\192.168.0.100";
+        // NAS / Network Credentials Properties (New v1.4.0, clean defaults v2.20.8)
+        private string _nasServerAddress = "";
+        private string _nasSharePath = "";
         private string _nasUsername = "admin";
         private string _nasPassword = "";
         private string _nasAuthMode = "cmdkey"; // "cmdkey" or "net_use"
@@ -544,6 +544,10 @@ namespace RoboBackupStudio.ViewModels
             RefreshNasCredentialsCommand = new RelayCommand(async _ => await RefreshNasCredentialsAsync());
             LoadNasCredentialItemCommand = new RelayCommand(param => { if (param is NasCredentialItem item) LoadNasCredentialItem(item); });
             DeleteSpecificCredentialCommand = new RelayCommand(async param => { if (param is NasCredentialItem item) await DeleteSpecificCredentialAsync(item); });
+            DiscoverLanNasCommand = new RelayCommand(async _ => await DiscoverLanNasAsync(), _ => !IsScanningLanNas);
+            EnumerateNasSharesCommand = new RelayCommand(async _ => await EnumerateNasSharesForCurrentHostAsync(), _ => !IsScanningLanNas);
+            SelectDiscoveredNasHostCommand = new RelayCommand(async param => { if (param is NasDiscoveryService.DiscoveredNasHost host) await SelectMainDiscoveredHostAsync(host); });
+            SelectDiscoveredNasShareCommand = new RelayCommand(param => { if (param is NasDiscoveryService.DiscoveredNasShare share) SelectMainDiscoveredShare(share); });
 
             // Theme Switcher Command (v1.6.0)
             ChangeThemeCommand = new RelayCommand(param => CurrentTheme = param?.ToString() ?? "dark");
@@ -590,17 +594,21 @@ namespace RoboBackupStudio.ViewModels
             WizardRunSimulationCommand = new RelayCommand(async _ => await RunWizardSimulationAsync(), _ => !WizardIsSimulating);
             WizardApplyToMainJobCommand = new RelayCommand(_ => ApplyWizardSettingsToMainJob());
 
-            // Easy Backup Wizard Commands (v2.12.0 & v2.20.5 NAS Pre-Auth)
+            // Easy Backup Wizard Commands (v2.12.0 & v2.20.6 NAS Discovery & Pre-Auth)
             OpenEasyWizardCommand = new RelayCommand(_ => OpenEasyWizard());
             CloseEasyWizardCommand = new RelayCommand(_ => IsEasyWizardOpen = false);
             EasyWizardSelectPurposeCommand = new RelayCommand(param => SelectEasyWizardPurpose(param?.ToString() ?? "usb"));
             EasyWizardBrowseSourceCommand = new RelayCommand(_ => BrowseEasyWizardSource());
             EasyWizardBrowseTargetCommand = new RelayCommand(async _ => await BrowseEasyWizardTargetAsync());
             EasyWizardTestNasCommand = new RelayCommand(async _ => await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: true), _ => !EasyWizardIsTestingNas);
+            EasyWizardDiscoverNasCommand = new RelayCommand(async _ => await EasyWizardDiscoverNasAsync(), _ => !EasyWizardIsDiscoveringNas);
+            EasyWizardEnumSharesCommand = new RelayCommand(async _ => await EasyWizardEnumerateSharesForCurrentTargetAsync(), _ => !EasyWizardIsDiscoveringNas);
+            EasyWizardSelectDiscoveredHostCommand = new RelayCommand(async param => { if (param is NasDiscoveryService.DiscoveredNasHost host) await EasyWizardSelectDiscoveredHostAsync(host); });
+            EasyWizardSelectDiscoveredShareCommand = new RelayCommand(param => { if (param is NasDiscoveryService.DiscoveredNasShare share) EasyWizardSelectDiscoveredShare(share); });
             EasyWizardNextStepCommand = new RelayCommand(async _ => await EasyWizardNextStepAsync());
             EasyWizardPrevStepCommand = new RelayCommand(_ => { if (EasyWizardStep > 1) EasyWizardStep--; });
             EasyWizardRunSimCommand = new RelayCommand(async _ => await RunEasyWizardSimulationAsync(), _ => !EasyWizardIsSimulating);
-            EasyWizardStartNowCommand = new RelayCommand(_ => EasyWizardApplyAndStart());
+            EasyWizardStartNowCommand = new RelayCommand(async _ => await EasyWizardApplyAndStartAsync());
             EasyWizardScheduleNowCommand = new RelayCommand(_ => EasyWizardApplyAndSchedule());
             EasyWizardExportBatCommand = new RelayCommand(_ => EasyWizardExportBat());
 
@@ -1589,9 +1597,14 @@ namespace RoboBackupStudio.ViewModels
             set { _cleanupStatusSummary = value; OnPropertyChanged(); }
         }
 
-        // NAS Properties (v1.4.0 & v2.2.8)
+        // NAS Properties (v1.4.0, v2.2.8 & v2.20.8 Entry Sequence)
         public bool IsNasDetected => (_sourcePath?.StartsWith(@"\\") == true) || (_destinationPath?.StartsWith(@"\\") == true);
-        public string NasDetectionBadgeText => IsNasDetected ? "🟢 UNC 네트워크 경로 감지됨" : "⚪ 일반 로컬 드라이브";
+        public string NasDetectionBadgeText =>
+            IsNasDetected
+                ? "🟢 UNC 네트워크 경로 감지됨"
+                : ((SelectedPresetName == "lan_nas" || SelectedAdvancedMasterPreset == "nas_safe")
+                    ? "🧭 NAS 모드 활성 (① 탐색·인증 → ② 공유폴더 적용)"
+                    : "⚪ 일반 로컬 드라이브");
 
         public string NasServerAddress
         {
@@ -1743,6 +1756,40 @@ namespace RoboBackupStudio.ViewModels
         public Visibility NoCredentialsVisibility => HasSavedCredentials ? Visibility.Collapsed : Visibility.Visible;
         public Visibility ScanningCredentialsVisibility => IsScanningCredentials ? Visibility.Visible : Visibility.Collapsed;
         public Visibility DuplicateConflictVisibility => HasDuplicateNasConflict ? Visibility.Visible : Visibility.Collapsed;
+
+        // LAN NAS & Share Auto-Discovery Properties (v2.20.6)
+        public ObservableCollection<NasDiscoveryService.DiscoveredNasHost> DiscoveredNasHosts { get; } = new ObservableCollection<NasDiscoveryService.DiscoveredNasHost>();
+        public ObservableCollection<NasDiscoveryService.DiscoveredNasShare> DiscoveredNasShares { get; } = new ObservableCollection<NasDiscoveryService.DiscoveredNasShare>();
+
+        private bool _isScanningLanNas = false;
+        public bool IsScanningLanNas
+        {
+            get => _isScanningLanNas;
+            set
+            {
+                _isScanningLanNas = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DiscoverLanNasButtonText));
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public string DiscoverLanNasButtonText => IsScanningLanNas ? "⏳ 네트워크 NAS 탐색 중..." : "🔍 네트워크 NAS 자동 탐색";
+        public bool HasDiscoveredNasHosts => DiscoveredNasHosts.Count > 0;
+        public bool HasDiscoveredNasShares => DiscoveredNasShares.Count > 0;
+
+        private string _nasDiscoveryStatusText = "";
+        public string NasDiscoveryStatusText
+        {
+            get => _nasDiscoveryStatusText;
+            set
+            {
+                _nasDiscoveryStatusText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasNasDiscoveryStatus));
+            }
+        }
+        public bool HasNasDiscoveryStatus => !string.IsNullOrWhiteSpace(_nasDiscoveryStatusText);
 
         // Advanced Layout Collapsible State (v1.7.0 / v2.3.8)
         public bool IsNasExpanderOpen
@@ -1958,7 +2005,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.20.5";
+            return "v2.20.8";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -3194,6 +3241,10 @@ namespace RoboBackupStudio.ViewModels
         public ICommand RefreshNasCredentialsCommand { get; }
         public ICommand LoadNasCredentialItemCommand { get; }
         public ICommand DeleteSpecificCredentialCommand { get; }
+        public ICommand DiscoverLanNasCommand { get; }
+        public ICommand EnumerateNasSharesCommand { get; }
+        public ICommand SelectDiscoveredNasHostCommand { get; }
+        public ICommand SelectDiscoveredNasShareCommand { get; }
 
         // Theme Switcher Command (v1.6.0)
         public ICommand ChangeThemeCommand { get; }
@@ -3703,12 +3754,24 @@ namespace RoboBackupStudio.ViewModels
                     IsMir = true; Threads = 16; IsZb = true; IsFft = true; IsXo = false; IsExcludeChanged = false; IsNp = false; IsListOnly = false;
                     RetryCount = 5; WaitTime = 10;
                     ResetDefaultExclusions();
+                    IsNasExpanderOpen = true;
+                    if (!IsUncPathString(DestinationPath) && IsConfiguredUncSharePath(NasSharePath))
+                    {
+                        string synced = NormalizeUncSlashes(NasSharePath);
+                        DestinationPath = synced.EndsWith(@"\") ? synced : synced + @"\";
+                    }
+                    NasDiscoveryStatusText = "🧭 NAS 백업 진입 순서: ① 접속 계정 입력 ➔ ② [🔍 네트워크 NAS 자동 탐색]·[공유폴더 조회] ➔ ③ cmdkey/net use 사전 인증 ➔ ④ 공유 폴더 선택 후 아래 경로 확인";
+                    if (DiscoveredNasHosts.Count == 0 && !IsScanningLanNas)
+                    {
+                        _ = DiscoverLanNasAsync();
+                    }
                     break;
                 case "safe_test":
                     IsMir = true; Threads = 16; IsZb = false; IsFft = true; IsXo = false; IsExcludeChanged = false; IsNp = true; IsListOnly = true;
                     RetryCount = 0; WaitTime = 0;
                     break;
             }
+            OnPropertyChanged(nameof(NasDetectionBadgeText));
             UpdateCommand();
         }
 
@@ -3745,6 +3808,12 @@ namespace RoboBackupStudio.ViewModels
                     RetryCount = 2;
                     WaitTime = 3;
                     IsExcludeJunctions = true;
+                    IsNasExpanderOpen = true;
+                    NasDiscoveryStatusText = "🧭 NAS 안정 동기화 순서: ① NAS 계정 입력·네트워크 탐색 ➔ ② 사전 연결 ➔ ③ 공유 폴더 적용";
+                    if (DiscoveredNasHosts.Count == 0 && !IsScanningLanNas)
+                    {
+                        _ = DiscoverLanNasAsync();
+                    }
                     break;
 
                 case "bandwidth_throttle":
@@ -3760,6 +3829,7 @@ namespace RoboBackupStudio.ViewModels
                     IsNp = true;
                     break;
             }
+            OnPropertyChanged(nameof(NasDetectionBadgeText));
             UpdateCommand();
         }
 
@@ -3857,10 +3927,11 @@ namespace RoboBackupStudio.ViewModels
                     }
                 }
 
+                string safeExplorerPath = path.Replace("\"", "").Replace("\r", "").Replace("\n", "").Trim();
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "explorer.exe",
-                    Arguments = $"\"{path}\"",
+                    Arguments = $"\"{safeExplorerPath}\"",
                     UseShellExecute = true
                 });
             }
@@ -3943,9 +4014,9 @@ namespace RoboBackupStudio.ViewModels
 
             var dialog = new Window
             {
-                Title = "🌐 NAS 백업 대상 폴더 경로 지정 (UNC)",
-                Width = 630,
-                Height = 310,
+                Title = "🌐 NAS 자동 탐색 및 백업 대상 폴더 지정 (UNC)",
+                Width = 680,
+                Height = 500,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
                 ResizeMode = ResizeMode.NoResize,
                 Background = new SolidColorBrush(Color.FromRgb(0x0f, 0x17, 0x2a)),
@@ -3957,17 +4028,17 @@ namespace RoboBackupStudio.ViewModels
 
             var titlePanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             var titleIcon = new TextBlock { Text = "🌐", FontSize = 18, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            var titleText = new TextBlock { Text = "NAS 백업 대상 폴더 (UNC 경로)", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x60, 0xa5, 0xfa)), VerticalAlignment = VerticalAlignment.Center };
+            var titleText = new TextBlock { Text = "NAS 네트워크 위치 자동 탐색 & UNC 경로 지정", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x60, 0xa5, 0xfa)), VerticalAlignment = VerticalAlignment.Center };
             titlePanel.Children.Add(titleIcon);
             titlePanel.Children.Add(titleText);
             mainPanel.Children.Add(titlePanel);
 
             var descText = new TextBlock
             {
-                Text = "NAS 네트워크 대상 경로(UNC)를 입력하거나 확인하세요.\n규칙: 끝에 역슬래시(\\)가 자동 보장됩니다 (예: \\\\192.168.219.112\\data\\)",
+                Text = "같은 네트워크의 NAS 장비를 자동 스캔해 공유 폴더(\\Host\\Share)를 고르거나 UNC 경로를 직접 입력하세요.\n규칙: 끝에 역슬래시(\\)가 자동 보장됩니다 (예: \\\\192.168.0.100\\Backup\\)",
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xa3, 0xb8)),
-                Margin = new Thickness(0, 0, 0, 14),
+                Margin = new Thickness(0, 0, 0, 10),
                 TextWrapping = TextWrapping.Wrap
             };
             mainPanel.Children.Add(descText);
@@ -3982,9 +4053,221 @@ namespace RoboBackupStudio.ViewModels
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x43, 0x38, 0xca)),
                 BorderThickness = new Thickness(1.5),
                 Padding = new Thickness(10, 8, 10, 8),
-                Margin = new Thickness(0, 0, 0, 16)
+                Margin = new Thickness(0, 0, 0, 10)
             };
             mainPanel.Children.Add(inputTextBox);
+
+            // Quick NAS Account Inputs before Share Enumeration (v2.20.8)
+            var credGrid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            credGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            credGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            credGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var userPanel = new StackPanel();
+            userPanel.Children.Add(new TextBlock { Text = "① NAS 아이디 (공유 목록 인증용)", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xc5, 0xfd)), Margin = new Thickness(0, 0, 0, 3) });
+            var nasUserBox = new TextBox
+            {
+                Text = NasUsername ?? "",
+                FontSize = 12,
+                Padding = new Thickness(8, 5, 8, 5),
+                Background = new SolidColorBrush(Color.FromRgb(0x1e, 0x29, 0x3b)),
+                Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3b, 0x82, 0xf6)),
+                BorderThickness = new Thickness(1)
+            };
+            userPanel.Children.Add(nasUserBox);
+            Grid.SetColumn(userPanel, 0);
+            credGrid.Children.Add(userPanel);
+
+            var passPanel = new StackPanel();
+            passPanel.Children.Add(new TextBlock { Text = "① NAS 패스워드", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xc5, 0xfd)), Margin = new Thickness(0, 0, 0, 3) });
+            var nasPassBox = new TextBox
+            {
+                Text = NasPassword ?? "",
+                FontSize = 12,
+                Padding = new Thickness(8, 5, 8, 5),
+                Background = new SolidColorBrush(Color.FromRgb(0x1e, 0x29, 0x3b)),
+                Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3b, 0x82, 0xf6)),
+                BorderThickness = new Thickness(1)
+            };
+            passPanel.Children.Add(nasPassBox);
+            Grid.SetColumn(passPanel, 2);
+            credGrid.Children.Add(passPanel);
+            mainPanel.Children.Add(credGrid);
+
+            nasUserBox.TextChanged += (_, _) => NasUsername = nasUserBox.Text.Trim();
+            nasPassBox.TextChanged += (_, _) => NasPassword = nasPassBox.Text;
+
+            // Auto-Discovery Toolbar & Results List (v2.20.8)
+            var scanToolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var btnScanLan = new Button
+            {
+                Content = "② 네트워크 NAS 자동 탐색",
+                Height = 32,
+                Padding = new Thickness(12, 0, 12, 0),
+                FontSize = 12,
+                FontWeight = FontWeights.Bold,
+                Background = new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xeb)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            var btnQueryShare = new Button
+            {
+                Content = "📂 입력 IP 공유폴더 조회",
+                Height = 32,
+                Padding = new Thickness(10, 0, 10, 0),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Background = new SolidColorBrush(Color.FromRgb(0x31, 0x2e, 0x81)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xc7, 0xd2, 0xfe)),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand
+            };
+            var scanStatusText = new TextBlock
+            {
+                Text = "① 아이디/암호 입력 후 ② 탐색 버튼으로 공유 폴더(\\Host\\Share)를 조회하세요.",
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xc5, 0xfd)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            DockPanel.SetDock(btnScanLan, Dock.Left);
+            DockPanel.SetDock(btnQueryShare, Dock.Left);
+            scanToolbar.Children.Add(btnScanLan);
+            scanToolbar.Children.Add(btnQueryShare);
+            scanToolbar.Children.Add(scanStatusText);
+            mainPanel.Children.Add(scanToolbar);
+
+            var shareListBox = new ListBox
+            {
+                Height = 124,
+                Background = new SolidColorBrush(Color.FromRgb(0x0b, 0x11, 0x20)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xe2, 0xe8, 0xf0)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+                BorderThickness = new Thickness(1),
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            foreach (var existingShare in DiscoveredNasShares)
+            {
+                shareListBox.Items.Add(existingShare);
+            }
+            if (shareListBox.Items.Count == 0 && DiscoveredNasHosts.Count > 0)
+            {
+                foreach (var host in DiscoveredNasHosts)
+                {
+                    shareListBox.Items.Add(new NasDiscoveryService.DiscoveredNasShare
+                    {
+                        ServerHost = host.PrimaryAddress,
+                        ShareName = "",
+                        FullUncPath = $@"\\{host.PrimaryAddress}\",
+                        Remark = host.DisplayLabel,
+                        SourceBadge = host.DiscoverySource
+                    });
+                }
+            }
+            shareListBox.DisplayMemberPath = "DisplayText";
+            shareListBox.SelectionChanged += (_, _) =>
+            {
+                if (shareListBox.SelectedItem is NasDiscoveryService.DiscoveredNasShare picked && !string.IsNullOrWhiteSpace(picked.FullUncPath))
+                {
+                    inputTextBox.Text = picked.FullUncPath.EndsWith(@"\") ? picked.FullUncPath : picked.FullUncPath + @"\";
+                }
+            };
+            mainPanel.Children.Add(shareListBox);
+
+            btnScanLan.Click += async (_, _) =>
+            {
+                NasUsername = nasUserBox.Text.Trim();
+                NasPassword = nasPassBox.Text;
+                btnScanLan.IsEnabled = false;
+                btnQueryShare.IsEnabled = false;
+                btnScanLan.Content = "⏳ 네트워크 스캔 중...";
+                scanStatusText.Text = "로컬 서브넷(SMB 445) 및 활성 세션에서 NAS 장비를 탐색하는 중입니다...";
+                try
+                {
+                    var scanResult = await NasDiscoveryService.DiscoverLanNasAsync(NasUsername, NasPassword);
+                    shareListBox.Items.Clear();
+                    foreach (var sh in scanResult.Shares)
+                    {
+                        shareListBox.Items.Add(sh);
+                    }
+                    foreach (var h in scanResult.Hosts)
+                    {
+                        if (!scanResult.Shares.Any(s => string.Equals(s.ServerHost, h.PrimaryAddress, StringComparison.OrdinalIgnoreCase) || string.Equals(s.ServerHost, h.HostName, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            shareListBox.Items.Add(new NasDiscoveryService.DiscoveredNasShare
+                            {
+                                ServerHost = h.PrimaryAddress,
+                                ShareName = "",
+                                FullUncPath = $@"\\{h.PrimaryAddress}\",
+                                Remark = h.AuthRequiredForShares ? $"{h.DisplayLabel} — 상단 NAS 아이디/암호 입력 후 [입력 IP 공유폴더 조회] 클릭" : h.DisplayLabel,
+                                SourceBadge = h.DiscoverySource
+                            });
+                        }
+                    }
+                    scanStatusText.Text = scanResult.DiagnosticSummary;
+                    if (shareListBox.Items.Count > 0)
+                    {
+                        shareListBox.SelectedIndex = 0;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    scanStatusText.Text = $"탐색 오류: {ex.Message}";
+                }
+                finally
+                {
+                    btnScanLan.IsEnabled = true;
+                    btnQueryShare.IsEnabled = true;
+                    btnScanLan.Content = "② 네트워크 NAS 자동 탐색";
+                }
+            };
+
+            btnQueryShare.Click += async (_, _) =>
+            {
+                NasUsername = nasUserBox.Text.Trim();
+                NasPassword = nasPassBox.Text;
+                string server = ExtractServerFromUnc(inputTextBox.Text);
+                if (string.IsNullOrWhiteSpace(server)) server = NasServerAddress?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(server))
+                {
+                    scanStatusText.Text = "먼저 입력란에 \\\\NAS_IP 또는 호스트명을 입력해 주세요.";
+                    return;
+                }
+
+                btnScanLan.IsEnabled = false;
+                btnQueryShare.IsEnabled = false;
+                scanStatusText.Text = $"[{server}] 공유 폴더 목록을 조회 중입니다...";
+                try
+                {
+                    var enumRes = await NasDiscoveryService.EnumerateSharesAsync(server, NasUsername, NasPassword);
+                    shareListBox.Items.Clear();
+                    foreach (var sh in enumRes.Shares)
+                    {
+                        shareListBox.Items.Add(sh);
+                    }
+                    scanStatusText.Text = enumRes.Message;
+                    if (shareListBox.Items.Count > 0)
+                    {
+                        shareListBox.SelectedIndex = 0;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    scanStatusText.Text = $"공유 조회 오류: {ex.Message}";
+                }
+                finally
+                {
+                    btnScanLan.IsEnabled = true;
+                    btnQueryShare.IsEnabled = true;
+                }
+            };
 
             var buttonGrid = new Grid();
             buttonGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -4043,7 +4326,7 @@ namespace RoboBackupStudio.ViewModels
                 IsCancel = true
             };
 
-            btnApply.Click += (s, e) =>
+            void CommitSelectionAndClose()
             {
                 string text = inputTextBox.Text.Trim();
                 if (string.IsNullOrWhiteSpace(text))
@@ -4091,6 +4374,16 @@ namespace RoboBackupStudio.ViewModels
                 resultPath = text;
                 dialog.DialogResult = true;
                 dialog.Close();
+            }
+
+            btnApply.Click += (_, _) => CommitSelectionAndClose();
+            shareListBox.MouseDoubleClick += (_, _) =>
+            {
+                if (shareListBox.SelectedItem is NasDiscoveryService.DiscoveredNasShare picked && !string.IsNullOrWhiteSpace(picked.ShareName))
+                {
+                    inputTextBox.Text = picked.FullUncPath;
+                    CommitSelectionAndClose();
+                }
             };
 
             btnBrowse.Click += (s, e) =>
@@ -4123,11 +4416,20 @@ namespace RoboBackupStudio.ViewModels
                 try
                 {
                     string target = inputTextBox.Text.Trim();
-                    if (string.IsNullOrWhiteSpace(target)) target = @"\\192.168.219.112\";
+                    if (string.IsNullOrWhiteSpace(target) || target == @"\\")
+                    {
+                        target = !string.IsNullOrWhiteSpace(NasServerAddress) ? $@"\\{NasServerAddress.Trim()}\": string.Empty;
+                    }
+                    if (string.IsNullOrWhiteSpace(target))
+                    {
+                        MessageBox.Show("먼저 상단에서 LAN NAS 자동 탐색으로 장비를 선택하거나 NAS 서버 IP/공유 경로(\\\\NAS_IP\\Share)를 입력해주세요.", "NAS 위치 확인 필요", MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                    string safeTarget = target.Replace("\"", "").Replace("\r", "").Replace("\n", "").Trim();
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = "explorer.exe",
-                        Arguments = $"\"{target}\"",
+                        Arguments = $"\"{safeTarget}\"",
                         UseShellExecute = true
                     });
                 }
@@ -4437,6 +4739,8 @@ namespace RoboBackupStudio.ViewModels
             _liveBytesCopied = 0;
             CopiedFiles = 0;
             CopiedDirs = 0;
+            TotalFiles = 0;
+            TotalDirs = 0;
             CopiedBytesText = "0 MB / 집계 중";
             CurrentSpeedText = "0.0 MB/s";
             EstimatedRemainingTimeText = "계산 중...";
@@ -4644,7 +4948,10 @@ namespace RoboBackupStudio.ViewModels
 
                             if (_isUserCancelled)
                             {
-                                Logs.Add($"[{DateTime.Now:HH:mm:ss}] ⏹️ 사용자에 의해 Robocopy 작업이 강제 중지되었습니다 (경과: {elapsed.Minutes}분 {elapsed.Seconds}초, 총 {CopiedFiles}개 파일 전송 완료).");
+                                string elapsedFmt = elapsed.TotalHours >= 1
+                                    ? $"{(int)elapsed.TotalHours}시간 {elapsed.Minutes}분 {elapsed.Seconds}초"
+                                    : $"{elapsed.Minutes}분 {elapsed.Seconds}초";
+                                Logs.Add($"[{DateTime.Now:HH:mm:ss}] ⏹️ 사용자에 의해 Robocopy 작업이 강제 중지되었습니다 (경과: {elapsedFmt}, 총 {CopiedFiles}개 파일 전송 완료).");
                             }
                             else
                             {
@@ -5938,10 +6245,8 @@ namespace RoboBackupStudio.ViewModels
                         {
                             FileName = "schtasks.exe",
                             UseShellExecute = false,
-                            RedirectStandardOutput = true,
                             RedirectStandardError = true,
                             CreateNoWindow = true,
-                            StandardOutputEncoding = oemEncoding,
                             StandardErrorEncoding = oemEncoding
                         };
                         psi.ArgumentList.Add("/create");
@@ -6408,6 +6713,8 @@ namespace RoboBackupStudio.ViewModels
                         scheduleArg += $"{sdArg} /st {timeStr}";
                     }
 
+                    string errorOutput = "";
+
                     if (IsAdmin)
                     {
                         var oemEncoding = RobocopyCommandBuilder.GetSafeOemEncoding();
@@ -6449,7 +6756,11 @@ namespace RoboBackupStudio.ViewModels
                             psi.ArgumentList.Add("/rl"); psi.ArgumentList.Add("HIGHEST");
                         }
                         using Process? p = Process.Start(psi);
-                        p?.WaitForExit(5000);
+                        if (p != null)
+                        {
+                            errorOutput = p.StandardError.ReadToEnd();
+                            p.WaitForExit(7000);
+                        }
                     }
                     else
                     {
@@ -6469,13 +6780,31 @@ namespace RoboBackupStudio.ViewModels
                         };
 
                         using Process? p = Process.Start(psi);
-                        p?.WaitForExit(5000);
+                        p?.WaitForExit(8000);
                     }
+
+                    System.Threading.Thread.Sleep(400);
+                    string verifiedDetails = QuerySchtasksWithEncodingSafe(taskName);
+                    bool isActuallyRegistered = !string.IsNullOrWhiteSpace(verifiedDetails);
 
                     Application.Current?.Dispatcher?.Invoke(() =>
                     {
-                        MessageBox.Show($"작업 스케줄러(schtasks.exe)에 자동정리 작업이 성공적으로 등록되었습니다!\n\n작업 이름: {taskName}\n주기: {freqUpper}\n시작 날짜: {startDateStr}\n시간: {timeStr}\n대상 폴더: {CleanupFolderPath}", "자동정리 스케줄 등록 완료", MessageBoxButton.OK, MessageBoxImage.Information);
-                        Logs.Add($"[{DateTime.Now:HH:mm:ss}] [CLEANUP SCHEDULER] 자동정리 스케줄 {taskName} ({freqUpper} {startDateStr} {timeStr}) 등록 요청 완료.");
+                        if (isActuallyRegistered)
+                        {
+                            MessageBox.Show($"작업 스케줄러(schtasks.exe)에 자동정리 작업이 성공적으로 등록되었습니다!\n\n작업 이름: {taskName}\n주기: {freqUpper}\n시작 날짜: {startDateStr}\n시간: {timeStr}\n대상 폴더: {CleanupFolderPath}", "자동정리 스케줄 등록 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+                            Logs.Add($"[{DateTime.Now:HH:mm:ss}] [CLEANUP SCHEDULER] 자동정리 스케줄 {taskName} ({freqUpper} {startDateStr} {timeStr}) 등록 완료.");
+                        }
+                        else
+                        {
+                            string failMsg = "❌ 자동정리 작업 스케줄러 등록에 실패하였습니다.\n\n";
+                            if (!string.IsNullOrWhiteSpace(errorOutput))
+                                failMsg += $"오류 내용: {errorOutput.Trim()}\n\n";
+                            else
+                                failMsg += "원인: 관리자 권한(UAC) 승인이 취소되었거나 Windows 작업 스케줄러 정책에 의해 차단되었습니다.\n\n";
+                            failMsg += "상단 [관리자 권한으로 다시 시작] 후 다시 시도해주세요.";
+                            MessageBox.Show(failMsg, "자동정리 스케줄 등록 실패", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            Logs.Add($"[{DateTime.Now:HH:mm:ss}] [CLEANUP SCHEDULER] 자동정리 스케줄 {taskName} 등록 실패.");
+                        }
                         CheckCleanupTaskStatus();
                     });
                 }
@@ -6557,13 +6886,24 @@ namespace RoboBackupStudio.ViewModels
             SearchOption searchOption = CleanupIncludeSubdirs ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
             DirectoryInfo dir = new DirectoryInfo(CleanupFolderPath);
 
-            var files = dir.GetFiles(string.IsNullOrWhiteSpace(CleanupFilePattern) ? "*.*" : CleanupFilePattern, searchOption)
-                           .OrderBy(f => f.LastWriteTime).ToList();
+            var patterns = (string.IsNullOrWhiteSpace(CleanupFilePattern) ? "*.*" : CleanupFilePattern)
+                .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim().Trim('"', '\''))
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (patterns.Count == 0) patterns.Add("*.*");
+
+            var files = dir.GetFiles("*", searchOption)
+                           .Where(f => patterns.Any(pat => pat == "*.*" || pat == "*" ||
+                                System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pat, f.Name, ignoreCase: true)))
+                           .OrderBy(f => f.LastWriteTime)
+                           .ToList();
 
             if (CleanupType == "days")
             {
                 DateTime cutoffDate = DateTime.Now.AddDays(-CleanupDays);
-                results = files.Where(f => f.LastWriteTime < cutoffDate).ToList();
+                results = files.Where(f => f.LastWriteTime <= cutoffDate).ToList();
             }
             else if (CleanupType == "size")
             {
@@ -6830,9 +7170,22 @@ namespace RoboBackupStudio.ViewModels
 
         private void SetSampleNasPath()
         {
-            DestinationPath = @"\\192.168.0.100";
-            NasServerAddress = "192.168.0.100";
-            NasSharePath = @"\\192.168.0.100";
+            IsNasExpanderOpen = true;
+            if (!string.IsNullOrWhiteSpace(NasServerAddress))
+            {
+                string effective = GetEffectiveNasSharePath();
+                if (!string.IsNullOrWhiteSpace(effective))
+                {
+                    DestinationPath = effective.EndsWith(@"\") ? effective : effective + @"\";
+                    NasDiscoveryStatusText = $"🌐 입력된 NAS 경로({DestinationPath})를 백업 대상에 적용했습니다.";
+                    return;
+                }
+            }
+            NasDiscoveryStatusText = "🧭 가짜 IP 대신 실제 LAN NAS를 자동 탐색합니다. 검색 완료 후 목록에서 공유폴더를 클릭하세요.";
+            if (!IsScanningLanNas)
+            {
+                _ = DiscoverLanNasAsync();
+            }
         }
 
         private void ApplyNasOptimalFlags()
@@ -6872,8 +7225,13 @@ namespace RoboBackupStudio.ViewModels
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
+                        var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                        var errTask = Task.Run(() => proc.StandardError.ReadToEnd());
                         proc.WaitForExit(10000);
-                        string output = proc.StandardOutput.ReadToEnd();
+                        string output = outTask.GetAwaiter().GetResult();
+                        string errOut = errTask.GetAwaiter().GetResult();
+                        if (string.IsNullOrWhiteSpace(output) && !string.IsNullOrWhiteSpace(errOut))
+                            output = errOut;
 
                         Application.Current?.Dispatcher?.Invoke(() =>
                         {
@@ -7005,9 +7363,11 @@ namespace RoboBackupStudio.ViewModels
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
+                        var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                        var errTask = Task.Run(() => proc.StandardError.ReadToEnd());
                         proc.WaitForExit(15000);
-                        string output = proc.StandardOutput.ReadToEnd();
-                        string err = proc.StandardError.ReadToEnd();
+                        string output = outTask.GetAwaiter().GetResult();
+                        string err = errTask.GetAwaiter().GetResult();
 
                         Application.Current?.Dispatcher?.Invoke(() =>
                         {
@@ -7241,8 +7601,7 @@ namespace RoboBackupStudio.ViewModels
                             Arguments = "/list",
                             CreateNoWindow = true,
                             UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
+                            RedirectStandardOutput = true
                         };
                         using var procCmdkey = Process.Start(psiCmdkey);
                         if (procCmdkey != null)
@@ -7306,8 +7665,7 @@ namespace RoboBackupStudio.ViewModels
                             Arguments = "use",
                             CreateNoWindow = true,
                             UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
+                            RedirectStandardOutput = true
                         };
                         using var procNet = Process.Start(psiNet);
                         if (procNet != null)
@@ -7706,6 +8064,129 @@ namespace RoboBackupStudio.ViewModels
             {
                 return string.Compare(v1, v2, StringComparison.OrdinalIgnoreCase);
             }
+        }
+
+        // =========================================================================
+        // LAN NAS & SMB Shared Folder Auto-Discovery (v2.20.6)
+        // =========================================================================
+        public async Task DiscoverLanNasAsync()
+        {
+            if (IsScanningLanNas) return;
+            IsScanningLanNas = true;
+            NasDiscoveryStatusText = "🔎 로컬 서브넷(SMB 445), WS-Discovery, 활성 SMB 세션에서 NAS를 자동 탐색 중입니다...";
+            try
+            {
+                var result = await NasDiscoveryService.DiscoverLanNasAsync(NasUsername, NasPassword);
+                Application.Current?.Dispatcher?.Invoke(() =>
+                {
+                    DiscoveredNasHosts.Clear();
+                    foreach (var host in result.Hosts)
+                    {
+                        DiscoveredNasHosts.Add(host);
+                    }
+
+                    DiscoveredNasShares.Clear();
+                    foreach (var share in result.Shares)
+                    {
+                        DiscoveredNasShares.Add(share);
+                    }
+
+                    OnPropertyChanged(nameof(HasDiscoveredNasHosts));
+                    OnPropertyChanged(nameof(HasDiscoveredNasShares));
+                    NasDiscoveryStatusText = result.DiagnosticSummary;
+                    NasStatusMessage = $"NAS 탐색 완료 (서버 {result.Hosts.Count}대 · 공유 {result.Shares.Count}개)";
+                });
+
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 탐색] {result.DiagnosticSummary}");
+            }
+            catch (Exception ex)
+            {
+                NasDiscoveryStatusText = $"⚠️ NAS 탐색 중 오류 발생: {ex.Message}";
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 탐색 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsScanningLanNas = false;
+            }
+        }
+
+        public async Task EnumerateNasSharesForCurrentHostAsync()
+        {
+            if (IsScanningLanNas) return;
+            string host = !string.IsNullOrWhiteSpace(NasServerAddress)
+                ? NasServerAddress.Trim()
+                : ExtractServerFromUnc(GetEffectiveNasSharePath());
+
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                NasDiscoveryStatusText = "⚠️ 먼저 NAS 서버 IP/호스트명을 입력하거나 위에서 탐색된 NAS 장비를 선택해 주세요.";
+                return;
+            }
+
+            IsScanningLanNas = true;
+            NasDiscoveryStatusText = $"📂 [{host}]의 공유 폴더(NetShareEnum) 목록을 조회 중입니다...";
+            try
+            {
+                var enumResult = await NasDiscoveryService.EnumerateSharesAsync(host, NasUsername, NasPassword);
+                Application.Current?.Dispatcher?.Invoke(() =>
+                {
+                    DiscoveredNasShares.Clear();
+                    foreach (var share in enumResult.Shares)
+                    {
+                        DiscoveredNasShares.Add(share);
+                    }
+                    OnPropertyChanged(nameof(HasDiscoveredNasShares));
+                    NasDiscoveryStatusText = enumResult.Message;
+                });
+
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 공유 조회] {enumResult.Message}");
+            }
+            catch (Exception ex)
+            {
+                NasDiscoveryStatusText = $"⚠️ 공유 폴더 조회 오류: {ex.Message}";
+            }
+            finally
+            {
+                IsScanningLanNas = false;
+            }
+        }
+
+        private async Task SelectMainDiscoveredHostAsync(NasDiscoveryService.DiscoveredNasHost host)
+        {
+            if (host == null) return;
+            string primary = host.PrimaryAddress;
+            if (string.IsNullOrWhiteSpace(primary)) return;
+
+            NasServerAddress = primary;
+            if (host.Shares.Count > 0)
+            {
+                DiscoveredNasShares.Clear();
+                foreach (var sh in host.Shares)
+                {
+                    DiscoveredNasShares.Add(sh);
+                }
+                OnPropertyChanged(nameof(HasDiscoveredNasShares));
+                NasDiscoveryStatusText = $"✅ [{host.DisplayLabel}] 선택됨 — 아래 공유 폴더 {host.Shares.Count}개 중 백업 대상을 클릭하세요.";
+            }
+            else
+            {
+                await EnumerateNasSharesForCurrentHostAsync();
+            }
+        }
+
+        private void SelectMainDiscoveredShare(NasDiscoveryService.DiscoveredNasShare share)
+        {
+            if (share == null || string.IsNullOrWhiteSpace(share.FullUncPath)) return;
+
+            if (!string.IsNullOrWhiteSpace(share.ServerHost))
+            {
+                NasServerAddress = share.ServerHost;
+            }
+            NasSharePath = share.FullUncPath;
+            DestinationPath = share.FullUncPath;
+            NasDiscoveryStatusText = $"✅ 대상 폴더 적용 완료: {share.FullUncPath}";
+            NasStatusMessage = $"선택된 NAS 공유 적용: {share.FullUncPath}";
+            Logs.Add($"[{DateTime.Now:HH:mm:ss}] [NAS 탐색 적용] 백업 대상 경로 지정: {share.FullUncPath}");
         }
 
         #endregion
@@ -8357,7 +8838,6 @@ namespace RoboBackupStudio.ViewModels
                     IsMir = (DiffWizardMode == "mirror");
                     IsXo = (DiffWizardMode == "incremental");
                     Threads = DiffWizardThreads;
-                    IsMt16 = (DiffWizardThreads == 16);
                     break;
                 case "vss":
                     IsZb = true;
@@ -8397,7 +8877,7 @@ namespace RoboBackupStudio.ViewModels
 
         #endregion
 
-        #region Easy Backup Wizard (v2.12.0 & v2.20.5)
+        #region Easy Backup Wizard (v2.12.0 & v2.20.6)
 
         public ICommand OpenEasyWizardCommand { get; }
         public ICommand CloseEasyWizardCommand { get; }
@@ -8405,6 +8885,10 @@ namespace RoboBackupStudio.ViewModels
         public ICommand EasyWizardBrowseSourceCommand { get; }
         public ICommand EasyWizardBrowseTargetCommand { get; }
         public ICommand EasyWizardTestNasCommand { get; }
+        public ICommand EasyWizardDiscoverNasCommand { get; }
+        public ICommand EasyWizardEnumSharesCommand { get; }
+        public ICommand EasyWizardSelectDiscoveredHostCommand { get; }
+        public ICommand EasyWizardSelectDiscoveredShareCommand { get; }
         public ICommand EasyWizardNextStepCommand { get; }
         public ICommand EasyWizardPrevStepCommand { get; }
         public ICommand EasyWizardRunSimCommand { get; }
@@ -8480,6 +8964,10 @@ namespace RoboBackupStudio.ViewModels
                 OnPropertyChanged(nameof(PurposeArchiveBg));
                 OnPropertyChanged(nameof(PurposeArchiveBorder));
                 OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(IsEasyWizardLocalSectionVisible));
+                OnPropertyChanged(nameof(EasyStep2Title));
+                OnPropertyChanged(nameof(EasyStep2HeaderTitle));
+                OnPropertyChanged(nameof(EasyStep2HeaderDesc));
                 OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasSummaryText));
@@ -8515,7 +9003,7 @@ namespace RoboBackupStudio.ViewModels
         public string EasyWizardPurposeDesc => EasyWizardPurpose switch
         {
             "usb" => "USB나 외장하드의 FAT/exFAT 파일시스템 타임스탬프 차이를 방지(/FFT)하고 안정적인 증분 백업을 수행합니다.",
-            "nas" => "네트워크 지연 및 일시적 연결 끊김에 대비하여 1~2초 재시도 옵션과 백업 권한(/ZB)을 자동으로 적용합니다.",
+            "nas" => "① NAS 계정 입력·네트워크 탐색 ➔ ② 공유 폴더 사전 인증 연결 ➔ ③ 원본 폴더 지정 순서로 연결 실패 없이 백업을 구성합니다.",
             "mirror" => "원본과 대상 폴더를 100% 동일하게 유지합니다. 원본에서 지운 파일은 대상에서도 지워지므로 각별한 주의가 필요합니다.",
             "archive" => "대상 폴더의 기존 파일을 절대 삭제하지 않고, 새 파일과 변경된 파일만 안전하게 추가 복사합니다.",
             _ => ""
@@ -8530,6 +9018,10 @@ namespace RoboBackupStudio.ViewModels
                 _easyWizardSourcePath = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(IsEasyWizardLocalSectionVisible));
+                OnPropertyChanged(nameof(EasyStep2Title));
+                OnPropertyChanged(nameof(EasyStep2HeaderTitle));
+                OnPropertyChanged(nameof(EasyStep2HeaderDesc));
                 OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasSummaryText));
@@ -8549,6 +9041,10 @@ namespace RoboBackupStudio.ViewModels
                 _easyWizardTargetPath = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsEasyWizardNasSectionVisible));
+                OnPropertyChanged(nameof(IsEasyWizardLocalSectionVisible));
+                OnPropertyChanged(nameof(EasyStep2Title));
+                OnPropertyChanged(nameof(EasyStep2HeaderTitle));
+                OnPropertyChanged(nameof(EasyStep2HeaderDesc));
                 OnPropertyChanged(nameof(EasyWizardNasHostDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasShareDisplay));
                 OnPropertyChanged(nameof(EasyWizardNasSummaryText));
@@ -8567,12 +9063,20 @@ namespace RoboBackupStudio.ViewModels
         }
         public bool HasPathWarning => !string.IsNullOrEmpty(_easyWizardPathWarning);
 
-        // --- Easy Wizard NAS Pre-Authentication Properties (v2.20.5) ---
+        // --- Easy Wizard NAS Pre-Authentication Properties (v2.20.5 & v2.20.8 Entry Order) ---
         private static bool IsUncPathString(string? path)
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
             string trimmed = path.Trim();
             return trimmed.StartsWith(@"\\") || trimmed.StartsWith("//");
+        }
+
+        private static bool IsConfiguredUncSharePath(string? path)
+        {
+            if (!IsUncPathString(path)) return false;
+            string normalized = NormalizeUncSlashes(path);
+            var parts = normalized.TrimStart('\\').Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2;
         }
 
         private static string NormalizeUncSlashes(string? path)
@@ -8591,6 +9095,18 @@ namespace RoboBackupStudio.ViewModels
             EasyWizardPurpose == "nas" ||
             IsUncPathString(EasyWizardTargetPath) ||
             IsUncPathString(EasyWizardSourcePath);
+
+        public bool IsEasyWizardLocalSectionVisible => !IsEasyWizardNasSectionVisible;
+
+        public string EasyStep2Title => IsEasyWizardNasSectionVisible ? "2️⃣ NAS 연결·폴더" : "2️⃣ 폴더 지정";
+
+        public string EasyStep2HeaderTitle => IsEasyWizardNasSectionVisible
+            ? "① NAS 탐색·계정 사전 인증 ➔ ② 공유 폴더·원본 지정"
+            : "백업할 원본 폴더와 저장할 대상 폴더를 선택하세요.";
+
+        public string EasyStep2HeaderDesc => IsEasyWizardNasSectionVisible
+            ? "먼저 NAS 접속 아이디·비밀번호를 입력하고 네트워크 NAS/공유 폴더를 찾아 연결한 뒤, 아래 대상 공유 폴더와 PC 원본 폴더를 확정하세요."
+            : "동일 폴더 지정이나 하위 폴더 중복 지정을 자동 검사하여 데이터 유실을 사전 차단합니다.";
 
         public string EasyWizardNasHostDisplay
         {
@@ -8749,6 +9265,40 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
+        // --- Easy Wizard LAN NAS Discovery Properties (v2.20.6) ---
+        public ObservableCollection<NasDiscoveryService.DiscoveredNasHost> EasyWizardDiscoveredHosts { get; } = new ObservableCollection<NasDiscoveryService.DiscoveredNasHost>();
+        public ObservableCollection<NasDiscoveryService.DiscoveredNasShare> EasyWizardDiscoveredShares { get; } = new ObservableCollection<NasDiscoveryService.DiscoveredNasShare>();
+
+        private bool _easyWizardIsDiscoveringNas = false;
+        public bool EasyWizardIsDiscoveringNas
+        {
+            get => _easyWizardIsDiscoveringNas;
+            set
+            {
+                _easyWizardIsDiscoveringNas = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EasyWizardDiscoverButtonText));
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public string EasyWizardDiscoverButtonText => EasyWizardIsDiscoveringNas ? "⏳ 네트워크 NAS 스캔 중..." : "🔍 NAS·공유폴더 자동 찾기";
+        public bool HasEasyWizardDiscoveredHosts => EasyWizardDiscoveredHosts.Count > 0;
+        public bool HasEasyWizardDiscoveredShares => EasyWizardDiscoveredShares.Count > 0;
+
+        private string _easyWizardNasDiscoveryStatus = "";
+        public string EasyWizardNasDiscoveryStatus
+        {
+            get => _easyWizardNasDiscoveryStatus;
+            set
+            {
+                _easyWizardNasDiscoveryStatus = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasEasyWizardNasDiscoveryStatus));
+            }
+        }
+        public bool HasEasyWizardNasDiscoveryStatus => !string.IsNullOrWhiteSpace(_easyWizardNasDiscoveryStatus);
+
         private string _easyWizardMode = "incremental"; // "incremental", "mirror"
         public string EasyWizardMode
         {
@@ -8897,6 +9447,7 @@ namespace RoboBackupStudio.ViewModels
             EasyWizardNasStatusText = EasyWizardNasIsConnected
                 ? $"✅ 기존 NAS 연결 유지 중 ({EasyWizardNasShareDisplay})"
                 : "";
+            EasyWizardNasDiscoveryStatus = "";
             EasyWizardSimulationDone = false;
 
             ValidateEasyWizardPaths();
@@ -8926,10 +9477,11 @@ namespace RoboBackupStudio.ViewModels
                 EasyWizardFft = true;
                 if (!IsUncPathString(EasyWizardTargetPath))
                 {
-                    EasyWizardTargetPath = !string.IsNullOrWhiteSpace(NasSharePath) && IsUncPathString(NasSharePath)
+                    EasyWizardTargetPath = IsConfiguredUncSharePath(NasSharePath)
                         ? NasSharePath
-                        : @"\\192.168.0.100\Backup_Storage";
+                        : "";
                 }
+                EasyWizardNasDiscoveryStatus = "다음 단계에서 ① NAS 아이디/비밀번호 입력 ➔ ② [🔍 NAS·공유폴더 자동 찾기] 순으로 연결해 주세요.";
             }
             UpdateEasyWizardCommand();
         }
@@ -9063,9 +9615,7 @@ namespace RoboBackupStudio.ViewModels
                         {
                             FileName = "cmdkey.exe",
                             CreateNoWindow = true,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true
+                            UseShellExecute = false
                         };
                         cmdPsi.ArgumentList.Add($"/add:{server}");
                         cmdPsi.ArgumentList.Add($"/user:{username}");
@@ -9094,8 +9644,10 @@ namespace RoboBackupStudio.ViewModels
 
                         using var proc = Process.Start(psi);
                         if (proc == null) return (-1, "", "net.exe 프로세스를 시작할 수 없습니다.");
+                        var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                        var errTask = Task.Run(() => proc.StandardError.ReadToEnd());
                         proc.WaitForExit(15000);
-                        return (proc.ExitCode, proc.StandardOutput.ReadToEnd(), proc.StandardError.ReadToEnd());
+                        return (proc.ExitCode, outTask.GetAwaiter().GetResult(), errTask.GetAwaiter().GetResult());
                     }
 
                     void DeleteStaleSession(string target)
@@ -9296,6 +9848,114 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
+        private async Task EasyWizardDiscoverNasAsync()
+        {
+            if (EasyWizardIsDiscoveringNas) return;
+            EasyWizardIsDiscoveringNas = true;
+            EasyWizardNasDiscoveryStatus = "🔎 로컬 네트워크(SMB/445, WS-Discovery, 매핑 드라이브, 활성 세션)에서 NAS 위치와 공유 폴더를 탐색 중입니다...";
+            try
+            {
+                var result = await NasDiscoveryService.DiscoverLanNasAsync(EasyWizardNasUsername, EasyWizardNasPassword);
+                Application.Current?.Dispatcher?.Invoke(() =>
+                {
+                    EasyWizardDiscoveredHosts.Clear();
+                    foreach (var host in result.Hosts)
+                    {
+                        EasyWizardDiscoveredHosts.Add(host);
+                    }
+
+                    EasyWizardDiscoveredShares.Clear();
+                    foreach (var share in result.Shares)
+                    {
+                        EasyWizardDiscoveredShares.Add(share);
+                    }
+
+                    OnPropertyChanged(nameof(HasEasyWizardDiscoveredHosts));
+                    OnPropertyChanged(nameof(HasEasyWizardDiscoveredShares));
+                    EasyWizardNasDiscoveryStatus = result.DiagnosticSummary;
+                });
+
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [마법사 NAS 탐색] {result.DiagnosticSummary}");
+            }
+            catch (Exception ex)
+            {
+                EasyWizardNasDiscoveryStatus = $"⚠️ NAS 탐색 오류: {ex.Message}";
+            }
+            finally
+            {
+                EasyWizardIsDiscoveringNas = false;
+            }
+        }
+
+        private async Task EasyWizardEnumerateSharesForCurrentTargetAsync()
+        {
+            if (EasyWizardIsDiscoveringNas) return;
+            string host = ExtractServerFromUnc(GetEasyWizardUncPath());
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                EasyWizardNasDiscoveryStatus = "⚠️ 먼저 대상 폴더에 \\\\NAS_IP를 입력하거나 아래에서 탐지된 NAS 서버를 클릭해 주세요.";
+                return;
+            }
+
+            EasyWizardIsDiscoveringNas = true;
+            EasyWizardNasDiscoveryStatus = $"📂 [{host}] 서버의 공유 폴더 목록(NetShareEnum)을 조회 중입니다...";
+            try
+            {
+                var enumRes = await NasDiscoveryService.EnumerateSharesAsync(host, EasyWizardNasUsername, EasyWizardNasPassword);
+                Application.Current?.Dispatcher?.Invoke(() =>
+                {
+                    EasyWizardDiscoveredShares.Clear();
+                    foreach (var share in enumRes.Shares)
+                    {
+                        EasyWizardDiscoveredShares.Add(share);
+                    }
+                    OnPropertyChanged(nameof(HasEasyWizardDiscoveredShares));
+                    EasyWizardNasDiscoveryStatus = enumRes.Message;
+                });
+            }
+            catch (Exception ex)
+            {
+                EasyWizardNasDiscoveryStatus = $"⚠️ 공유 조회 오류: {ex.Message}";
+            }
+            finally
+            {
+                EasyWizardIsDiscoveringNas = false;
+            }
+        }
+
+        private async Task EasyWizardSelectDiscoveredHostAsync(NasDiscoveryService.DiscoveredNasHost host)
+        {
+            if (host == null) return;
+            string addr = host.PrimaryAddress;
+            if (string.IsNullOrWhiteSpace(addr)) return;
+
+            if (host.Shares.Count > 0)
+            {
+                EasyWizardDiscoveredShares.Clear();
+                foreach (var sh in host.Shares)
+                {
+                    EasyWizardDiscoveredShares.Add(sh);
+                }
+                OnPropertyChanged(nameof(HasEasyWizardDiscoveredShares));
+                EasyWizardTargetPath = host.Shares[0].FullUncPath;
+                EasyWizardNasDiscoveryStatus = $"✅ [{host.DisplayLabel}] 선택됨 — 공유 폴더 {host.Shares.Count}개 중 저장 위치를 선택하세요.";
+            }
+            else
+            {
+                EasyWizardTargetPath = $@"\\{addr}\";
+                await EasyWizardEnumerateSharesForCurrentTargetAsync();
+            }
+        }
+
+        private void EasyWizardSelectDiscoveredShare(NasDiscoveryService.DiscoveredNasShare share)
+        {
+            if (share == null || string.IsNullOrWhiteSpace(share.FullUncPath)) return;
+            EasyWizardTargetPath = share.FullUncPath;
+            EasyWizardNasHasError = false;
+            EasyWizardNasDiscoveryStatus = $"✅ 선택한 NAS 공유 폴더가 대상 경로에 적용되었습니다: {share.FullUncPath}";
+            Logs.Add($"[{DateTime.Now:HH:mm:ss}] [마법사 NAS 탐색] 대상 경로 선택: {share.FullUncPath}");
+        }
+
         private void ValidateEasyWizardPaths()
         {
             EasyWizardPathWarning = "";
@@ -9350,33 +10010,42 @@ namespace RoboBackupStudio.ViewModels
         {
             if (EasyWizardStep == 2)
             {
-                if (string.IsNullOrWhiteSpace(EasyWizardSourcePath) || string.IsNullOrWhiteSpace(EasyWizardTargetPath))
-                {
-                    MessageBox.Show("원본 폴더와 대상 폴더를 모두 입력하거나 선택해주세요.", "폴더 선택 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                if (!string.IsNullOrEmpty(EasyWizardPathWarning))
-                {
-                    var res = MessageBox.Show($"{EasyWizardPathWarning}\n\n이대로 계속 진행하시겠습니까?", "경고 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                    if (res != MessageBoxResult.Yes)
-                        return;
-                }
-
-                // [v2.20.5] NAS 백업 시 2단계에서 미리 자격 증명을 연동해 접속 폴더 미연결 현상 차단
                 if (IsEasyWizardNasSectionVisible)
                 {
                     string uncPath = GetEasyWizardUncPath();
                     if (string.IsNullOrWhiteSpace(uncPath) && EasyWizardPurpose == "nas")
                     {
-                        var nasPathRes = MessageBox.Show(
-                            "NAS 네트워크 백업을 선택하셨으나 대상 경로가 \\\\IP\\공유폴더 형태가 아닙니다.\n현재 입력된 로컬 경로로 그대로 진행하시겠습니까?",
-                            "NAS 경로 확인",
-                            MessageBoxButton.YesNo,
-                            MessageBoxImage.Question);
-                        if (nasPathRes != MessageBoxResult.Yes)
+                        if (!string.IsNullOrWhiteSpace(EasyWizardTargetPath) && !IsUncPathString(EasyWizardTargetPath))
+                        {
+                            var nasPathRes = MessageBox.Show(
+                                "NAS 네트워크 백업을 선택하셨으나 대상 경로가 \\\\IP\\공유폴더 형태가 아닙니다.\n현재 입력된 로컬 경로로 그대로 진행하시겠습니까?",
+                                "NAS 경로 확인",
+                                MessageBoxButton.YesNo,
+                                MessageBoxImage.Question);
+                            if (nasPathRes != MessageBoxResult.Yes)
+                                return;
+                        }
+                        else
+                        {
+                            MessageBox.Show("먼저 ① NAS 탐색/계정 인증 후 ② 저장할 NAS 공유 폴더(\\\\NAS_IP\\공유폴더)를 선택하거나 입력해 주세요.", "NAS 공유 폴더 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+                    }
+
+                    if (string.IsNullOrWhiteSpace(EasyWizardSourcePath))
+                    {
+                        MessageBox.Show("백업할 PC 원본 폴더를 입력하거나 선택해 주세요.", "원본 폴더 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+
+                    if (!string.IsNullOrEmpty(EasyWizardPathWarning))
+                    {
+                        var res = MessageBox.Show($"{EasyWizardPathWarning}\n\n이대로 계속 진행하시겠습니까?", "경고 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                        if (res != MessageBoxResult.Yes)
                             return;
                     }
-                    else if (!string.IsNullOrWhiteSpace(uncPath) && !EasyWizardNasIsConnected)
+
+                    if (!string.IsNullOrWhiteSpace(uncPath) && !EasyWizardNasIsConnected)
                     {
                         var (nasOk, nasMsg) = await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
                         if (!nasOk)
@@ -9391,12 +10060,30 @@ namespace RoboBackupStudio.ViewModels
                         }
                     }
                 }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(EasyWizardSourcePath) || string.IsNullOrWhiteSpace(EasyWizardTargetPath))
+                    {
+                        MessageBox.Show("원본 폴더와 대상 폴더를 모두 입력하거나 선택해주세요.", "폴더 선택 필요", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    if (!string.IsNullOrEmpty(EasyWizardPathWarning))
+                    {
+                        var res = MessageBox.Show($"{EasyWizardPathWarning}\n\n이대로 계속 진행하시겠습니까?", "경고 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                        if (res != MessageBoxResult.Yes)
+                            return;
+                    }
+                }
             }
 
             if (EasyWizardStep < 5)
             {
                 EasyWizardStep++;
-                if (EasyWizardStep == 4 && !EasyWizardSimulationDone)
+                if (EasyWizardStep == 2 && IsEasyWizardNasSectionVisible && EasyWizardDiscoveredHosts.Count == 0 && !EasyWizardIsDiscoveringNas)
+                {
+                    _ = EasyWizardDiscoverNasAsync();
+                }
+                else if (EasyWizardStep == 4 && !EasyWizardSimulationDone)
                 {
                     await RunEasyWizardSimulationAsync();
                 }
@@ -9404,7 +10091,7 @@ namespace RoboBackupStudio.ViewModels
             else if (EasyWizardStep == 5)
             {
                 // 5단계에서 [백업 지금 시작 ▶]을 누르면 즉시 라이브 러너로 전환하고 백업 개시
-                EasyWizardApplyAndStart();
+                await EasyWizardApplyAndStartAsync();
             }
         }
 
@@ -9511,7 +10198,6 @@ namespace RoboBackupStudio.ViewModels
                 IsXc = false; // /XC는 수정된 파일을 제외하므로 기본 증분 백업에서는 false여야 합니다
             }
             Threads = EasyWizardMultiThread ? 8 : 1;
-            IsMt16 = (Threads == 16);
             RetryCount = EasyWizardPreventLock ? 1 : 2;
             WaitTime = EasyWizardPreventLock ? 1 : 3;
             IsFft = EasyWizardFft;
@@ -9540,47 +10226,55 @@ namespace RoboBackupStudio.ViewModels
             UpdateCommand();
         }
 
-        private async void EasyWizardApplyAndStart()
+        private async Task EasyWizardApplyAndStartAsync()
         {
-            if (IsRobocopyRunning)
+            try
             {
-                var res = MessageBox.Show(
-                    "현재 이전 Robocopy 백업 작업이 아직 실행 중입니다.\n기존 작업을 중지하고 새 마법사 설정으로 즉시 다시 시작하시겠습니까?",
-                    "백업 작업 실행 중",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-
-                if (res == MessageBoxResult.Yes)
+                if (IsRobocopyRunning)
                 {
-                    StopRobocopy();
-                    await Task.Delay(600);
+                    var res = MessageBox.Show(
+                        "현재 이전 Robocopy 백업 작업이 아직 실행 중입니다.\n기존 작업을 중지하고 새 마법사 설정으로 즉시 다시 시작하시겠습니까?",
+                        "백업 작업 실행 중",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+
+                    if (res == MessageBoxResult.Yes)
+                    {
+                        StopRobocopy();
+                        await Task.Delay(600);
+                    }
+                    else
+                    {
+                        IsEasyWizardOpen = false;
+                        SelectedTabIndex = 1;
+                        return;
+                    }
+                }
+
+                // [v2.20.5] 실행 직전 NAS SMB 사전 연결 보장
+                if (IsEasyWizardNasSectionVisible && !string.IsNullOrWhiteSpace(GetEasyWizardUncPath()) && !string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+                {
+                    await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
+                }
+
+                ApplyWizardSettingsToMain();
+                IsEasyWizardOpen = false;
+                SelectedTabIndex = 1; // Live Runner tab
+
+                await Task.Delay(200);
+                if (StartBackupCommand.CanExecute(null))
+                {
+                    StartBackupCommand.Execute(null);
                 }
                 else
                 {
-                    IsEasyWizardOpen = false;
-                    SelectedTabIndex = 1;
-                    return;
+                    await RunRobocopyAsync();
                 }
             }
-
-            // [v2.20.5] 실행 직전 NAS SMB 사전 연결 보장
-            if (IsEasyWizardNasSectionVisible && !string.IsNullOrWhiteSpace(GetEasyWizardUncPath()) && !string.IsNullOrWhiteSpace(EasyWizardNasUsername))
+            catch (Exception ex)
             {
-                await EnsureEasyWizardNasConnectedAsync(showDialogOnResult: false);
-            }
-
-            ApplyWizardSettingsToMain();
-            IsEasyWizardOpen = false;
-            SelectedTabIndex = 1; // Live Runner tab
-
-            await Task.Delay(200);
-            if (StartBackupCommand.CanExecute(null))
-            {
-                StartBackupCommand.Execute(null);
-            }
-            else
-            {
-                await RunRobocopyAsync();
+                Logs.Add($"[{DateTime.Now:HH:mm:ss}] [마법사 시작 오류] {ex.Message}");
+                MessageBox.Show($"마법사 백업 시작 중 오류가 발생했습니다:\n{ex.Message}", "오류", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -10190,7 +10884,7 @@ namespace RoboBackupStudio.ViewModels
     }
 
     /// <summary>
-    /// 백업 프로필 자동 저장 스냅샷 DTO (v2.20.5 - %LocalAppData%\RoboBackupStudio\autosave_profile.json)
+    /// 백업 프로필 자동 저장 스냅샷 DTO (v2.20.8 - %LocalAppData%\RoboBackupStudio\autosave_profile.json)
     /// </summary>
     public class AutoSaveProfileSnapshot
     {

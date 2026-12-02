@@ -26,23 +26,17 @@ export function evaluateFileExclusions(files: ScannedFileInfo[], flags: Robocopy
 
     // 1. /XF Check (excludeFiles)
     if (flags.excludeFiles && flags.excludeFiles.length > 0) {
+      const nameLower = file.name.toLowerCase();
       for (const pattern of flags.excludeFiles) {
-        const p = pattern.trim().toLowerCase();
+        const p = pattern.trim().replace(/^["']|["']$/g, '').toLowerCase();
         if (!p) continue;
-        const nameLower = file.name.toLowerCase();
-        if (p.startsWith('*.')) {
-          const ext = p.substring(1);
-          if (nameLower.endsWith(ext)) {
-            isExcluded = true;
-            exclusionReason = `/XF 파일 확장자 (${pattern})`;
-            break;
-          }
-        } else if (p.startsWith('~$') && nameLower.startsWith('~$')) {
+        if (p.startsWith('~$') && nameLower.startsWith('~$')) {
           isExcluded = true;
           exclusionReason = `/XF 오피스 임시 파일 (${pattern})`;
           break;
-        } else if (p.includes('*')) {
-          const regex = new RegExp('^' + p.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$', 'i');
+        } else if (p.includes('*') || p.includes('?')) {
+          const escaped = p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+          const regex = new RegExp('^' + escaped + '$', 'i');
           if (regex.test(nameLower)) {
             isExcluded = true;
             exclusionReason = `/XF 와일드카드 (${pattern})`;
@@ -59,12 +53,24 @@ export function evaluateFileExclusions(files: ScannedFileInfo[], flags: Robocopy
     // 2. /XD Check (excludeDirs)
     if (!isExcluded && flags.excludeDirs && flags.excludeDirs.length > 0) {
       const relPathLower = file.relativePath.toLowerCase().replace(/\//g, '\\');
-      const dirParts = relPathLower.split('\\');
+      const dirParts = relPathLower.split('\\').filter(Boolean);
       const parentDirs = dirParts.slice(0, -1);
+      const parentRelPath = parentDirs.join('\\');
       for (const exDir of flags.excludeDirs) {
-        const d = exDir.trim().toLowerCase();
+        const d = exDir.trim().replace(/^["']|["']$/g, '').replace(/[\\/]+$/g, '').replace(/\//g, '\\').toLowerCase();
         if (!d) continue;
-        if (parentDirs.some(dir => dir === d || dir.endsWith(`\\${d}`) || dir.includes(d))) {
+        let matched = false;
+        if (d.includes('\\')) {
+          const cleanSub = d.replace(/^[\\/]+/, '');
+          matched = parentRelPath === cleanSub || parentRelPath.startsWith(cleanSub + '\\') || parentRelPath.endsWith('\\' + cleanSub) || parentRelPath.includes('\\' + cleanSub + '\\');
+        } else if (d.includes('*') || d.includes('?')) {
+          const escaped = d.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+          const regex = new RegExp('^' + escaped + '$', 'i');
+          matched = parentDirs.some(dir => regex.test(dir));
+        } else {
+          matched = parentDirs.some(dir => dir === d);
+        }
+        if (matched) {
           isExcluded = true;
           exclusionReason = `/XD 제외 디렉터리 (${exDir})`;
           break;
@@ -442,10 +448,15 @@ export function buildNetUseDisconnectCommand(sharePath: string): string {
 
 export function generateNasBatchScript(job: BackupJob, nasAuth?: { server: string; sharePath: string; username: string; password?: string; authMode: 'cmdkey' | 'net_use'; autoDisconnect: boolean }): string {
   const robocopyCmd = buildRobocopyCommand(job.sourcePath, job.targetPath, job.flags);
-  const share = extractUncShare(nasAuth?.sharePath || '') || extractUncShare(job.targetPath) || extractUncShare(job.sourcePath) || '\\\\YOUR_NAS_IP_OR_HOST\\SHARE_NAME';
-  const server = nasAuth?.server || extractUncServer(share) || extractUncServer(job.targetPath) || 'YOUR_NAS_IP_OR_HOST';
-  const user = nasAuth?.username || 'admin';
-  const pass = nasAuth?.password || 'YOUR_PASSWORD';
+  const rawShare = extractUncShare(nasAuth?.sharePath || '') || extractUncShare(job.targetPath) || extractUncShare(job.sourcePath) || '\\\\YOUR_NAS_IP_OR_HOST\\SHARE_NAME';
+  const share = rawShare.replace(/"/g, '');
+  const rawServer = nasAuth?.server || extractUncServer(share) || extractUncServer(job.targetPath) || 'YOUR_NAS_IP_OR_HOST';
+  const server = rawServer.replace(/"/g, '').trim();
+  const user = (nasAuth?.username || 'admin').replace(/"/g, '').trim();
+  const hasExplicitPass = Boolean(nasAuth?.password && nasAuth.password.length > 0);
+  const netUsePassArg = hasExplicitPass ? `"${nasAuth!.password!.replace(/"/g, '')}"` : '*';
+  const safeEchoServer = escapeBatchEcho(server);
+  const safeEchoShare = escapeBatchEcho(share);
 
   if (nasAuth?.authMode === 'cmdkey') {
     return `@echo off
@@ -453,12 +464,12 @@ chcp 65001 >nul
 echo ====================================================================
 echo [RoboBackup Studio] NAS Windows Credential Auto-Backup
 echo ====================================================================
-echo Target NAS Server: ${server}
+echo Target NAS Server: ${safeEchoServer}
 echo (Windows Credential Manager / cmdkey 자격 증명을 사용하여 인증합니다)
 echo.
 
 echo [*] Testing NAS Network Connectivity...
-ping -n 1 ${server} >nul 2>&1
+ping -n 1 "${server}" >nul 2>&1
 if %errorlevel% neq 0 (
     echo [WARNING] NAS Ping 응답이 없습니다. 방화벽 설정에 따라 정상일 수 있습니다.
 )
@@ -484,8 +495,8 @@ echo [RoboBackup Studio] NAS Network Session Auto-Backup (net use)
 echo ====================================================================
 echo.
 
-echo [1/3] Connecting SMB Session to NAS: ${share}...
-net use "${share}" "${pass}" /user:"${user}" /persistent:no
+echo [1/3] Connecting SMB Session to NAS: ${safeEchoShare}...
+net use "${share}" ${netUsePassArg} /user:"${user}" /persistent:no
 if %errorlevel% neq 0 (
     echo [ERROR] NAS 네트워크 연결 및 계정 인증 실패!
     echo 아이디 및 비밀번호를 확인하세요.
@@ -631,9 +642,11 @@ export function generateSchtasksCommand(job: BackupJob): string {
     scheduleArgs = `/sc ONLOGON`;
   }
 
-  const privs = job.schedule.runWithHighestPrivileges ? '/rl HIGHEST' : '';
+  const safeTaskName = taskName.replace(/["\r\n]/g, '').trim() || 'RoboBackup_AutoSync';
+  const escapedCmd = robocopyCmd.replace(/"/g, '\\"');
+  const privs = job.schedule.runWithHighestPrivileges ? ' /rl HIGHEST' : '';
 
-  return `schtasks /create /tn "${taskName}" /tr "cmd.exe /c ${robocopyCmd}" ${scheduleArgs} ${privs} /f`;
+  return `schtasks /create /tn "${safeTaskName}" /tr "cmd.exe /c ${escapedCmd}" ${scheduleArgs}${privs} /f`;
 }
 
 export function escapeXml(unsafe: string): string {
@@ -760,7 +773,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="RoboBackup Studio v2.20.5 - High Performance Robocopy Studio" Height="880" Width="1160"
+        Title="RoboBackup Studio v2.20.8 - High Performance Robocopy Studio" Height="880" Width="1160"
         Background="#0b0f19" Foreground="#f8fafc">
 
     <Window.DataContext>
@@ -828,7 +841,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
                             <TextBlock Text="RoboBackup" Foreground="#ffffff" FontSize="20" FontWeight="Bold"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v2.20.5" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="v2.20.8" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Windows High-Speed Robocopy GUI &amp; C# WPF Generator" Foreground="#94a3b8" FontSize="11"/>
@@ -1066,11 +1079,12 @@ namespace RoboBackupStudio.ViewModels
         public string CleanupType
         {
             get => _cleanupType;
-            set { _cleanupType = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsCleanupTypeDays)); OnPropertyChanged(nameof(IsCleanupTypeSize)); }
+            set { _cleanupType = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsCleanupTypeDays)); OnPropertyChanged(nameof(IsCleanupTypeSize)); OnPropertyChanged(nameof(IsCleanupTypeBoth)); }
         }
 
         public bool IsCleanupTypeDays => CleanupType == "days";
         public bool IsCleanupTypeSize => CleanupType == "size";
+        public bool IsCleanupTypeBoth => CleanupType == "both";
 
         public int CleanupDays
         {
@@ -1231,13 +1245,24 @@ namespace RoboBackupStudio.ViewModels
             SearchOption searchOption = CleanupIncludeSubdirs ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
             DirectoryInfo dir = new DirectoryInfo(CleanupFolderPath);
 
-            var files = dir.GetFiles(string.IsNullOrWhiteSpace(CleanupFilePattern) ? "*.*" : CleanupFilePattern, searchOption)
-                           .OrderBy(f => f.LastWriteTime).ToList();
+            var patterns = (string.IsNullOrWhiteSpace(CleanupFilePattern) ? "*.*" : CleanupFilePattern)
+                .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim().Trim('"', '\''))
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (patterns.Count == 0) patterns.Add("*.*");
+
+            var files = dir.GetFiles("*", searchOption)
+                           .Where(f => patterns.Any(pat => pat == "*.*" || pat == "*" ||
+                                System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pat, f.Name, ignoreCase: true)))
+                           .OrderBy(f => f.LastWriteTime)
+                           .ToList();
 
             if (CleanupType == "days")
             {
                 DateTime cutoffDate = DateTime.Now.AddDays(-CleanupDays);
-                results = files.Where(f => f.LastWriteTime < cutoffDate).ToList();
+                results = files.Where(f => f.LastWriteTime <= cutoffDate).ToList();
             }
             else if (CleanupType == "size")
             {
@@ -1250,6 +1275,27 @@ namespace RoboBackupStudio.ViewModels
                     long accumulatedPurge = 0;
 
                     foreach (var file in files)
+                    {
+                        if (accumulatedPurge >= bytesToPurge) break;
+                        results.Add(file);
+                        accumulatedPurge += file.Length;
+                    }
+                }
+            }
+            else if (CleanupType == "both")
+            {
+                DateTime cutoffDate = DateTime.Now.AddDays(-CleanupDays);
+                var expiredFiles = files.Where(f => f.LastWriteTime <= cutoffDate).ToList();
+                results.AddRange(expiredFiles);
+
+                var remainingFiles = files.Except(expiredFiles).OrderBy(f => f.LastWriteTime).ToList();
+                long remainingTotalBytes = remainingFiles.Sum(f => f.Length);
+                long targetMaxBytes = (long)(CleanupMaxGb * 1024 * 1024 * 1024);
+                if (remainingTotalBytes > targetMaxBytes)
+                {
+                    long bytesToPurge = remainingTotalBytes - targetMaxBytes;
+                    long accumulatedPurge = 0;
+                    foreach (var file in remainingFiles)
                     {
                         if (accumulatedPurge >= bytesToPurge) break;
                         results.Add(file);
@@ -1606,9 +1652,9 @@ namespace RoboBackupStudio
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>robocopy.ico</ApplicationIcon>
     <StartupObject>RoboBackupStudio.Program</StartupObject>
-    <Version>2.20.5</Version>
-    <AssemblyVersion>2.20.5.0</AssemblyVersion>
-    <FileVersion>2.20.5.0</FileVersion>
+    <Version>2.20.8</Version>
+    <AssemblyVersion>2.20.8.0</AssemblyVersion>
+    <FileVersion>2.20.8.0</FileVersion>
     <AssemblyTitle>RoboBackup Studio</AssemblyTitle>
     <Product>RoboBackup Studio - High Performance Robocopy GUI</Product>
     <Copyright>Copyright © 2026 AhBiYout</Copyright>
@@ -1647,11 +1693,11 @@ namespace RoboBackupStudio
 ; ====================================================================
 
 #define MyAppName "RoboBackup Studio"
-#define MyAppVersion "v2.20.5"
+#define MyAppVersion "v2.20.8"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "RoboBackupStudio.exe"
-#define MyAppOutputName "RoboBackupStudio_v2.20.5_Setup"
+#define MyAppOutputName "RoboBackupStudio_v2.20.8_Setup"
 
 [Setup]
 AppId={{8B237C9F-3F1E-4E2F-A5C0-9A2E12F3D9A1}}
@@ -1720,7 +1766,7 @@ cd /d "%~dp0"
 REM 1. Set Project Name and Default Version
 set "APP_NAME=RoboBackupStudio"
 set "PATCH_FILE=docs\\PATCH_NOTES.md"
-set "VERSION=v2.20.5"
+set "VERSION=v2.20.8"
 
 if exist "%PATCH_FILE%" (
     echo [*] Reading latest patch version from %PATCH_FILE%...
@@ -1859,7 +1905,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\\PATCH_NOTES.md"
-$Version = "v2.20.5"
+$Version = "v2.20.8"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile

@@ -1,6 +1,6 @@
 # RoboBackup Studio 순수 창작 코어 DLL & 안전성·보안 엔진 아키텍처 기술 명세서
 
-> **문서 버전**: v2.20.5  
+> **문서 버전**: v2.20.8  
 > **작성자 / 총괄 개발**: AhBiYout (블로그: [ahbiyoutvibe.blogspot.com](https://ahbiyoutvibe.blogspot.com/) | GitHub: [github.com/AhBiYout-all](https://github.com/AhBiYout-all))  
 > **네임스페이스**: `RoboBackupStudio.Core`  
 > **대상 플랫폼**: Windows 10 / 11 / Windows Server 2016~2025 (x64 / ARM64, .NET 8.0 `net8.0-windows`)
@@ -27,10 +27,11 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 │    ├─ C# WPF MVVM Presentation (MainWindow.xaml / MainViewModel.cs)              │
 │    └─ React 19 TypeScript Preview Studio (CoreDllStudio.tsx / App.tsx)            │
 ├───────────────────────────────────────────────────────────────────────────────────┤
-│  [3대 안전·보안 코어 엔진 (Safety & Command Hardening - v2.20.0+)]                  │
+│  [안전·보안 및 네트워크 탐색 코어 엔진 (Safety & Discovery - v2.20.0~v2.20.8)]     │
 │    ├─ RobocopyCommandBuilder.cs    : 중앙 명령줄 빌더, 후행 \ 보호 & 셸 이스케이프     │
 │    ├─ BackupSafetyValidator.cs     : 경로 가드레일(루트/시스템/재귀) & /L 드라이런    │
-│    └─ RobocopyExitCodeAnalyzer.cs  : 5-비트 종료코드 분해, 음수(-1) 차단 & 권장 조치  │
+│    ├─ RobocopyExitCodeAnalyzer.cs  : 5-비트 종료코드 분해, 음수(-1) 차단 & 권장 조치  │
+│    └─ NasDiscoveryService.cs       : LAN SMB/445·WS-Discovery·NetShareEnum NAS 탐지 │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  [6대 순수 창작 코어 DLL 엔진 (RoboBackupStudio.Core)]                               │
 │    ├─ [1] RoboDiffEngine.cs        : 초고속 파일 차이 사전 분석 & 바이트 예측 프리플라이트    │
@@ -57,8 +58,8 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 ### [1] RoboDiffEngine.cs — 초고속 파일 차이 사전 분석 & 바이트 예측 엔진
 - **역할**: Robocopy 실행 전 원본(Source) 디렉터리를 재귀 스캔하여 총 파일 수, 총 바이트 크기, 변경 여부를 미리 분석하고 GUI 진행률 바 및 ETA(남은 예상 시간) 산출의 기준 데이터를 제공합니다.
 - **동작 원리**:
-  1. `Directory.GetFiles` 및 다중 스레드 병렬 순회를 통해 파일 메타데이터(`FileInfo`, `Length`, `LastWriteTimeUtc`)를 고속 수집합니다.
-  2. Robocopy 플래그 규칙(`/XF`, `/XD`, `/MIN`, `/MAX`, `/XO`, `/XN`)을 자체 내장된 필터 엔진으로 사전 평가하여 제외될 파일을 미리 걸러냅니다.
+  1. `Directory.GetFiles` 및 다중 스레드 병렬 순회를 통해 파일 메타데이터(`FileInfo`, `Length`, `LastWriteTimeUtc`)를 고속 수집하고 `Path.GetRelativePath()`로 특수문자 포함 경로에서도 안전하게 상대 경로를 계산합니다.
+  2. Robocopy 플래그 규칙(`/XF`, `/XD`, `/MIN`, `/MAX`, `/XO`, `/XN`)을 자체 내장된 필터 엔진(`RoboDirectoryCrawler` 포함 `FileSystemName.MatchesSimpleExpression` 및 대소문자 무시 정확 일치)으로 사전 평가하여 제외될 파일을 미리 걸러냅니다.
   3. 스캔 완료 즉시 `EffectiveTotalBytes`와 `EffectiveTotalFiles`를 산출하여 MainViewModel에 바인딩합니다.
 
 ---
@@ -93,7 +94,7 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 ### [5] RoboTimeMachine.cs — NTFS 스마트 하드링크 기반 스냅샷 버전 보관소
 - **역할**: 매일 백업을 수행할 때 변경되지 않은 파일은 실제 용량을 중복 차지하지 않고 NTFS 하드링크(Hard Link)로 연결하고, 변경된 파일만 새로 복사하여 **테라바이트급 백업 스토리지 용량을 90% 이상 절감**합니다.
 - **동작 원리**:
-  1. 이전 백업본과 현재 백업본 간의 파일 해시/수정 시각을 비교합니다.
+  1. `Path.GetRelativePath()` 기반의 안전한 상대 경로 정규화 후 이전 백업본과 현재 백업본 간의 파일 해시/수정 시각을 비교합니다.
   2. 동일한 파일은 추가 디스크 공간을 소비하는 대신 `CreateHardLinkW` Win32 API를 호출하여 동일한 NTFS 클러스터를 가리키는 하드링크를 생성합니다.
   3. 사용자는 탐색기에서 마치 매일 전체 백업이 수행된 것처럼 완벽한 독립 폴더 구조를 조회할 수 있으면서도 실제 디스크 용량은 변경된 부분만 점유합니다.
 
@@ -108,7 +109,7 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 
 ---
 
-## 📌 3. 3대 안전·보안 코어 엔진 (Safety & Command Hardening - v2.20.0+)
+## 📌 3. 안전·보안 및 네트워크 탐색 코어 엔진 (Safety & Discovery - v2.20.0~v2.20.8)
 
 1. **`RobocopyCommandBuilder.cs`**:
    - UI(`UpdateCommand`)와 실행(`RunRobocopyAsync`), 시뮬레이션(`/L`), 배치 내보내기 전체가 동일한 중앙 명령 생성 로직을 공유합니다.
@@ -117,7 +118,9 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
    - `ValidatePaths()` 및 `IsDriveRootOrSystemFolder()`로 동일 경로, 자기 포함 재귀 루프, 드라이브 루트(`C:\`), OS 시스템 폴더에 대한 `/MIR` 및 자동정리 등록을 차단합니다.
    - `RunDryRunAsync()`로 실제 `robocopy.exe ... /L` 드라이런을 수행하여 `*EXTRA` 삭제 대상 수량·용량·미리보기 경로를 사전 산출합니다.
 3. **`RobocopyExitCodeAnalyzer.cs`**:
-   - `0~7` 정상 완료와 `-1`(강제 중지/오류) 및 `8+` 오류를 5-비트 플래그(`1`, `2`, `4`, `8`, `16`)로 분해하여 `SystemTrayNotifier`와 요약 HUD 모두 일관된 진단 결과를 제공합니다.
+   - `0~7` 정상 완료와 `-1`(강제 중지/오류) 및 `8+` 오류를 5-비트 플래그(`1`, `2`, `4`, `8`, `16`)로 분해하여 `SystemTrayNotifier`와 요약 HUD 모두 일관된 진단 결과를 제공합니다. (`v2.20.8`에서 24시간 이상 백업의 `(int)elapsed.TotalHours` 포맷도 보완)
+4. **`NasDiscoveryService.cs` (`v2.20.6~v2.20.8`)**:
+   - `WNetGetConnection`(`mpr.dll`), 활성 `net use` 세션, `cmdkey /list`, WS-Discovery UDP(`239.255.255.250:3702`, `CancellationTokenSource` 타임아웃 적용), ARP + 물리/기본 게이트웨이 어댑터 우선순위 기반 상위 3개 `/24` 서브넷 TCP 포트 `445` 병렬 스캔으로 LAN 내 NAS 장비를 자동 탐지합니다. Win32 `NetShareEnum`(`netapi32.dll`, `IPC$` 사전 인증 및 `net view` 폴백 포함)으로 정확한 `\\Host\Share` 목록을 반환하며, 메인 화면과 이지 마법사 모두 **계정 입력 → 자동 탐색/연결 → NAS 대상 지정 → PC 원본 확인** 순으로 진입합니다.
 
 ---
 
@@ -126,6 +129,6 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 1. **최소 외부 종속성 (BCL 중심 설계)**:
    - .NET 8.0 (`net8.0-windows`) 표준 BCL, Windows Native Win32 P/Invoke 및 공식 `System.ServiceProcess.ServiceController` 패키지만 사용하여 빌드 호환성을 보장합니다.
 2. **`build.bat` 자동 빌드 지원**:
-   - `build.bat` 실행 시 `docs/PATCH_NOTES.md` 최신 버전을 자동 파싱하여 단일 실행 파일(`publish/RoboBackupStudio_v2.20.5_Portable.exe`), 언팩 앱(`publish/app/`), Inno Setup 설치 패키지(`publish/RoboBackupStudio_v2.20.5_Setup.exe`)를 빌드합니다.
+   - `build.bat` 실행 시 `docs/PATCH_NOTES.md` 최신 버전을 자동 파싱하여 단일 실행 파일(`publish/RoboBackupStudio_v2.20.8_Portable.exe`), 언팩 앱(`publish/app/`), Inno Setup 설치 패키지(`publish/RoboBackupStudio_v2.20.8_Setup.exe`)를 빌드합니다.
 3. **최소 실행 권한**:
    - VSS 스냅샷 생성(`RoboVssProvider`), 방화벽 등록(`netsh`), 작업 스케줄러(`schtasks`) 및 NTFS 하드링크(`RoboTimeMachine`) 구동 시 관리자 권한(UAC 승인)이 권장되며 `app.manifest`에 `<requestedExecutionLevel level="requireAdministrator" />`로 선언되어 있습니다.

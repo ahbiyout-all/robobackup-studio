@@ -74,7 +74,6 @@ namespace RoboBackupStudio.Core
                     ? $"이전 스냅샷 발견: {Path.GetFileName(previousSnapshotDir)} (하드링크 차등 연결 준비)"
                     : "첫 번째 스냅샷 기준점 생성 중...");
 
-                var rootUri = new Uri(sourceDir.EndsWith("\\") ? sourceDir : sourceDir + "\\");
                 var allFiles = Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories);
                 result.TotalFilesCount = allFiles.Length;
 
@@ -87,8 +86,7 @@ namespace RoboBackupStudio.Core
 
                     result.VirtualSizeBytes += fileLen;
 
-                    string rel = rootUri.MakeRelativeUri(new Uri(srcFile)).ToString().Replace('/', '\\');
-                    rel = Uri.UnescapeDataString(rel);
+                    string rel = Path.GetRelativePath(sourceDir, srcFile);
                     string destFile = Path.Combine(newSnapshotDir, rel);
 
                     string? destDir = Path.GetDirectoryName(destFile);

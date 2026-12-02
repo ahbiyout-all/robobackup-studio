@@ -197,7 +197,6 @@ namespace RoboBackupStudio.Core
             var result = new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
             if (!Directory.Exists(rootPath)) return result;
 
-            var rootUri = new Uri(rootPath.EndsWith("\\") ? rootPath : rootPath + "\\");
             var dirQueue = new Queue<string>();
             dirQueue.Enqueue(rootPath);
 
@@ -212,9 +211,8 @@ namespace RoboBackupStudio.Core
                     foreach (var file in dirInfo.GetFiles())
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        string fullPath = file.FullName;
-                        string relative = rootUri.MakeRelativeUri(new Uri(fullPath)).ToString().Replace('/', '\\');
-                        result[Uri.UnescapeDataString(relative)] = new FileMeta
+                        string relative = Path.GetRelativePath(rootPath, file.FullName);
+                        result[relative] = new FileMeta
                         {
                             Length = file.Length,
                             LastWriteTime = file.LastWriteTime

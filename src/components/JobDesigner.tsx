@@ -240,17 +240,25 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const [nasExpandTrigger, setNasExpandTrigger] = useState<number>(0);
+
   const applyPreset = (preset: PresetProfile) => {
     setSelectedMasterPresetId(null);
     const isNasPreset = preset.id === 'nas_network';
     setCurrentJob((prev) => ({
       ...prev,
-      targetPath: isNasPreset && !isUncPath(prev.targetPath) ? '\\\\192.168.0.100\\' : (prev.targetPath.startsWith('\\\\') && !prev.targetPath.endsWith('\\') ? prev.targetPath + '\\' : prev.targetPath),
+      targetPath: isNasPreset && !isUncPath(prev.targetPath)
+        ? (prev.nasAuth?.sharePath && isUncPath(prev.nasAuth.sharePath) ? prev.nasAuth.sharePath : prev.targetPath)
+        : (prev.targetPath.startsWith('\\\\') && !prev.targetPath.endsWith('\\') ? prev.targetPath + '\\' : prev.targetPath),
       flags: {
         ...DEFAULT_FLAGS,
         ...preset.flags,
       },
     }));
+    if (isNasPreset) {
+      setNasExpandTrigger(t => t + 1);
+      setNasDesignerNotice('🧭 NAS 백업 진입 순서: ① 아래 NAS 패널에서 계정 입력 & [네트워크 NAS 자동 탐색] ➔ ② 공유 폴더 클릭 적용 ➔ ③ 대상 경로 확인 후 실행');
+    }
   };
 
   const applyMasterPreset = (master: typeof ADVANCED_MASTER_PRESETS[0]) => {
@@ -262,6 +270,10 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         ...master.flags,
       },
     }));
+    if (master.id === 'nas_safe') {
+      setNasExpandTrigger(t => t + 1);
+      setNasDesignerNotice('🧭 NAS 안정 동기화 순서: ① NAS 계정 입력·네트워크 탐색 ➔ ② 사전 연결 ➔ ③ 공유 폴더 적용');
+    }
   };
 
   const updateFlag = <K extends keyof RobocopyFlags>(key: K, value: RobocopyFlags[K]) => {
@@ -642,6 +654,14 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         )}
       </div>
 
+      {/* NAS Network Authentication & Discovery Assistant (Moved Above Dropzones for Proper NAS Entry Order) */}
+      <NasAuthManager
+        currentJob={currentJob}
+        setCurrentJob={setCurrentJob}
+        expandTrigger={nasExpandTrigger}
+        isNasPresetActive={selectedPresetId === 'nas_network' || selectedMasterPresetId === 'nas_safe'}
+      />
+
       {/* Main Drag & Drop Folder Dropzones */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         
@@ -751,9 +771,16 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  let nasAddress = currentJob.targetPath.startsWith('\\\\') 
-                    ? currentJob.targetPath 
-                    : (currentJob.nasAuth?.server ? `\\\\${currentJob.nasAuth.server}\\data\\` : '\\\\192.168.219.112\\data\\');
+                  let nasAddress = currentJob.targetPath.startsWith('\\\\')
+                    ? currentJob.targetPath
+                    : (currentJob.nasAuth?.sharePath || (currentJob.nasAuth?.server ? `\\\\${currentJob.nasAuth.server}\\` : ''));
+                  if (!nasAddress) {
+                    setNasPathDraft('\\\\');
+                    setIsNasPathEditorOpen(true);
+                    setNasDesignerNotice('상단 [NAS 자격 증명·자동 탐색]에서 NAS를 먼저 연결하거나 아래에 \\\\NAS_IP\\공유폴더 경로를 직접 입력해 주세요.');
+                    setTimeout(() => setNasDesignerNotice(null), 5000);
+                    return;
+                  }
                   if (nasAddress.startsWith('\\\\') && !nasAddress.endsWith('\\')) {
                     nasAddress += '\\';
                   }
@@ -762,7 +789,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
                   setTimeout(() => setNasDesignerNotice(null), 4000);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40 text-xs font-bold transition-colors flex items-center space-x-1"
-                title="NAS 네트워크 UNC 주소(\\192.168.219.112\data\)를 대상 폴더로 지정"
+                title="연결된 NAS 공유 폴더 UNC 주소(\\NAS-IP\Backup_Share\)를 대상 폴더로 지정"
               >
                 <span>🌐 NAS 주소 적용</span>
               </button>
@@ -770,17 +797,17 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  let defaultAddress = currentJob.targetPath.startsWith('\\\\') 
-                    ? currentJob.targetPath 
-                    : (currentJob.nasAuth?.server ? `\\\\${currentJob.nasAuth.server}\\data\\` : '\\\\192.168.219.112\\data\\');
-                  if (defaultAddress.startsWith('\\\\') && !defaultAddress.endsWith('\\')) {
+                  let defaultAddress = currentJob.targetPath.startsWith('\\\\')
+                    ? currentJob.targetPath
+                    : (currentJob.nasAuth?.sharePath || (currentJob.nasAuth?.server ? `\\\\${currentJob.nasAuth.server}\\` : '\\\\'));
+                  if (defaultAddress.startsWith('\\\\') && defaultAddress.length > 2 && !defaultAddress.endsWith('\\')) {
                     defaultAddress += '\\';
                   }
                   setNasPathDraft(defaultAddress);
                   setIsNasPathEditorOpen(prev => !prev);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-colors flex items-center space-x-1"
-                title="NAS 네트워크 주소(\\192.168.219.112\data\) 내의 백업 대상 폴더 선택 및 지정"
+                title="NAS 네트워크 주소(\\NAS-IP\Backup_Share\) 내의 백업 대상 폴더 선택 및 지정"
               >
                 <span>🌐 NAS 폴더 선택...</span>
               </button>
@@ -830,21 +857,28 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
                   type="text"
                   value={nasPathDraft}
                   onChange={(e) => setNasPathDraft(e.target.value)}
-                  placeholder="예: \\192.168.219.112\data\"
+                  placeholder="예: \\NAS-IP\Backup_Share\"
                   className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-emerald-300 focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   type="button"
                   onClick={() => {
                     if (nasPathDraft.trim()) {
-                      let formatted = nasPathDraft.trim();
+                      let formatted = nasPathDraft.trim().replace(/\//g, '\\');
                       if (!formatted.startsWith('\\\\')) {
                         formatted = '\\\\' + formatted.replace(/^[/\\]+/, '');
                       }
                       const parts = formatted.replace(/^\\\\/, '').split(/[\\/]/).filter(Boolean);
+                      if (parts.length === 0) {
+                        setNasDesignerNotice('NAS 서버 IP 또는 호스트명을 입력해 주세요. (예: \\\\NAS-IP\\Backup_Share\\)');
+                        return;
+                      }
                       if (parts.length === 1) {
-                        formatted = `\\\\${parts[0]}\\data\\`;
-                      } else if (!formatted.endsWith('\\')) {
+                        setNasPathDraft(`\\\\${parts[0]}\\`);
+                        setNasDesignerNotice(`서버 [${parts[0]}] 뒤의 공유 폴더 이름을 함께 입력해 주세요. (예: \\\\${parts[0]}\\Backup_Share\\)`);
+                        return;
+                      }
+                      if (!formatted.endsWith('\\')) {
                         formatted += '\\';
                       }
                       setCurrentJob(prev => ({ ...prev, targetPath: formatted }));
@@ -871,7 +905,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
                   setCurrentJob(prev => ({ ...prev, targetPath: val + '\\' }));
                 }
               }}
-              placeholder="예: D:\Backup_Storage\Projects 또는 \\\\192.168.219.112\\data\\"
+              placeholder="예: D:\Backup_Storage\Projects 또는 \\\\NAS-IP\\Backup_Share\\"
               className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 text-sm font-mono"
             />
             <div className="p-3 rounded-xl bg-slate-800/40 text-xs text-slate-400 flex items-center space-x-2">
@@ -1030,9 +1064,6 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
           )}
         </div>
       )}
-
-      {/* NAS Network Authentication Assistant */}
-      <NasAuthManager currentJob={currentJob} setCurrentJob={setCurrentJob} />
 
       {/* Robocopy Core Flags & Multithreading Section */}
       <div className="bg-slate-900/60 dark:bg-slate-900/80 p-5 rounded-2xl border border-slate-800 shadow-md space-y-4">

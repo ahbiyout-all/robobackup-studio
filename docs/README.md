@@ -26,16 +26,16 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
    - `schtasks.exe` CLI 자동 생성, 관리자 권한(`HIGHEST`), 정기 백업 & 자동정리 무인 실행
 
 6. [순수 창작 코어 DLL & 안전성 엔진 아키텍처 명세서](./CORE_DLL_ARCHITECTURE.md)
-   - RoboBackup Studio 고유의 6대 코어 모듈(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboVault`, `RoboTimeMachine`, `RoboBandwidthThrottler`) 및 3대 안전/보안 엔진(`RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`) 심층 설계 명세
+   - RoboBackup Studio 고유의 6대 코어 모듈(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboVault`, `RoboTimeMachine`, `RoboBandwidthThrottler`) 및 안전·탐색 엔진(`RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService`) 심층 설계 명세
 
 7. [패치 및 릴리즈 노트](./PATCH_NOTES.md)
-   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.20.5) 및 기능 변경 이력
+   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.20.8) 및 기능 변경 이력
 
 8. [오픈소스 라이선스 고지](./THIRD_PARTY_LICENSES.md)
    - MIT, Lucide Icons, OS 내장 유틸리티 및 개발자 정보
 
 9. **영문 자동 빌드 스크립트 (`build.bat`)**
-   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.20.5`)를 파싱하여 `RoboBackupStudio_v2.20.5_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.20.5_Setup.exe`) 자동 컴파일 및 패키징
+   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.20.8`)를 파싱하여 `RoboBackupStudio_v2.20.8_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.20.8_Setup.exe`) 자동 컴파일 및 패키징
 
 10. [구글 블로거 포스팅 가이드 - 작성 모드 (서식 있는 텍스트)](./GOOGLE_BLOGGER_COMPOSE_MODE.md)
     - 구글 블로거(Blogger / Blogspot) 시각적 편집기(작성 모드)에 바로 복사하여 붙여넣을 수 있는 마크다운 및 서식 문서
@@ -45,16 +45,17 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
 
 ---
 
-## 🚀 프로젝트 개요 (v2.20.5)
+## 🚀 프로젝트 개요 (v2.20.8)
 - **앱 이름**: RoboBackup Studio
 - **목적**: Windows 기본 내장 백업 유틸리티인 `Robocopy.exe`를 GUI 기반으로 시각화 및 제어하고, C# WPF MVVM 생산용 코드를 즉시 제공하며, 순수 창작 코어 모듈과 안전/보안 검증 엔진으로 무중단·초고속·무결점 백업을 실현하는 고성능 백업 스튜디오.
 - **주요 기능**:
   - **프로필 자동 저장 (`Auto-save settings`) & 프리셋 동기화**: `localStorage`(웹) 및 `%LocalAppData%\RoboBackupStudio\autosave_profile.json`(C# WPF, 테마·종료 플러시 포함) 기반 백업 프로필 주기적 자동 저장·복원 및 프리셋 상태 실시간 매칭
-  - **초보자 백업 마법사 (Easy Backup Wizard)**: 5단계 원클릭 가이드 설정, **NAS 아이디/패스워드 사전 SMB 인증**(`cmdkey` / `net use`), 실제 `/L` 시뮬레이션 및 무평문 배치 스크립트(`.bat`) 내보내기
-  - **안전성 및 보안 코어 엔진 (`Core/`)**:
-    - `RobocopyCommandBuilder`: 중앙 명령줄 조합, `/XF`/`/XD` 후행 역슬래시 보호, 배치/PowerShell 인젝션 이스케이프
+  - **초보자 백업 마법사 (Easy Backup Wizard)**: 5단계 원클릭 가이드 설정, **NAS 전용 진입 순서(① ID/PW · LAN NAS 탐색 · 사전 연결 ➔ ② NAS 대상 폴더 ➔ ③ PC 원본)**, **로컬 LAN NAS·공유폴더 자동 탐색**, **NAS 아이디/패스워드 사전 SMB 인증**(`cmdkey` / `net use`), 실제 `/L` 시뮬레이션 및 무평문 배치 스크립트(`.bat`) 내보내기
+  - **안전성·보안·탐색 코어 엔진 (`Core/`)**:
+    - `RobocopyCommandBuilder`: 중앙 명령줄 조합, `/XF`/`/XD` 후행 역슬래시 보호 및 정확한 필터 일치 평가, 배치/PowerShell 이스케이프
     - `BackupSafetyValidator`: 루트/시스템/자기포함 경로 차단 및 `/MIR` 실행 전 `/L` 삭제(*EXTRA) 사전 승인 모달
     - `RobocopyExitCodeAnalyzer`: 5-비트 종료코드 정밀 진단, 음수(`-1`) 실패 판별, 권장 조치 및 상태 색상 UI 바인딩
+    - `NasDiscoveryService`: 물리·게이트웨이 어댑터 우선순위 기반 SMB/445 · WS-Discovery(취소 타임아웃 적용) · 매핑 드라이브 · `NetShareEnum` NAS 위치 및 공유 폴더 자동 탐색
   - **🧩 6대 순수 창작 코어 DLL 모듈**:
     1. `RoboDiffEngine`: 사전 차이 분석 & 바이트 예측 프리플라이트
     2. `RoboVssProvider`: VSS 섀도 복사본 잠금 파일(Locked Files) 무중단 캡처 (`ArgumentList` & GUID 검증)

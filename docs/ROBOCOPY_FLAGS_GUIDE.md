@@ -1,4 +1,4 @@
-# Robocopy 종합 스위치, 사전 시뮬레이션(`/L`) 및 종료코드 레퍼런스 가이드 (v2.20.5)
+# Robocopy 종합 스위치, 사전 시뮬레이션(`/L`) 및 종료코드 레퍼런스 가이드 (v2.20.8)
 
 Robocopy(Robust File Copy)는 Windows에 기본 내장된 최고 성능의 파일 동기화 및 백업 CLI 유틸리티입니다. 
 RoboBackup Studio는 일반적인 기본 옵션부터 엔터프라이즈 서버 마이그레이션에 필요한 5대 카테고리 고급 명령어까지 GUI 환경에서 직관적으로 구성할 수 있습니다.
@@ -89,11 +89,11 @@ Robocopy 고급 옵션
 
 ---
 
-## 🛡️ 6. 사전 시뮬레이션(`/L`) & Robocopy 5-비트 종료코드 가이드 (v2.20.5)
+## 🛡️ 6. 사전 시뮬레이션(`/L`) & Robocopy 5-비트 종료코드 가이드 (v2.20.8)
 
-### 1) `/L` 드라이런 & `/MIR` 삭제 가드
+### 1) `/L` 드라이런, `/MIR` 삭제 가드 & 정밀 `/XF`/`/XD` 필터링
 - `/MIR`은 대상 폴더에만 존재하는 파일을 영구 삭제(`*EXTRA`)하므로, **RoboBackup Studio**는 실행 전 자동으로 `robocopy ... /L`을 선행하여 삭제 대상 수량·용량·미리보기 경로를 확인받습니다.
-- 경로 토큰에 공백이나 후행 역슬래시(`\` )가 포함된 경우 CLI 따옴표 이스케이프 깨짐(`\"`)을 방지하기 위해 `RobocopyCommandBuilder` 규칙으로 정규화됩니다.
+- 경로 토큰에 공백이나 후행 역슬래시(`\` )가 포함된 경우 CLI 따옴표 이스케이프 깨짐(`\"`)을 방지하기 위해 `RobocopyCommandBuilder` 규칙으로 정규화되며, `RoboDirectoryCrawler`(`FileSystemName.MatchesSimpleExpression`)와 웹 `evaluateFileExclusions()`/`crawlDirectoryStructure()` 모두 `/XF` 정규식 이스케이프 및 `/XD` 세그먼트·하위 경로·와일드카드 일치를 정확하게 평가합니다.
 
 ### 2) Robocopy 5-비트 종료코드(Exit Code) 해석표
 Robocopy는 일반 CLI와 달리 `0~7` 범위가 정상 완료이며, 음수(`-1`)나 `8` 이상은 오류입니다. 배치 스크립트에서도 반드시 **`if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7`** 조건으로 검사해야 합니다.

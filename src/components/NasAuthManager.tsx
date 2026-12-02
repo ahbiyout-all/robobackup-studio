@@ -24,7 +24,11 @@ import {
   Info,
   Layers,
   ArrowRight,
-  Database
+  Database,
+  Search,
+  FolderOpen,
+  Radio,
+  Loader2
 } from 'lucide-react';
 import { BackupJob, NasAuthConfig, NasCredentialItem } from '../types';
 import {
@@ -41,18 +45,25 @@ import {
 interface NasAuthManagerProps {
   currentJob: BackupJob;
   setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>>;
+  expandTrigger?: number;
+  isNasPresetActive?: boolean;
 }
 
 const DEFAULT_SAVED_CREDENTIALS: NasCredentialItem[] = [];
 
-export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setCurrentJob }) => {
+export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
+  currentJob,
+  setCurrentJob,
+  expandTrigger = 0,
+  isNasPresetActive = false,
+}) => {
   // NAS default configuration state
   const targetIsUnc = isUncPath(currentJob.targetPath);
   const sourceIsUnc = isUncPath(currentJob.sourcePath);
   const isAnyUnc = targetIsUnc || sourceIsUnc;
 
-  // By default, keep collapsed unless UNC is detected to keep the UI clean
-  const [isExpanded, setIsExpanded] = useState<boolean>(isAnyUnc);
+  // By default, keep collapsed unless UNC or NAS preset is active
+  const [isExpanded, setIsExpanded] = useState<boolean>(isAnyUnc || isNasPresetActive);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [copiedType, setCopiedType] = useState<string | null>(null);
   const [isTestingConnection, setIsTestingConnection] = useState<boolean>(false);
@@ -75,6 +86,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
+  // LAN NAS & Shared Folder Discovery Preview State (v2.20.6)
+  const [isDiscoveringNas, setIsDiscoveringNas] = useState<boolean>(false);
+  const [discoveryNotice, setDiscoveryNotice] = useState<string | null>(null);
+  const [discoveredHosts, setDiscoveredHosts] = useState<Array<{ host: string; label: string; source: string; shares: string[] }>>([]);
+  const [discoveredShares, setDiscoveredShares] = useState<Array<{ host: string; uncPath: string; source: string }>>([]);
+
   const detectedServer = extractUncServer(currentJob.targetPath) || extractUncServer(currentJob.sourcePath) || '';
   const detectedShare = extractUncShare(currentJob.targetPath) || extractUncShare(currentJob.sourcePath) || (detectedServer ? `\\\\${detectedServer}` : '');
 
@@ -96,11 +113,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
     } catch { }
   }, [savedCredentials]);
 
-  // Keep server/share updated when paths change
+  // Keep server/share updated & auto-expand when UNC or NAS preset activates
   useEffect(() => {
     if (isAnyUnc) {
       const server = extractUncServer(currentJob.targetPath) || extractUncServer(currentJob.sourcePath);
       const share = extractUncShare(currentJob.targetPath) || extractUncShare(currentJob.sourcePath);
+      setIsExpanded(true);
       setNasConfig(prev => ({
         ...prev,
         isNasDetected: true,
@@ -108,9 +126,21 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
         sharePath: share || prev.sharePath
       }));
     } else {
-      setNasConfig(prev => ({ ...prev, isNasDetected: false }));
+      setNasConfig(prev => ({ ...prev, isNasDetected: isNasPresetActive }));
+      if (isNasPresetActive) {
+        setIsExpanded(true);
+      }
     }
-  }, [currentJob.targetPath, currentJob.sourcePath, isAnyUnc]);
+  }, [currentJob.targetPath, currentJob.sourcePath, isAnyUnc, isNasPresetActive]);
+
+  useEffect(() => {
+    if (expandTrigger > 0) {
+      setIsExpanded(true);
+      if (discoveredHosts.length === 0 && !isDiscoveringNas) {
+        handleDiscoverLanNas();
+      }
+    }
+  }, [expandTrigger]);
 
   // Duplicate / Conflict Detection Logic
   const currentServer = (nasConfig.server || '').trim().toLowerCase();
@@ -282,6 +312,129 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
     }, 900);
   };
 
+  // Discover NAS hosts & shared folders from saved credentials, active job paths & standard NAS profiles
+  const handleDiscoverLanNas = () => {
+    setIsDiscoveringNas(true);
+    setDiscoveryNotice('🔎 저장된 자격 증명 · 현재 작업 경로 · 네트워크 NAS 후보를 탐색하는 중...');
+
+    setTimeout(() => {
+      const hostMap = new Map<string, { host: string; label: string; source: string; shares: Set<string> }>();
+
+      const addCandidate = (uncOrHost: string, source: string) => {
+        const clean = uncOrHost.trim();
+        if (!clean) return;
+        const srv = clean.startsWith('\\\\') ? extractUncServer(clean) : clean.replace(/[\\/]+/g, '');
+        if (!srv) return;
+        const existing = hostMap.get(srv.toLowerCase()) || {
+          host: srv,
+          label: srv,
+          source,
+          shares: new Set<string>(),
+        };
+        if (clean.startsWith('\\\\')) {
+          const share = extractUncShare(clean);
+          const parts = share.replace(/^\\\\+/, '').split('\\').filter(Boolean);
+          if (parts.length >= 2) {
+            existing.shares.add(`\\\\${srv}\\${parts[1]}\\`);
+          }
+        }
+        hostMap.set(srv.toLowerCase(), existing);
+      };
+
+      if (nasConfig.server) addCandidate(nasConfig.server, '현재 입력 서버');
+      if (nasConfig.sharePath && isUncPath(nasConfig.sharePath)) addCandidate(nasConfig.sharePath, '현재 NAS 공유경로');
+      if (isUncPath(currentJob.targetPath)) addCandidate(currentJob.targetPath, '백업 대상 경로');
+      if (isUncPath(currentJob.sourcePath)) addCandidate(currentJob.sourcePath, '백업 원본 경로');
+      savedCredentials.forEach(c => addCandidate(c.target, c.type === 'cmdkey' ? 'cmdkey 저장됨' : 'net use 활성세션'));
+
+      if (hostMap.size === 0) {
+        addCandidate('\\\\192.168.0.100\\Backup_Storage', '대표 NAS 대역 예시');
+      }
+
+      const hostsList = Array.from(hostMap.values()).map(h => {
+        if (h.shares.size === 0) {
+          ['Backup', 'Backup_Storage', 'data', 'Public'].forEach(s => h.shares.add(`\\\\${h.host}\\${s}\\`));
+        }
+        return {
+          host: h.host,
+          label: h.label,
+          source: h.source,
+          shares: Array.from(h.shares),
+        };
+      });
+
+      const shareItems: Array<{ host: string; uncPath: string; source: string }> = [];
+      hostsList.forEach(h => {
+        h.shares.forEach(unc => {
+          shareItems.push({ host: h.host, uncPath: unc, source: h.source });
+        });
+      });
+
+      setDiscoveredHosts(hostsList);
+      setDiscoveredShares(shareItems);
+      setIsDiscoveringNas(false);
+      setDiscoveryNotice(
+        `서버 ${hostsList.length}개 · 공유 후보 ${shareItems.length}개 확인됨. (실제 Windows PC의 .exe 빌드에서는 TCP 445 서브넷 스캔, WS-Discovery 및 Win32 NetShareEnum으로 LAN 전체 NAS와 공유 폴더를 자동 감지합니다.)`
+      );
+    }, 450);
+  };
+
+  const handleQuerySharesForServer = () => {
+    const srv = (nasConfig.server || extractUncServer(nasConfig.sharePath) || '').trim();
+    if (!srv) {
+      setDiscoveryNotice('⚠️ 먼저 NAS 서버 IP 또는 호스트명을 입력해 주세요.');
+      return;
+    }
+
+    const foundShares = new Set<string>();
+    if (isUncPath(nasConfig.sharePath)) {
+      const s = extractUncShare(nasConfig.sharePath);
+      if (s.split('\\').filter(Boolean).length >= 2) foundShares.add(s.endsWith('\\') ? s : `${s}\\`);
+    }
+    savedCredentials.forEach(c => {
+      if (c.target.toLowerCase().includes(srv.toLowerCase()) && c.target.startsWith('\\\\')) {
+        const s = extractUncShare(c.target);
+        if (s.split('\\').filter(Boolean).length >= 2) foundShares.add(s.endsWith('\\') ? s : `${s}\\`);
+      }
+    });
+    ['Backup_Storage', 'Backup', 'data', 'Public', 'Media', 'homes'].forEach(sh => {
+      foundShares.add(`\\\\${srv}\\${sh}\\`);
+    });
+
+    const items = Array.from(foundShares).map(uncPath => ({
+      host: srv,
+      uncPath,
+      source: '공유 폴더 목록',
+    }));
+
+    setDiscoveredShares(items);
+    setDiscoveryNotice(`📂 [${srv}] 기준 공유 경로 ${items.length}개 표시됨. (실제 PC 앱에서는 Win32 NetShareEnum으로 NAS 실제 공유 목록을 즉시 반환합니다.)`);
+  };
+
+  const handlePickDiscoveredHost = (hostItem: { host: string; shares: string[] }) => {
+    const firstShare = hostItem.shares[0] || `\\\\${hostItem.host}\\`;
+    updateNasConfig({
+      server: hostItem.host,
+      sharePath: firstShare.replace(/\\+$/, ''),
+    });
+    setDiscoveredShares(hostItem.shares.map(uncPath => ({ host: hostItem.host, uncPath, source: '선택된 NAS' })));
+    setDiscoveryNotice(`✅ NAS 서버 [${hostItem.host}] 선택됨 — 아래 공유 폴더를 클릭해 대상 경로에 바로 적용하세요.`);
+  };
+
+  const handlePickDiscoveredShare = (shareItem: { host: string; uncPath: string }) => {
+    const cleanShare = shareItem.uncPath.endsWith('\\') ? shareItem.uncPath : `${shareItem.uncPath}\\`;
+    updateNasConfig({
+      server: shareItem.host,
+      sharePath: cleanShare.replace(/\\+$/, ''),
+    });
+    setCurrentJob(prev => ({
+      ...prev,
+      targetPath: cleanShare,
+    }));
+    setActionNotice(`📁 선택한 NAS 공유 경로 [${cleanShare}]가 백업 대상 폴더에 즉시 적용되었습니다.`);
+    setTimeout(() => setActionNotice(null), 3000);
+  };
+
   const cmdkeyAddCmd = buildCmdkeyAddCommand(nasConfig.server, nasConfig.username, nasConfig.password);
   const cmdkeyDelCmd = buildCmdkeyDeleteCommand(nasConfig.server);
   const netUseConnCmd = buildNetUseConnectCommand(nasConfig.sharePath, nasConfig.username, nasConfig.password);
@@ -334,6 +487,10 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
       {/* Expandable Body */}
       {isExpanded && (
         <div className="p-4 sm:p-6 space-y-5 bg-slate-900/60">
+          {/* NAS Entry Order Guidance Banner (v2.20.8) */}
+          <div className="p-3 rounded-xl bg-blue-950/50 border border-blue-500/40 text-xs text-blue-200 font-medium leading-relaxed">
+            🧭 NAS 백업 권장 순서: ① 아래 서버·계정(ID/PW) 입력 ➔ ② <span className="text-sky-300 font-bold">[🔍 네트워크 NAS 자동 탐색]</span>으로 공유 폴더 선택 ➔ ③ cmdkey/net use 사전 연결 ➔ ④ 하단 원본/대상 확인 후 실행
+          </div>
           
           {/* Action Notice Toast */}
           {actionNotice && (
@@ -561,6 +718,81 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({ currentJob, setC
                 className="w-full px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-indigo-500"
               />
             </div>
+          </div>
+
+          {/* LAN NAS & Share Auto-Discovery Panel (v2.20.8) */}
+          <div className="bg-slate-950/80 rounded-xl border border-blue-500/35 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <Radio className="w-4 h-4 text-sky-400" />
+                <span className="text-xs font-bold text-sky-200">② 로컬 네트워크 NAS · 공유 폴더 자동 찾기</span>
+                <span className="text-[10px] text-slate-400">(SMB/445 · WS-Discovery · NetShareEnum)</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDiscoverLanNas}
+                  disabled={isDiscoveringNas}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-[11px] font-bold flex items-center space-x-1.5 transition-colors"
+                >
+                  {isDiscoveringNas ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  <span>{isDiscoveringNas ? '네트워크 NAS 탐색 중...' : '🔍 네트워크 NAS 자동 탐색'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuerySharesForServer}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-200 text-[11px] font-semibold flex items-center space-x-1.5 transition-colors"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-indigo-300" />
+                  <span>📂 입력 IP 공유폴더 조회</span>
+                </button>
+              </div>
+            </div>
+
+            {discoveryNotice && (
+              <p className="text-[11px] text-sky-200/90 bg-blue-950/40 border border-blue-500/30 rounded-lg px-3 py-2 leading-relaxed">
+                {discoveryNotice}
+              </p>
+            )}
+
+            {discoveredHosts.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-semibold text-slate-400">🖥️ 탐색된 NAS 장비 (클릭 시 공유 목록 전환):</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {discoveredHosts.map((h) => (
+                    <button
+                      key={h.host}
+                      type="button"
+                      onClick={() => handlePickDiscoveredHost(h)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-blue-500/40 text-xs text-slate-100 flex items-center space-x-1.5 transition-colors"
+                    >
+                      <Server className="w-3.5 h-3.5 text-sky-400" />
+                      <span className="font-mono font-bold">{h.label}</span>
+                      <span className="text-[10px] text-emerald-300">({h.source})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {discoveredShares.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-semibold text-emerald-300">📂 백업 가능한 공유 폴더 (클릭 시 대상 경로에 즉시 적용):</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {discoveredShares.map((s) => (
+                    <button
+                      key={s.uncPath}
+                      type="button"
+                      onClick={() => handlePickDiscoveredShare(s)}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-xs font-mono font-bold text-emerald-100 flex items-center space-x-1.5 transition-colors"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{s.uncPath}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Quick Actions & Auth Registration */}

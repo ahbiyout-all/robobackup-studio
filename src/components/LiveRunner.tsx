@@ -152,13 +152,23 @@ export const crawlDirectoryStructure = (
     const rawParts = file.relativePath.split(/\\|\//);
     const dirParts = rawParts.slice(0, rawParts.length - 1);
 
-    // Check if any segment is excluded by /XD
-    const isExcluded = dirParts.some((part) =>
-      excludeDirPatterns.some((pat) => {
-        const clean = pat.replace(/\*/g, '').trim().toLowerCase();
-        return clean && part.toLowerCase().includes(clean);
-      })
-    );
+    const parentRelPath = dirParts.filter(Boolean).join('\\').toLowerCase();
+
+    // Check if any segment or relative subpath is excluded by /XD
+    const isExcluded = excludeDirPatterns.some((pat) => {
+      const clean = pat.trim().replace(/^["']|["']$/g, '').replace(/[\\/]+$/g, '').replace(/\//g, '\\').toLowerCase();
+      if (!clean) return false;
+      if (clean.includes('\\')) {
+        const cleanSub = clean.replace(/^[\\/]+/, '');
+        return parentRelPath === cleanSub || parentRelPath.startsWith(cleanSub + '\\') || parentRelPath.endsWith('\\' + cleanSub) || parentRelPath.includes('\\' + cleanSub + '\\');
+      }
+      if (clean.includes('*') || clean.includes('?')) {
+        const escaped = clean.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+        const regex = new RegExp('^' + escaped + '$', 'i');
+        return dirParts.some((part) => regex.test(part));
+      }
+      return dirParts.some((part) => part.toLowerCase() === clean);
+    });
 
     if (isExcluded) continue;
 
@@ -907,7 +917,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.20.5]
+[RoboBackup Studio v2.20.8]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
@@ -933,7 +943,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.20.5
+제품명: RoboBackup Studio v2.20.8
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]

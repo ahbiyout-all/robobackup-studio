@@ -1,4 +1,4 @@
-# Windows 작업 스케줄러 & 백그라운드 서비스 자동화 가이드 (v2.20.5)
+# Windows 작업 스케줄러 & 백그라운드 서비스 자동화 가이드 (v2.20.8)
 
 RoboBackup Studio는 Windows OS 내장 **작업 스케줄러 (`schtasks.exe`)** 및 **Windows 서비스 (`RoboBackupService`)**를 완벽하게 활용하여 앱 실행 여부와 무관하게 백업 및 아카이브 정리 작업을 무인으로 자동 실행합니다.
 사용자 지정 작업 이름(Task Name) 다중 관리, 매시간(`HOURLY`)·매일·매주·매월 스케줄링, 로케일 안전 시작일(`/sd`), 실패 큐 격리(`Queue\Failed`)를 모두 지원합니다.
@@ -22,12 +22,12 @@ schtasks /create /tn "RoboBackupStudio_AutoSync" /tr "cmd.exe /c robocopy \"C:\S
 
 ---
 
-## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · Windows 서비스 큐 (v2.20.5)
+## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · Windows 서비스 큐 (v2.20.8)
 
 1. **음수 종료코드 오판 방지**:
    - 생성되는 모든 `.bat` 스크립트(이지 마법사/스케줄러/서비스 큐/NAS 배치 포함)는 `buildRobocopyCommand` 및 `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7` 조건을 사용하여 `-1`(실행 실패/중단)이 정상 완료(`exit /b 0`)로 처리되지 않도록 차단합니다.
-2. **작업명 안전 정규화 & 일관 폴백 (`RoboBackup_AutoSync`)**:
-   - `resolveScheduleTaskName()` 중앙 헬퍼를 통해 `schtasks` CLI, XML 내보내기, `.bat` 내보내기 및 작업 등록 목록 모두 사용자 지정 `taskName` 미입력 시 영숫자 필터링 후 순수 비영문 프로필명에도 `RoboBackup_AutoSync`로 일관되게 폴백합니다.
+2. **작업명 안전 정규화·따옴표 이스케이프 & 사후 검증 (`RoboBackup_AutoSync`)**:
+   - `resolveScheduleTaskName()` 중앙 헬퍼 및 `generateSchtasksCommand()` 내부 따옴표·작업명 이스케이프를 적용하며, `RegisterCleanupTaskAsync`는 등록 직후 `QuerySchtasksWithEncodingSafe` 조회로 실제 스케줄러 등록 성공 여부와 진단 메시지를 확인합니다.
 3. **VSS 자동 스냅샷 연동 (`setlocal enabledelayedexpansion`)**:
    - 서비스/스케줄러 배치에 VSS 자동 스냅샷을 활성화하면 `vssadmin create shadow` 출력을 한국어(`섀도 복사본 ID`)·영문(`Shadow Copy ID`) 모두 파싱한 뒤 임시 심볼릭 링크(`mklink /d`)를 통해 복사를 수행하고 종료 시 즉시 `rmdir` 및 `vssadmin delete shadows`로 자원을 회수합니다.
 4. **Windows 서비스 실패 큐 격리 (`Queue\Failed`)**:
@@ -50,7 +50,7 @@ schtasks /create /tn "RoboBackupStudio_AutoSync" /tr "cmd.exe /c robocopy \"C:\S
 
 ## 4. 오래된 파일 자동정리 스케줄러 등록 (Auto Cleanup Scheduler)
 
-지정된 보관 기간(N일) 또는 용량 한계치(N GB)를 초과하는 백업/아카이브 파일을 Windows 작업 스케줄러가 정기적으로 무인 삭제하도록 예약합니다. (드라이브 루트 `C:\` 및 Windows 시스템 폴더는 C# `BackupSafetyValidator.IsDriveRootOrSystemFolder()`와 React `isDangerousCleanupPath()` 양쪽에서 자동정리 스캔·내보내기·등록이 원천 차단되며, PowerShell 명령은 `-LiteralPath`와 작은따옴표/XML 이스케이프로 보호됩니다.)
+지정된 보관 기간(N일), 용량 한계치(N GB) 또는 복합(`Both`) 조건을 초과하는 백업/아카이브 파일을 Windows 작업 스케줄러가 정기적으로 무인 삭제하도록 예약합니다. (드라이브 루트 `C:\` 및 Windows 시스템 폴더는 C# `BackupSafetyValidator.IsDriveRootOrSystemFolder()`와 React `isDangerousCleanupPath()` 양쪽에서 자동정리 스캔·내보내기·등록이 원천 차단되며, 쉼표/세미콜론 다중 와일드카드 필터 및 `-LiteralPath`·작은따옴표/XML 이스케이프가 적용됩니다.)
 
 ### 1) 기간 기준 자동정리 (예: 30일 경과 파일 매주 일요일 새벽 4시 자동 삭제):
 ```cmd
