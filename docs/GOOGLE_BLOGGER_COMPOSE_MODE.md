@@ -1,4 +1,4 @@
-# [v2.20.8] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
+# [v2.20.9] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
 
 ## 🚀 고성능 Robocopy 엔진과 모던 UI의 만남
 RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기반으로 한 하이 퍼포먼스 백업 관리 솔루션입니다. 복잡한 명령줄 대신 직관적인 GUI를 통해 서버급 백업 인프라를 구축하고, 클릭 한 번으로 실제 작동하는 **C# WPF MVVM 소스 코드**까지 생성해주는 독보적인 개발 도구입니다.
@@ -17,7 +17,8 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 
 ---
 
-## 📢 최신 업데이트 내용 (v2.20.8)
+## 📢 최신 업데이트 내용 (v2.20.9)
+- **Windows .NET Release 빌드 무결성 핫픽스 & `IsTee` 지원 강화**: `NasDiscoveryService.CollectCmdkeyTargets` 람다 폐기 변수 충돌(`CS1503`), `RobocopyCommandOptions.IsTee`(`/TEE`) 누락(`CS0117`), `ParseSummaryReport` `RawExitCode` 속성 참조(`CS1061`)를 일괄 수정해 .NET 8 Release 빌드 0-Error 무결성을 확보했습니다.
 - **자아성찰(Deep Audit) 코어·파이프·필터 안정성 전면 개선 (`Core/`, `ViewModels/MainViewModel.cs`, `src/`)**: `NasDiscoveryService` 물리·게이트웨이 어댑터 우선순위 탐색, `Path.GetRelativePath` 특수문자 경로 안전화, `cmdkey`/`net use`/`schtasks` 병렬 stdout/stderr 파이프 읽기로 멈춤 현상 예방, `RegisterCleanupTaskAsync` 사후 조회 검증 및 `/XF`·`/XD`·자동정리 다중 패턴 일치 정확도 보강
 - **NAS 백업 진입 순서 최적화 (`MainWindow.xaml`, `EasyBackupWizardModal.tsx`, `JobDesigner.tsx`)**: NAS 프리셋/마법사 선택 시 가짜 IP 주입 없이 **① NAS 아이디·패스워드 입력 및 로컬 LAN NAS·공유폴더 자동 탐색/사전 연결 → ② 백업 대상 NAS 공유폴더 → ③ PC 원본 폴더** 순서로 자동 전환·확장되어 미연결 및 권한 오류 원천 차단
 - **초보자 안심 마법사 NAS 사전 인증(아이디/패스워드) & 안전 가드레일 (`Core/`)**: 마법사/실행 직전 `cmdkey`/`net use` SMB 세션 자동 선행 연결(1219 세션 충돌 정리 포함), `RunRobocopyAsync()` 재진입 가드, `/MIR` 실행 전 `/L` 드라이런 `*EXTRA` 삭제 확인 모달, 5-비트 종료코드 정밀 분석 및 프로필 자동 저장(`Auto-save settings`) 완벽 지원
@@ -38,7 +39,7 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📋 버전 및 시스템 정보
-- **최신 버전**: v2.20.8 Stable
+- **최신 버전**: v2.20.9 Stable
 - **출시 일자**: 2026-12-02
 - **권장 사양**: Windows 10/11, Windows Server 2016 이상 (x64)
 - **필수 환경**: .NET 8.0 / .NET 10.0 (인스톨러에 포함되어 자동 설치)
@@ -53,6 +54,7 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📜 전체 업데이트 히스토리 (기능 개선 중심)
+- **[v2.20.9]** Windows .NET Release 빌드 컴파일 오류(`CS1503`, `CS1061`, `CS0117`) 핫픽스 및 `IsTee` 지원 보강
 - **[v2.20.8]** 자아성찰(Deep Audit) 코어 어댑터 우선순위·`Path.GetRelativePath`·프로세스 파이프 병렬 읽기·`/XF`/`/XD`/다중패턴 정밀화 및 `docs/` 전면 최신화
 - **[v2.20.7]** NAS 백업 진입 순서 최적화 (① 계정(ID/PW)·NAS 위치 자동 탐색·사전 연결 → ② 대상 NAS 공유폴더 → ③ PC 원본 폴더) 및 메인/마법사 동선 동기화
 - **[v2.20.6]** 로컬 LAN NAS 자동 탐색(SMB/445 · WS-Discovery · 매핑 드라이브) 및 Win32 `NetShareEnum` 공유 폴더 자동 조회·원클릭 적용 구현 (`Core/NasDiscoveryService.cs`)

@@ -917,7 +917,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.20.8]
+[RoboBackup Studio v2.20.9]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
@@ -943,7 +943,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.20.8
+제품명: RoboBackup Studio v2.20.9
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]

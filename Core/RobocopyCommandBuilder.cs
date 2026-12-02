@@ -61,6 +61,7 @@ namespace RoboBackupStudio.Core
             public string ExcludedFiles { get; init; } = string.Empty;
             public string ExcludedDirs { get; init; } = string.Empty;
             public bool IsListOnly { get; init; }
+            public bool IsTee { get; init; }
         }
 
         /// <summary>
@@ -231,6 +232,11 @@ namespace RoboBackupStudio.Core
                 {
                     sb.Append(" /XD ").Append(string.Join(" ", dirs));
                 }
+            }
+
+            if (options.IsTee)
+            {
+                sb.Append(" /TEE");
             }
 
             if (options.IsListOnly)

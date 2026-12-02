@@ -150,7 +150,7 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.8)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.9)
 
 1. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8`, `MainViewModel.cs`)**:
    - `SaveNasCredentialAsync`, `ConnectNetUseAsync`, `AuthenticateSmbShareAsync`, `RegisterCleanupTaskAsync` 등 모든 외부 CLI 실행에서 `WaitForExit` 전 `Task.Run` 병렬 stdout/stderr 읽기 및 미사용 파이프 제거를 적용해 버퍼 가득 참으로 인한 멈춤 현상을 예방합니다.

@@ -25,7 +25,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.20.8 - High Performance Robocopy GUI & Reliability Audit)
+    /// RoboBackup Studio MainViewModel (v2.20.9 - High Performance Robocopy GUI & Reliability Audit)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public class MainViewModel : ViewModelBase
@@ -2005,7 +2005,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.20.8";
+            return "v2.20.9";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -5545,7 +5545,7 @@ namespace RoboBackupStudio.ViewModels
                 if (isCancelled)
                 {
                     var cancelAnalysis = RobocopyExitCodeAnalyzer.Analyze(-1, isCancelled: true);
-                    report.ExitCode = cancelAnalysis.ExitCode;
+                    report.ExitCode = cancelAnalysis.RawExitCode;
                     report.ExitCodeTitle = cancelAnalysis.Title;
                     report.ExitCodeDescription = $"동기화 작업이 사용자에 의해 중간에 강제 중지되었습니다. 중지 시점까지 총 {liveFilesCopied:N0}개 파일({formattedBytes})이 안전하게 전송 및 동기화되었습니다.";
                     report.ExitCodeBadgeColor = cancelAnalysis.BadgeColor;

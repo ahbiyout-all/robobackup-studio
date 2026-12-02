@@ -429,7 +429,7 @@ export const CoreDllWizardModal: React.FC<CoreDllWizardModalProps> = ({
               <div className="flex items-center space-x-2">
                 <h3 className="font-bold text-white text-base">코어 DLL 모듈별 기능 사용 마법사</h3>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
-                  v2.20.8 Core Wizard
+                  v2.20.9 Core Wizard
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">

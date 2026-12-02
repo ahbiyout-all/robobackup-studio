@@ -1,5 +1,18 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.20.9] - 2026-12-02
+### 🔧 Windows .NET Release 빌드 컴파일 오류(`CS1503`, `CS1061`, `CS0117`) 핫픽스
+1. **`Core/NasDiscoveryService.cs` (`CS1503` 수정)**:
+   - `CollectCmdkeyTargets`의 `hostMap.GetOrAdd(key, _ => new DiscoveredNasHost { ... IPAddress.TryParse(server, out _) ... })` 내부에서 람다 매개변수 `_`(`string`)가 `out _` 폐기 변수를 섀도잉(shadowing)하여 발생하던 `cannot convert from 'out string' to 'out System.Net.IPAddress?'` 컴파일 오류를 해결했습니다(`isIpAddress` 사전 판별 + `_key` 람다 매개변수 명시).
+2. **`Core/RobocopyCommandBuilder.cs` (`CS0117` 수정)**:
+   - `RobocopyCommandOptions`에 `public bool IsTee { get; init; }` 속성을 추가하고 `BuildArguments()`에서 `if (options.IsTee) sb.Append(" /TEE");`를 생성하도록 보완해 이지 백업 마법사(`UpdateEasyWizardCommand`)가 정상 컴파일되도록 수정했습니다.
+3. **`ViewModels/MainViewModel.cs` (`CS1061` 수정)**:
+   - `ParseSummaryReport()`의 취소(`isCancelled`) 분기에서 존재하지 않던 `cancelAnalysis.ExitCode` 참조를 `ExitCodeAnalysis`의 실제 속성인 `cancelAnalysis.RawExitCode`로 교정했습니다.
+4. **버전 메타데이터 & 기술 문서 일괄 동기화 (`v2.20.9`)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 전체 문서를 `v2.20.9` 기준으로 최신화했습니다.
+
+---
+
 ## 📌 [v2.20.8] - 2026-12-02
 ### 🔍 자아성찰(Deep Audit) 코어·프로세스 파이프·필터·NAS·템플릿 정합성 결함 수정 & `docs/` 전면 최신화
 1. **C# 코어 엔진 정밀도 및 네트워크 안정성 개선 (`Core/`)**:

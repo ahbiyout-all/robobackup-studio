@@ -29,13 +29,13 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
    - RoboBackup Studio 고유의 6대 코어 모듈(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboVault`, `RoboTimeMachine`, `RoboBandwidthThrottler`) 및 안전·탐색 엔진(`RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService`) 심층 설계 명세
 
 7. [패치 및 릴리즈 노트](./PATCH_NOTES.md)
-   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.20.8) 및 기능 변경 이력
+   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.20.9) 및 기능 변경 이력
 
 8. [오픈소스 라이선스 고지](./THIRD_PARTY_LICENSES.md)
    - MIT, Lucide Icons, OS 내장 유틸리티 및 개발자 정보
 
 9. **영문 자동 빌드 스크립트 (`build.bat`)**
-   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.20.8`)를 파싱하여 `RoboBackupStudio_v2.20.8_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.20.8_Setup.exe`) 자동 컴파일 및 패키징
+   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.20.9`)를 파싱하여 `RoboBackupStudio_v2.20.9_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.20.9_Setup.exe`) 자동 컴파일 및 패키징
 
 10. [구글 블로거 포스팅 가이드 - 작성 모드 (서식 있는 텍스트)](./GOOGLE_BLOGGER_COMPOSE_MODE.md)
     - 구글 블로거(Blogger / Blogspot) 시각적 편집기(작성 모드)에 바로 복사하여 붙여넣을 수 있는 마크다운 및 서식 문서
@@ -45,7 +45,7 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
 
 ---
 
-## 🚀 프로젝트 개요 (v2.20.8)
+## 🚀 프로젝트 개요 (v2.20.9)
 - **앱 이름**: RoboBackup Studio
 - **목적**: Windows 기본 내장 백업 유틸리티인 `Robocopy.exe`를 GUI 기반으로 시각화 및 제어하고, C# WPF MVVM 생산용 코드를 즉시 제공하며, 순수 창작 코어 모듈과 안전/보안 검증 엔진으로 무중단·초고속·무결점 백업을 실현하는 고성능 백업 스튜디오.
 - **주요 기능**:

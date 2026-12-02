@@ -153,7 +153,7 @@
 <div class="rb-container">
     <!-- Header -->
     <div class="rb-header">
-        <span class="rb-version-badge">v2.20.8 STABLE</span>
+        <span class="rb-version-badge">v2.20.9 STABLE</span>
         <h1>RoboBackup Studio</h1>
         <p>Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 솔루션</p>
     </div>
@@ -190,9 +190,10 @@
         </div>
 
         <!-- Recent Updates -->
-        <h2 class="rb-section-title">📢 최신 업데이트 (v2.20.8)</h2>
+        <h2 class="rb-section-title">📢 최신 업데이트 (v2.20.9)</h2>
         <div class="rb-update-box">
             <ul style="margin: 0; padding-left: 20px;">
+                <li><strong>Windows .NET 8 Release 빌드 무결성 핫픽스:</strong> <code>NasDiscoveryService</code> 람다 폐기 변수 충돌(<code>CS1503</code>), <code>RobocopyCommandOptions.IsTee</code> 누락(<code>CS0117</code>), <code>ParseSummaryReport</code> <code>RawExitCode</code> 참조(<code>CS1061</code>)를 일괄 해결</li>
                 <li><strong>자아성찰(Deep Audit) 코어·파이프·필터 안정성 전면 강화:</strong> <code>NasDiscoveryService</code> 물리·게이트웨이 어댑터 우선 탐색, <code>Path.GetRelativePath</code> 전환, <code>cmdkey</code>/<code>net use</code>/<code>schtasks</code> 병렬 파이프 읽기로 멈춤 예방, <code>/XF</code>·<code>/XD</code>·자동정리 다중 패턴 일치 정확도 개선</li>
                 <li><strong>NAS 백업 진입 순서 최적화:</strong> 가짜 IP 주입 없이 NAS 프리셋·이지 마법사 진입 시 <strong>① 계정(ID/PW) 입력 및 로컬 LAN NAS·공유폴더 자동 탐색/사전 연결 → ② 백업 대상 NAS 공유폴더 → ③ PC 원본 폴더</strong> 순으로 자동 전환·확장</li>
                 <li><strong>초보자 안심 마법사 NAS 사전 인증·안전 가드레일:</strong> <code>cmdkey</code>/<code>net use</code> SMB 세션 선행 연결(1219 충돌 정리), <code>RunRobocopyAsync()</code> 재진입 가드, <code>/MIR</code> 실행 전 <code>/L</code> 삭제 사전검증 및 <code>Auto-save settings</code> 영구 프로필 저장 지원</li>
@@ -214,7 +215,7 @@
         <h2 class="rb-section-title">📊 버전 정보</h2>
         <table class="rb-info-table">
             <tr><th>제품명</th><td>RoboBackup Studio</td></tr>
-            <tr><th>현재 버전</th><td>v2.20.8 Stable</td></tr>
+            <tr><th>현재 버전</th><td>v2.20.9 Stable</td></tr>
             <tr><th>출시일</th><td>2026-12-02</td></tr>
             <tr><th>개발자</th><td>AhBiYout</td></tr>
         </table>
@@ -238,6 +239,7 @@
         <!-- Full Update History -->
         <h2 class="rb-section-title">📜 전체 업데이트 기록 (주요 기능)</h2>
         <div class="rb-history-list">
+            <div class="rb-history-item"><span class="rb-history-tag">v2.20.9</span> Windows .NET 8 Release 빌드 오류(CS1503·CS1061·CS0117) 핫픽스 및 RobocopyCommandOptions.IsTee 지원 보강</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.20.8</span> 자아성찰(Deep Audit) 코어 어댑터 우선순위·Path.GetRelativePath·프로세스 파이프 병렬 읽기·/XF·/XD·다중패턴 정밀화 및 전체 문서 최신화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.20.7</span> NAS 백업 진입 순서 최적화 (① 계정·NAS 위치 탐색·연결 ➔ ② 대상 NAS 공유폴더 ➔ ③ PC 원본 폴더) 및 메인/마법사 동선 동기화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.20.6</span> 로컬 LAN NAS 자동 탐색(SMB/445 · WS-Discovery · 매핑 드라이브) 및 Win32 NetShareEnum 공유 폴더 자동 조회·원클릭 지정 구현</div>

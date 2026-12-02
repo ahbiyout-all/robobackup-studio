@@ -1,4 +1,4 @@
-# Windows 작업 스케줄러 & 백그라운드 서비스 자동화 가이드 (v2.20.8)
+# Windows 작업 스케줄러 & 백그라운드 서비스 자동화 가이드 (v2.20.9)
 
 RoboBackup Studio는 Windows OS 내장 **작업 스케줄러 (`schtasks.exe`)** 및 **Windows 서비스 (`RoboBackupService`)**를 완벽하게 활용하여 앱 실행 여부와 무관하게 백업 및 아카이브 정리 작업을 무인으로 자동 실행합니다.
 사용자 지정 작업 이름(Task Name) 다중 관리, 매시간(`HOURLY`)·매일·매주·매월 스케줄링, 로케일 안전 시작일(`/sd`), 실패 큐 격리(`Queue\Failed`)를 모두 지원합니다.
@@ -22,7 +22,7 @@ schtasks /create /tn "RoboBackupStudio_AutoSync" /tr "cmd.exe /c robocopy \"C:\S
 
 ---
 
-## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · Windows 서비스 큐 (v2.20.8)
+## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · Windows 서비스 큐 (v2.20.9)
 
 1. **음수 종료코드 오판 방지**:
    - 생성되는 모든 `.bat` 스크립트(이지 마법사/스케줄러/서비스 큐/NAS 배치 포함)는 `buildRobocopyCommand` 및 `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7` 조건을 사용하여 `-1`(실행 실패/중단)이 정상 완료(`exit /b 0`)로 처리되지 않도록 차단합니다.

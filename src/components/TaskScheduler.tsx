@@ -81,7 +81,7 @@ export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCur
   const [isServiceAutoVssEnabled, setIsServiceAutoVssEnabled] = useState(false);
   const [serviceStatus, setServiceStatus] = useState<'running' | 'stopped' | 'not_installed'>('stopped');
   const [isFirewallRegistered, setIsFirewallRegistered] = useState(true);
-  const firewallRuleBaseName = 'RoboBackup Studio v2.20.8';
+  const firewallRuleBaseName = 'RoboBackup Studio v2.20.9';
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
 
   // System Tray & Background Notification States (v2.17.0)
@@ -1380,7 +1380,7 @@ exit /b %RC_EXIT%
                     <div>로그온 모드: 사용자 로그온 여부와 관계없이 실행 (대화형 비활성)</div>
                     <div>마지막 실행 시간: {selectedTask.lastRunTime}</div>
                     <div>마지막 결과: {selectedTask.lastResult}</div>
-                    <div>작성자: RoboBackup Studio (v2.20.8)</div>
+                    <div>작성자: RoboBackup Studio (v2.20.9)</div>
                     <div>작업 실행: cmd.exe /c "C:\ProgramData\RoboBackupStudio\tasks\{selectedTask.taskName}_runner.bat"</div>
                     <div>예약 유형: {selectedTask.frequency.toUpperCase()} ({selectedTask.timeInfo})</div>
                   </div>

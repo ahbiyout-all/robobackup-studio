@@ -4,11 +4,17 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.20.8 (2026-12-02)
+- **최신 릴리즈 버전**: v2.20.9 (2026-12-02)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-02] - [v2.20.9] Windows .NET Release 빌드 오류(`CS1503`, `CS1061`, `CS0117`) 긴급 핫픽스
+- **`Core/NasDiscoveryService.cs` (`CS1503`)**: `CollectCmdkeyTargets` 내 `GetOrAdd(key, _ => ...)` 람다 매개변수 `_`가 `IPAddress.TryParse(..., out _)` 폐기 문법과 충돌하던 컴파일 오류를 `isIpAddress` 사전 계산 및 `_key` 파라미터 분리로 수정.
+- **`Core/RobocopyCommandBuilder.cs` (`CS0117`)**: `RobocopyCommandOptions.IsTee` 속성 및 `BuildArguments` `/TEE` 출력 지원 추가로 `UpdateEasyWizardCommand` 컴파일 오류 해결.
+- **`ViewModels/MainViewModel.cs` (`CS1061`)**: `ParseSummaryReport` 내 `cancelAnalysis.ExitCode`를 `cancelAnalysis.RawExitCode`로 교정.
+- **프로젝트 메타데이터 & `docs/` 일괄 동기화 (`v2.20.9`)**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `src/`, `README.md` 및 `docs/` 최신화.
 
 ### [2026-12-02] - [v2.20.8] 자아성찰(Deep Audit) 코어·파이프·필터·템플릿 결함 일괄 수정 & `docs/` 전면 최신화
 - **C# 코어 엔진 정밀도·안정성 개선 (`Core/`)**: `NasDiscoveryService` 물리/게이트웨이 어댑터 우선순위(상위 3개 서브넷)·WS-Discovery `CancellationTokenSource` 타임아웃 적용, `RoboDiffEngine`/`RoboTimeMachine` `Path.GetRelativePath` 전환, `SystemTrayNotifier` `(int)elapsed.TotalHours` 장기 경과 시간 보정, `RoboDirectoryCrawler` `FileSystemName.MatchesSimpleExpression` `/XD` 필터 정확 일치 개선.

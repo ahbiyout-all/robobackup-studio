@@ -692,13 +692,14 @@ namespace RoboBackupStudio.Core
                             server.Contains("SSO_", StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        string resolvedIp = IPAddress.TryParse(server, out _) ? server : TryQuickResolveIp(server);
+                        bool isIpAddress = IPAddress.TryParse(server, out _);
+                        string resolvedIp = isIpAddress ? server : TryQuickResolveIp(server);
                         string key = !string.IsNullOrEmpty(resolvedIp) ? resolvedIp : server;
 
-                        hostMap.GetOrAdd(key, _ => new DiscoveredNasHost
+                        hostMap.GetOrAdd(key, _key => new DiscoveredNasHost
                         {
                             IpAddress = resolvedIp,
-                            HostName = IPAddress.TryParse(server, out _) ? "" : server,
+                            HostName = isIpAddress ? "" : server,
                             DiscoverySource = "Windows 자격 증명 (cmdkey)"
                         });
                     }
