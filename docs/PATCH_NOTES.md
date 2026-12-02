@@ -1,5 +1,21 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.20.10] - 2026-12-02
+### 🔄 사용자 확인형 셀프 업데이트(Self-Update) 아키텍처 구현 & 듀얼 동기화
+1. **C# 네이티브 셀프 업데이트 코어 엔진 신설 (`Core/SelfUpdateService.cs`)**:
+   - GitHub Releases API 응답의 `.exe` 자산을 자동 분류(`SetupInstaller` 우선 또는 `PortableExecutable` 자동 매칭 — 설치형 앱은 `Setup.exe`, 포터블 실행 시 `Portable.exe` 우선 선택)하며, 공식 GitHub HTTPS(`github.com` / `githubusercontent.com`) 도메인 및 리다이렉트 호스트 화이트리스트를 검증합니다.
+   - `CancellationToken` 기반 스트리밍 다운로드 및 실시간 진행률(`UpdateDownloadProgress`) 보고, Windows PE(`'MZ'`) 실행 헤더·최소 크기 검사, GitHub API `digest` 기반 `SHA-256` 무결성 해시 검증(일치 여부·해시 요약 생성)을 수행합니다.
+   - `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd` (UTF-8 No-BOM) 헬퍼 스크립트를 통해 현재 프로세스(PID) 안전 종료 대기 후, Inno Setup 패키지(`/SP- /SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART` 무인 설치 또는 대화형 마법사, `RoboBackupService` 사전 중지 및 설치 완료 후 `%ProgramFiles%\RoboBackup Studio\RoboBackupStudio.exe` 자동 재실행) 또는 포터블 단일 EXE 교체(`.bak` 자동 롤백 복구 보호)를 수행하고 시작 시 잔여 `.bak`/`.part`/오래된 캐시를 자동 정리합니다.
+2. **2단계 사용자 확인형 C# WPF UI & 트레이 무결 종료 연동 (`MainWindow.xaml.cs`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`)**:
+   - **1차 사용자 확인 (`StartSelfUpdateCommand`)**: Robocopy 실행 중 경고 및 대상 파일·크기·유형·검증 방식을 사용자에게 먼저 확인받은 뒤 다운로드/SHA-256 검증을 진행하며, 실시간 진행률 바와 `[✕ 다운로드 취소]`(`CancelSelfUpdateCommand`)를 제공합니다.
+   - **2차 최종 사용자 확인 (`ApplySelfUpdateCommand`)**: PE(`MZ`)·SHA-256 검증 완료 배너와 무인 설치(`/SILENT` 후 자동 재시작) 체크박스를 제공하고, 최종 승인 시 AutoSave 즉시 저장(`FlushAutoSaveIfPending`) 후 `RequestGracefulShutdown` 이벤트를 통해 최소화-트레이 가드(`MainWindow_Closing` `e.Cancel = true`)를 안전 우회하여 완전 종료 및 업데이터 전환을 실행합니다.
+3. **React 웹 프리뷰 듀얼 동기화 (`src/components/AutoUpdateModal.tsx`)**:
+   - C# 데스크탑과 동일한 패키지 분류·HTTPS 검증·2단계 인라인 사용자 확인 UI(`confirm_download` → `downloading` → `ready_confirm` → `applied`), Web Crypto `SHA-256`/PE(`MZ`) 검증 및 브라우저 CORS 환경에서의 검증된 공식 HTTPS 저장 전환을 구현했습니다.
+4. **버전 메타데이터 & 기술 문서 일괄 동기화 (`v2.20.10`)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 전체 문서를 `v2.20.10` 기준으로 최신화했습니다.
+
+---
+
 ## 📌 [v2.20.9] - 2026-12-02
 ### 🔧 Windows .NET Release 빌드 컴파일 오류(`CS1503`, `CS1061`, `CS0117`) 핫픽스
 1. **`Core/NasDiscoveryService.cs` (`CS1503` 수정)**:

@@ -29,10 +29,10 @@
 ### ③ 윈도우 작업 스케줄러 & Windows 서비스 완벽 연동
 - Windows OS 내부의 `schtasks.exe` 및 Windows Service(`System.ServiceProcess.ServiceController`)를 직접 제어하여, 백업 앱이 꺼진 상태에서도 무인 예약 백업과 `Queue\Failed` 실패 작업 격리가 작동합니다.
 
-### ④ MVVM 패턴을 통한 UI와 비즈니스 로직의 완벽 분리 (`v2.20.8` 안정성 강화)
-- **View (XAML)**: 13종 멀티 테마 UI, 드래그 앤 드롭, `/MIR` `/L` 삭제 사전검증 승인 모달, 설정 자동 저장 상태 배지.
-- **ViewModel (C#)**: `MainViewModel`의 `INotifyPropertyChanged`, `RelayCommand`, `IsRobocopyRunning` 재진입 차단 가드, `try/catch` 비동기 예외 경계(`EasyWizardApplyAndStartAsync`), 텔레메트리 수집 및 `%LocalAppData%` JSON 프로필·테마 영구 자동 저장(`FlushAutoSaveIfPending`).
-- **Core (`RoboBackupStudio.Core`)**: `RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService` 및 `Path.GetRelativePath` 기반 6대 네이티브 코어 모듈(Diff, VSS, SyncWatch, Vault, TimeMachine, Throttler).
+### ④ MVVM 패턴을 통한 UI와 비즈니스 로직의 완벽 분리 (`v2.20.10` 안정성·셀프 업데이트 강화)
+- **View (XAML)**: 13종 멀티 테마 UI, 드래그 앤 드롭, `/MIR` `/L` 삭제 사전검증 승인 모달, 설정 자동 저장 상태 배지, 2단계 사용자 확인형 GitHub 셀프 업데이트 센터.
+- **ViewModel (C#)**: `MainViewModel`의 `INotifyPropertyChanged`, `RelayCommand`, `IsRobocopyRunning` 재진입 차단 가드, `try/catch` 비동기 예외 경계(`EasyWizardApplyAndStartAsync`), `RequestGracefulShutdown` 트레이 우회 안전 종료, 텔레메트리 수집 및 `%LocalAppData%` JSON 프로필·테마 영구 자동 저장(`FlushAutoSaveIfPending`).
+- **Core (`RoboBackupStudio.Core`)**: `RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService`, `SelfUpdateService` 및 `Path.GetRelativePath` 기반 6대 네이티브 코어 모듈(Diff, VSS, SyncWatch, Vault, TimeMachine, Throttler).
 
 ### ⑤ 드래그 앤 드롭 및 윈도우 탐색기 통합
 - WPF XAML의 `AllowDrop="True"` 이벤트 핸들러를 통해 탐색기 폴더를 UI로 직접 드래그하여 원본/대상 경로를 설정할 수 있습니다.

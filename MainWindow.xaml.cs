@@ -38,6 +38,10 @@ namespace RoboBackupStudio
                     onOpenWindow: RestoreFromTray,
                     onExitApp: ExitApplicationFromTray
                 );
+
+                // Allow user-confirmed self-updater to exit cleanly without minimize-to-tray cancellation
+                vm.RequestGracefulShutdown -= ExitApplicationFromTray;
+                vm.RequestGracefulShutdown += ExitApplicationFromTray;
             }
         }
 

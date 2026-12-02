@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.20.9 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.20.10 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.9 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.10 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -1499,7 +1499,7 @@
                                                         <TextBlock Text="버전 정보 포함 앱 이름 자동 등록" Foreground="#a7f3d0" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.20.9')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.20.10')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                                     <TextBlock Text="등록 대상 규칙 명칭: " Foreground="#64748b" FontSize="11"/>
                                                     <TextBlock Text="{Binding FirewallRuleBaseName}" Foreground="#60a5fa" FontSize="11" FontWeight="Bold"/>
@@ -2032,7 +2032,7 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="🧩 엔터프라이즈 전용 코어 DLL 모듈 스위트" Foreground="#f8fafc" FontSize="16" FontWeight="Bold"/>
                                         <Border Background="#10b981" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                            <TextBlock Text="v2.20.9 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.10 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="Robocopy 실행 전후의 안전성과 성능을 극대화하는 5대 고성능 순수 C# 네이티브 코어 엔진 모듈입니다. 모듈별 단계별 마법사로 안전하게 설정하세요." Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
@@ -2447,7 +2447,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 순수 창작 5대 코어 DLL 아키텍처 &amp; 세부 동작 원리 명세서" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.20.9 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.20.10 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2605,7 +2605,7 @@
                     <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.9 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.20.10 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
 
         <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
@@ -3211,9 +3211,9 @@
             </Border>
         </Grid>
 
-        <!-- GitHub Releases Auto-Update Modal Overlay (v2.16.0) -->
+        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.20.10) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
-            <Border Background="#0f172a" BorderBrush="#0284c7" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="680" MaxHeight="620">
+            <Border Background="#0f172a" BorderBrush="#0284c7" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="710" MaxHeight="690">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -3223,15 +3223,15 @@
                     </Grid.RowDefinitions>
 
                     <!-- Header -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,16">
+                    <DockPanel Grid.Row="0" Margin="0,0,0,14">
                         <StackPanel DockPanel.Dock="Left">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border Background="#0284c7" CornerRadius="6" Padding="8,3" Margin="0,0,10,0">
-                                    <TextBlock Text="GitHub Releases" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                    <TextBlock Text="GitHub Self-Updater" Foreground="White" FontSize="11" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="🚀 RoboBackup Studio 업데이트 센터" Foreground="#f8fafc" FontSize="18" FontWeight="Bold"/>
                             </StackPanel>
-                            <TextBlock Text="GitHub 실시간 릴리스 API를 통해 최신 배포 버전 및 릴리스 노트를 확인합니다." Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
+                            <TextBlock Text="공식 GitHub 릴리스 확인 → 사용자 승인 후 안전 다운로드·무결성(MZ/SHA-256) 검증 → 확인 후 자동 설치 및 재시작" Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
                         </StackPanel>
                         <Button DockPanel.Dock="Right" Command="{Binding DismissUpdateModalCommand}" Background="#334155" Foreground="#f8fafc" Padding="12,5" BorderThickness="0" Cursor="Hand" VerticalAlignment="Top" HorizontalAlignment="Right">
                             <TextBlock Text="✕ 닫기" FontWeight="Bold"/>
@@ -3239,7 +3239,7 @@
                     </DockPanel>
 
                     <!-- Version Status Banner -->
-                    <Border Grid.Row="1" Background="#1e293b" CornerRadius="10" Padding="16,12" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#334155">
+                    <Border Grid.Row="1" Background="#1e293b" CornerRadius="10" Padding="16,12" Margin="0,0,0,14" BorderThickness="1" BorderBrush="#334155">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -3250,7 +3250,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersion, FallbackValue='v2.20.9'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersion, Mode=OneWay, FallbackValue='v2.20.10'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -3259,25 +3259,82 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, FallbackValue='v2.20.9'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.20.10'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>
                     </Border>
 
-                    <!-- Release Notes & Status Content -->
-                    <Border Grid.Row="2" Background="#0f172a" CornerRadius="10" Padding="16" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#334155" MinHeight="180">
+                    <!-- Release Notes, Package Info, Progress & User Confirmation Stage -->
+                    <Border Grid.Row="2" Background="#0f172a" CornerRadius="10" Padding="16" Margin="0,0,0,14" BorderThickness="1" BorderBrush="#334155" MinHeight="220">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <Border Background="#1e293b" CornerRadius="6" Padding="10,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#334155">
+                                <!-- Status Strip -->
+                                <Border Background="#1e293b" CornerRadius="6" Padding="10,8" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#334155">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="📢 상태: " Foreground="#94a3b8" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding UpdateStatusMessage}" Foreground="#f8fafc" FontSize="12" FontWeight="Bold"/>
+                                        <TextBlock Text="{Binding UpdateStatusMessage, Mode=OneWay}" Foreground="#f8fafc" FontSize="12" FontWeight="Bold" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Detected Package Info & Install Option -->
+                                <Border Visibility="{Binding UpdatePackageInfoVisibility}" Background="#091529" CornerRadius="8" Padding="12,10" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#1e3a8a">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="📦 감지된 배포 패키지 (자동 매칭)" Foreground="#93c5fd" FontSize="11" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding UpdatePackageName, Mode=OneWay}" Foreground="#f8fafc" FontSize="12" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding UpdatePackageSizeText, Mode=OneWay}" Foreground="#38bdf8" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding UpdatePackageTypeText, Mode=OneWay}" Foreground="#94a3b8" FontSize="10" HorizontalAlignment="Right"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <CheckBox IsChecked="{Binding IsSilentSelfUpdateEnabled, Mode=TwoWay}" Foreground="#cbd5e1" FontSize="11" Margin="0,2,0,0" ToolTip="Setup 설치 시 무인 자동 설치(/SILENT) 완료 후 새 버전을 자동 실행합니다. 해제하면 Setup 마법사 창이 열립니다.">
+                                            <TextBlock Text="사용자 최종 승인 시 무인 자동 설치(/SILENT) 후 새 버전으로 자동 재시작 (권장)" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Live Download Progress Panel -->
+                                <Border Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#0c1d33" CornerRadius="8" Padding="12" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#0284c7">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock DockPanel.Dock="Left" Text="⬇️ 공식 GitHub 패키지 다운로드 및 SHA-256 계산 중..." Foreground="#38bdf8" FontSize="11" FontWeight="Bold"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding UpdateDownloadProgressText, Mode=OneWay}" Foreground="#e2e8f0" FontSize="11" FontFamily="Consolas, Segoe UI" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <ProgressBar Value="{Binding UpdateDownloadProgressPercent, Mode=OneWay}" Minimum="0" Maximum="100" Height="10" Foreground="#10b981" Background="#1e293b" BorderThickness="0" Margin="0,0,0,8"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Command="{Binding CancelSelfUpdateCommand}" Background="#7f1d1d" Foreground="#fecaca" Padding="12,4" BorderThickness="0" Cursor="Hand" FontSize="11" FontWeight="Bold">
+                                                <TextBlock Text="✕ 다운로드 취소"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Verified Ready Panel (Stage 2 Final User Confirmation) -->
+                                <Border Visibility="{Binding IsUpdatePackageReady, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#052e16" CornerRadius="8" Padding="12" Margin="0,0,0,10" BorderThickness="1.5" BorderBrush="#10b981">
+                                    <StackPanel>
+                                        <TextBlock Text="🛡️ 패키지 무결성 검증 완료 — 사용자 최종 확인 대기 중" Foreground="#34d399" FontSize="12" FontWeight="Bold" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding StagedPackageVerificationText, Mode=OneWay}" Foreground="#a7f3d0" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding StagedPackageFilePath, Mode=OneWay, StringFormat='저장 위치: {0}'}" Foreground="#6ee7b7" FontSize="10" FontFamily="Consolas, Segoe UI" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Command="{Binding ApplySelfUpdateCommand}" Background="#059669" Foreground="White" Padding="14,7" Margin="0,0,8,0" BorderThickness="0" Cursor="Hand" FontSize="12" FontWeight="Bold">
+                                                <TextBlock Text="🚀 사용자 확인: 지금 설치 및 재시작"/>
+                                            </Button>
+                                            <Button Command="{Binding DiscardStagedUpdateCommand}" Background="#334155" Foreground="#e2e8f0" Padding="12,7" BorderThickness="0" Cursor="Hand" FontSize="11" FontWeight="SemiBold">
+                                                <TextBlock Text="🗑️ 준비 취소/삭제"/>
+                                            </Button>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
 
                                 <TextBlock Text="📝 릴리스 패치 내역 (Release Notes)" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                <TextBox Text="{Binding LatestReleaseNotes, Mode=OneWay}" Background="#020617" Foreground="#e2e8f0" BorderBrush="#334155" BorderThickness="1" Padding="12" FontSize="12" FontFamily="Consolas, Segoe UI" TextWrapping="Wrap" IsReadOnly="True" MaxHeight="220" VerticalScrollBarVisibility="Auto"/>
+                                <TextBox Text="{Binding LatestReleaseNotes, Mode=OneWay}" Background="#020617" Foreground="#e2e8f0" BorderBrush="#334155" BorderThickness="1" Padding="12" FontSize="12" FontFamily="Consolas, Segoe UI" TextWrapping="Wrap" IsReadOnly="True" MaxHeight="190" VerticalScrollBarVisibility="Auto"/>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -3285,26 +3342,26 @@
                     <!-- Footer Action Buttons -->
                     <DockPanel Grid.Row="3">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                            <Button Command="{Binding CheckUpdateCommand}" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1" Padding="14,8" Margin="0,0,8,0" Cursor="Hand" ToolTip="GitHub API를 다시 호출하여 최신 버전을 확인합니다">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="🔄 다시 확인" FontWeight="SemiBold"/>
-                                </StackPanel>
+                            <Button Command="{Binding CheckUpdateCommand}" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1" Padding="12,8" Margin="0,0,8,0" Cursor="Hand" ToolTip="GitHub API를 다시 호출하여 최신 버전을 확인합니다">
+                                <TextBlock Text="🔄 다시 확인" FontWeight="SemiBold"/>
                             </Button>
-                            <Button Command="{Binding OpenUpdateUrlCommand}" Background="#334155" Foreground="#f8fafc" Padding="14,8" BorderThickness="0" Cursor="Hand">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="🌐 GitHub 릴리스 보기" FontWeight="SemiBold"/>
-                                </StackPanel>
+                            <Button Command="{Binding OpenUpdateUrlCommand}" Background="#334155" Foreground="#f8fafc" Padding="12,8" Margin="0,0,8,0" BorderThickness="0" Cursor="Hand">
+                                <TextBlock Text="🌐 릴리스 보기" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Command="{Binding DownloadLatestUpdateCommand}" Background="#1e293b" Foreground="#cbd5e1" BorderBrush="#475569" BorderThickness="1" Padding="12,8" Cursor="Hand" ToolTip="셀프 업데이트 대신 기본 웹 브라우저로 설치 파일을 직접 내려받습니다">
+                                <TextBlock Text="📥 브라우저 다운로드" FontWeight="SemiBold"/>
                             </Button>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <Button Command="{Binding DismissUpdateModalCommand}" Background="#475569" Foreground="#e2e8f0" Padding="16,8" Margin="0,0,8,0" BorderThickness="0" Cursor="Hand">
+                            <Button Command="{Binding DismissUpdateModalCommand}" Background="#475569" Foreground="#e2e8f0" Padding="14,8" Margin="0,0,8,0" BorderThickness="0" Cursor="Hand">
                                 <TextBlock Text="닫기"/>
                             </Button>
-                            <Button Command="{Binding DownloadLatestUpdateCommand}" Background="#0284c7" Foreground="White" FontWeight="Bold" Padding="18,8" BorderThickness="0" Cursor="Hand">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="⬇️ 최신 버전 다운로드 (Setup.exe)"/>
-                                </StackPanel>
+                            <Button Visibility="{Binding SelfUpdateActionVisibility}" Command="{Binding StartSelfUpdateCommand}" Background="#059669" Foreground="White" FontWeight="Bold" Padding="16,8" BorderThickness="0" Cursor="Hand" ToolTip="사용자 확인 후 패키지를 안전하게 다운로드하고 무결성을 검증합니다">
+                                <TextBlock Text="⚡ 확인 후 셀프 업데이트"/>
+                            </Button>
+                            <Button Visibility="{Binding BrowserFallbackVisibility}" Command="{Binding DownloadLatestUpdateCommand}" Background="#0284c7" Foreground="White" FontWeight="Bold" Padding="16,8" BorderThickness="0" Cursor="Hand">
+                                <TextBlock Text="⬇️ GitHub에서 다운로드"/>
                             </Button>
                         </StackPanel>
                     </DockPanel>

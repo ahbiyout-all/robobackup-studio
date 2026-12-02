@@ -1,4 +1,4 @@
-# 🚀 RoboBackup Studio (v2.20.9)
+# 🚀 RoboBackup Studio (v2.20.10)
 
 > **High-Performance Robocopy GUI, Real-time Monitor, Scheduler & C# WPF MVVM Generator**  
 > **개발자**: AhBiYout | **공식 블로그**: [ahbiyoutvibe.blogspot.com](https://ahbiyoutvibe.blogspot.com/) | **GitHub**: [github.com/AhBiYout-all](https://github.com/AhBiYout-all)
@@ -29,13 +29,13 @@ RoboBackup Studio 오픈소스 프로젝트는 개인 및 기업 사용자를 �
    - 전송 속도(Mbps / MB/s) 및 처리 파일 수 시계열 추이 실시간 시각화, 과거 실행 이력 비교, 6대 KPI 분석, CSV/JSON 텔레메트리 내보내기.
 3. **🌳 엔터프라이즈급 재귀 디렉터리 크롤러 (`RoboDirectoryCrawler`)**:
    - BFS 비동기 큐 기반으로 윈도우 깊은 트리, 권한 보호 폴더(`System Volume Information`, `$RECYCLE.BIN`), 정션(Junction) 예외 없이 정밀 사전 집계.
-4. **🔄 GitHub Releases 실시간 라이브 자동 업데이트 센터**:
-   - GitHub API 연동으로 새 릴리스 인스톨러(`Setup.exe`) 출시 시 푸시 알림 및 원클릭 자동 업데이트.
+4. **🔄 GitHub Releases 실시간 자동 확인 & 사용자 확인형 셀프 업데이트 (`SelfUpdateService`)**:
+   - GitHub API 연동으로 새 릴리스 감지 시 팝업 알림, **1차 사용자 승인 후 스트리밍 다운로드 + Windows PE(`MZ`)·SHA-256 무결성 검증**, **2차 최종 확인 후 무인 `/SILENT` 설치(또는 롤백 `.bak` 보호 포터블 교체) 및 안전 종료·자동 재시작** 지원.
 5. **🧙‍♂️ 초보자 안심 백업 마법사 (5단계 가이드 & NAS 진입 순서 최적화)**:
    - USB/외장하드, NAS, 1:1 미러링, 누적 보관 등 목적별 최적 옵션 자동 세팅, NAS 선택 시 **① 계정(ID/PW) 입력 및 로컬 네트워크 NAS·공유폴더 자동 탐색/사전 연결 → ② 대상 NAS 공유폴더 지정 → ③ PC 원본 폴더 확인** 순서로 공유 폴더 미연결 오류 원천 차단.
-6. **🧩 순수 C# 6대 코어 모듈 & 3대 안전/보안 엔진 (`Core/`)**:
+6. **🧩 순수 C# 6대 코어 모듈 & 5대 안전/탐색/업데이트 엔진 (`Core/`)**:
    - **RoboDiffEngine / RoboVssProvider / RoboSyncWatch / RoboVault / RoboTimeMachine / RoboBandwidthThrottler**: 사전 차이 분석, VSS 잠금 파일 스냅샷, 실시간 디바운스 감시, DPAPI NAS 볼트, NTFS 하드링크 타임머신, 대역폭 제어.
-   - **RobocopyCommandBuilder / BackupSafetyValidator / RobocopyExitCodeAnalyzer**: 중앙 명령줄 이스케이프·`ArgumentList` 인젝션 방어, `/L` 사전 시뮬레이션 & `/MIR` 삭제 가드, 5-비트 종료코드 정밀 분석.
+   - **RobocopyCommandBuilder / BackupSafetyValidator / RobocopyExitCodeAnalyzer / NasDiscoveryService / SelfUpdateService**: 중앙 명령줄 이스케이프·`ArgumentList` 인젝션 방어, `/L` 사전 시뮬레이션 & `/MIR` 삭제 가드, 5-비트 종료코드 분석, LAN NAS·공유폴더 탐색, SHA-256 검증 셀프 업데이트.
 7. **📅 Windows 작업 스케줄러 & 서비스 무인 자동화**:
    - 매시간/매일/매주/매월 자동 백업, 실패 작업 `Queue\Failed` 격리 보존, 지정 기간/용량 초과 오래된 파일 자동 정리(시스템/루트 보호 포함).
 
@@ -50,7 +50,7 @@ RoboBackup Studio 오픈소스 프로젝트는 개인 및 기업 사용자를 �
 
 ## 🚀 빠른 시작 (Quick Start)
 
-[GitHub Releases 페이지](https://github.com/AhBiYout-all/robobackup-studio/releases/latest)에서 최신 `RoboBackupStudio_v2.20.9_Setup.exe` 설치 관리자를 다운로드하여 즉시 설치할 수 있습니다. Windows 10/11 및 Windows Server 환경(PC 전용)에서 안정적으로 작동하며, 모바일 OS(Android APK / iOS)는 Robocopy 유틸리티 미지원으로 제외됩니다.
+[GitHub Releases 페이지](https://github.com/AhBiYout-all/robobackup-studio/releases/latest)에서 최신 `RoboBackupStudio_v2.20.10_Setup.exe` 설치 관리자를 다운로드하여 즉시 설치할 수 있습니다. Windows 10/11 및 Windows Server 환경(PC 전용)에서 안정적으로 작동하며, 모바일 OS(Android APK / iOS)는 Robocopy 유틸리티 미지원으로 제외됩니다.
 
 ---
 

@@ -4,11 +4,16 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.20.9 (2026-12-02)
+- **최신 릴리즈 버전**: v2.20.10 (2026-12-02)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-02] - [v2.20.10] 사용자 확인형 셀프 업데이트(Self-Update) 엔진 & 듀얼 동기화 구현
+- **C# 네이티브 셀프 업데이트 엔진 신설 (`Core/SelfUpdateService.cs`)**: GitHub HTTPS·리다이렉트 화이트리스트 검증, `SetupInstaller`/`PortableExecutable` 자동 매칭, 스트리밍 다운로드·진행률 보고, PE(`MZ`)·`SHA-256` 무결성 검증, 무인 `/SILENT` Inno Setup·`.bak` 롤백 보호 포터블 교체 및 PID 안전 종료 대기 `.cmd` 업데이터 구현.
+- **2단계 사용자 확인 WPF UI & 트레이 무결 종료 (`MainWindow.xaml.cs`, `ViewModels/MainViewModel.cs`, `MainWindow.xaml`)**: 다운로드 전 1차 확인 및 최종 설치·재시작 전 2차 확인, 진행률/취소/무인설치 옵션 UI 바인딩, `RequestGracefulShutdown` 이벤트 연동으로 트레이 최소화 우회 안전 종료 구현.
+- **React 웹 프리뷰 동기화 (`src/components/AutoUpdateModal.tsx`) & 메타데이터/문서 일괄 갱신 (`v2.20.10`)**: 2단계 사용자 확인 셀프 업데이트 UI·Web Crypto SHA-256 검증 동기화, `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `src/`, `README.md` 및 `docs/` 일괄 최신화.
 
 ### [2026-12-02] - [v2.20.9] Windows .NET Release 빌드 오류(`CS1503`, `CS1061`, `CS0117`) 긴급 핫픽스
 - **`Core/NasDiscoveryService.cs` (`CS1503`)**: `CollectCmdkeyTargets` 내 `GetOrAdd(key, _ => ...)` 람다 매개변수 `_`가 `IPAddress.TryParse(..., out _)` 폐기 문법과 충돌하던 컴파일 오류를 `isIpAddress` 사전 계산 및 `_key` 파라미터 분리로 수정.

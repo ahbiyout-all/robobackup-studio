@@ -150,29 +150,32 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.9)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.10)
 
-1. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8`, `MainViewModel.cs`)**:
+1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.20.10`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
+   - GitHub Releases 자산 분류(`SetupInstaller`/`PortableExecutable`)와 공식 HTTPS 리다이렉트 검증 후, **1차 사용자 확인**을 거쳐 스트리밍 다운로드·진행률 보고·PE(`MZ`) 헤더·`SHA-256` 해시 검증을 수행합니다.
+   - **2차 최종 사용자 확인** 승인 시 `FlushAutoSaveIfPending(stopTimer: true)`로 설정을 저장하고 `RequestGracefulShutdown` → `ExitApplicationFromTray`로 트레이 최소화 가드(`_isExitingFromTray`)를 안전 우회 종료한 뒤 `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd`가 `/SILENT` Inno Setup 설치 또는 `.bak` 롤백 포터블 교체 후 자동 재실행합니다.
+2. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8~v2.20.9`, `MainViewModel.cs`)**:
    - `SaveNasCredentialAsync`, `ConnectNetUseAsync`, `AuthenticateSmbShareAsync`, `RegisterCleanupTaskAsync` 등 모든 외부 CLI 실행에서 `WaitForExit` 전 `Task.Run` 병렬 stdout/stderr 읽기 및 미사용 파이프 제거를 적용해 버퍼 가득 참으로 인한 멈춤 현상을 예방합니다.
    - `EasyWizardApplyAndStartAsync()`를 `async Task` + `try/catch`로 전환하고, `RunRobocopyAsync()` 시작 시 `TotalFiles`/`TotalDirs` 초기화 및 `(int)elapsed.TotalHours` 장기 경과 시간 포맷을 적용했으며, `ShowNasPathInputDialog`·`SetSampleNasPath`의 가짜 IP 강제 주입을 제거했습니다.
-2. **NAS 백업 진입 순서 최적화 (`v2.20.7`, `MainWindow.xaml`, `MainViewModel.cs`)**:
+3. **NAS 백업 진입 순서 최적화 (`v2.20.7`, `MainWindow.xaml`, `MainViewModel.cs`)**:
    - 메인 화면 NAS 확장 패널을 프리셋 직후·원본/대상 폴더 카드 상단에 배치하여 `lan_nas`/`nas_safe` 프리셋 선택 시 자동 확장(`IsNasExpanderOpen = true`) 및 LAN 탐색을 자동 트리거하고, 이지 백업 마법사 2단계(`EasyStep2Title` = `"2️⃣ NAS 연결·폴더"`)에서는 `IsEasyWizardNasSectionVisible` 전용 뷰로 **① 1-1. ID/PW → 1-2. 자동 탐색/공유폴더 → 1-3. 연결 테스트 ➔ ② 대상 NAS 폴더 ➔ ③ PC 원본 폴더** 순서를 강제합니다.
-3. **로컬 네트워크 NAS 자동 탐색 & Win32 `NetShareEnum` 공유 폴더 조회 (`v2.20.6~v2.20.8`, `Core/NasDiscoveryService.cs`)**:
+4. **로컬 네트워크 NAS 자동 탐색 & Win32 `NetShareEnum` 공유 폴더 조회 (`v2.20.6~v2.20.8`, `Core/NasDiscoveryService.cs`)**:
    - `WNetGetConnection`, `net use`, `cmdkey /list`, WS-Discovery(UDP 3702, `CancellationTokenSource` 타임아웃), ARP + 물리/기본 게이트웨이 어댑터 우선순위 기반 로컬 서브넷 TCP `445` 병렬 스캔과 Win32 `NetShareEnum`(`netapi32.dll`)으로 NAS 장비 및 정확한 `\\Host\Share` 공유 경로를 탐지하며, 메인 NAS 확장 패널·이지 백업 마법사 2단계·`ShowNasPathInputDialog`에서 클릭 한 번으로 대상 경로에 적용합니다.
-4. **초보자 안심 마법사 NAS 사전 접속 인증 & SMB 선행 연결 (`v2.20.5`)**:
+5. **초보자 안심 마법사 NAS 사전 접속 인증 & SMB 선행 연결 (`v2.20.5`)**:
    - 이지 백업 마법사 2단계에서 NAS 아이디/비밀번호(`EasyWizardNasUsername`/`EasyWizardNasPassword`, `cmdkey`/`net use`)를 미리 입력·테스트하며, `[폴더 찾기]`, 단계 이동, `/L` 시뮬레이션 및 `RunRobocopyAsync()` 실행 직전 `AuthenticateSmbShareAsync()`로 SMB 세션을 자동 연결(오류 1219 충돌 세션 정리 후 재시도 포함)해 공유 폴더 미연결 오류를 차단합니다.
-5. **`/L` Dry-Run 시뮬레이션, `/MIR` 삭제 사전검증 & 동시 실행 재진입 가드 (`v2.20.4`)**:
+6. **`/L` Dry-Run 시뮬레이션, `/MIR` 삭제 사전검증 & 동시 실행 재진입 가드 (`v2.20.4`)**:
    - `/MIR` 실행 시 `BackupSafetyValidator.RunDryRunAsync()`로 삭제 예정(`*EXTRA`) 파일/폴더와 용량을 먼저 계산하고, 취소(`_dryRunCts.Cancel()`) 시 실제 백업으로 넘어가지 않도록 즉시 차단합니다.
    - `RunRobocopyAsync()` 진입부 `if (IsRobocopyRunning) return;` 및 `RoboSyncWatch.SyncTriggered`의 `!IsBusy && !IsRobocopyRunning` 이중 검사로 백업 실행 중 중복 트리거·경합을 원천 차단합니다.
-6. **영구 설정 자동 저장 (`Auto-save settings`) & 테마·종료 플러시 (`v2.20.2~v2.20.3`)**:
+7. **영구 설정 자동 저장 (`Auto-save settings`) & 테마·종료 플러시 (`v2.20.2~v2.20.3`)**:
    - `AutoSaveProfileSnapshot` DTO를 `%LocalAppData%\RoboBackupStudio\autosave_profile.json`에 주기적(5초 `DispatcherTimer` + 변경 디바운스) 저장 및 재시작 시 자동 복원(`ApplyLoadedAutoSaveTheme()` 포함)하며, 창 종료(`MainWindow_Closing`) 및 트레이 최소화 시 `FlushAutoSaveIfPending()`으로 보류 중인 변경 사항을 즉시 플러시합니다.
-7. **프로필 모드·스레드·프리셋 양방향 동기화 정합성 (`v2.20.3`, `v2.20.8`)**:
+8. **프로필 모드·스레드·프리셋 양방향 동기화 정합성 (`v2.20.3`, `v2.20.8`)**:
    - `IsMt16` setter가 `_threads = value ? 16 : 1`을 즉시 동기화하고 `ApplyWizardSettingsToMainJob`/`ApplyWizardSettingsToMain`에서 `Threads`가 `IsMt16`에 의해 덮어쓰이지 않도록 순서를 고정하여 `RobocopyCommandBuilder`의 `/MT:` 우선순위와 UI 체크박스를 일치시키며, `IsMir`/`IsE`/`IsS` 상호 배타 및 `ApplyPreset()` 플래그 구성을 XAML 버튼 레이블과 100% 일치시킵니다.
-8. **오래된 파일 자동 정리 엔진 (Auto Cleanup Engine - `v2.20.8`)**:
+9. **오래된 파일 자동 정리 엔진 (Auto Cleanup Engine - `v2.20.8`)**:
    - 기간 기준(`Days`), 용량 기준(`Size`), 복합 기준(`Both`) 및 쉼표/세미콜론(`,`, `;`) 다중 와일드카드 패턴(`FileSystemName.MatchesSimpleExpression`) 자동정리를 지원하며, `BackupSafetyValidator.IsDriveRootOrSystemFolder()`(및 React `isDangerousCleanupPath()`)로 드라이브 루트(`C:\`)나 시스템 폴더에 `Remove-Item` 스케줄이 등록되는 것을 방지합니다.
-9. **윈도우 작업 스케줄러 & Windows 서비스 (`RoboBackupService`)**:
-   - `ArgumentList` 분리 실행, 로케일 안전 `/sd` 날짜 포맷, `RegisterCleanupTaskAsync` 사후 조회 검증(`QuerySchtasksWithEncodingSafe`)을 지원하며, 서비스 실패 배치는 `Queue\Failed`로 격리 보존됩니다.
-10. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**:
+10. **윈도우 작업 스케줄러 & Windows 서비스 (`RoboBackupService`)**:
+    - `ArgumentList` 분리 실행, 로케일 안전 `/sd` 날짜 포맷, `RegisterCleanupTaskAsync` 사후 조회 검증(`QuerySchtasksWithEncodingSafe`)을 지원하며, 서비스 실패 배치는 `Queue\Failed`로 격리 보존됩니다.
+11. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**:
     - `/ZB` 사용 시 `SeBackupPrivilege` 권한이 없으면 Robocopy Exit Code 16을 감지해 `/ZB` 해제 재시도 또는 UAC 관리자 재시작(`RestartAsAdminCommand`)을 안내합니다.
 
 ---

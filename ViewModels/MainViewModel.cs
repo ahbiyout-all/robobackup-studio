@@ -25,7 +25,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.20.9 - High Performance Robocopy GUI & Reliability Audit)
+    /// RoboBackup Studio MainViewModel (v2.20.10 - High Performance Robocopy GUI & Self-Update Suite)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public class MainViewModel : ViewModelBase
@@ -612,11 +612,15 @@ namespace RoboBackupStudio.ViewModels
             EasyWizardScheduleNowCommand = new RelayCommand(_ => EasyWizardApplyAndSchedule());
             EasyWizardExportBatCommand = new RelayCommand(_ => EasyWizardExportBat());
 
-            // GitHub Releases Auto-Update Commands (v2.16.0)
+            // GitHub Releases Auto-Update & Self-Update Commands (v2.16.0 ~ v2.20.10)
             CheckUpdateCommand = new RelayCommand(async _ => await CheckGitHubUpdateAsync(isSilent: false), _ => !IsCheckingUpdate);
             OpenUpdateUrlCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases" : LatestReleaseUrl));
             DownloadLatestUpdateCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseDownloadUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases/latest" : LatestReleaseDownloadUrl));
             DismissUpdateModalCommand = new RelayCommand(_ => IsUpdateModalOpen = false);
+            StartSelfUpdateCommand = new RelayCommand(async _ => await StartSelfUpdateDownloadAsync(), _ => CanStartSelfUpdate);
+            CancelSelfUpdateCommand = new RelayCommand(_ => CancelSelfUpdateDownload(), _ => IsDownloadingUpdate);
+            ApplySelfUpdateCommand = new RelayCommand(_ => ConfirmAndApplySelfUpdate(), _ => IsUpdatePackageReady);
+            DiscardStagedUpdateCommand = new RelayCommand(_ => ResetSelfUpdateState(deleteStagedFile: true), _ => IsUpdatePackageReady);
 
             // Performance Analytics Commands (v2.19.0)
             GenerateSampleTelemetryCommand = new RelayCommand(_ => GenerateSampleTelemetryBenchmark());
@@ -655,6 +659,7 @@ namespace RoboBackupStudio.ViewModels
             {
                 try
                 {
+                    SelfUpdateService.CleanupOldUpdateArtifacts();
                     CheckScheduledTaskStatus();
                     CheckCleanupTaskStatus();
                     CheckServiceStatus();
@@ -2005,7 +2010,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.20.9";
+            return "v2.20.10";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -3252,11 +3257,16 @@ namespace RoboBackupStudio.ViewModels
         // Open Web URL Command (v1.7.2)
         public ICommand OpenUrlCommand { get; }
 
-        // GitHub Releases Auto-Update System Commands & Properties (v2.16.0)
+        // GitHub Releases Auto-Update & Self-Update System Commands & Properties (v2.16.0 ~ v2.20.10)
+        public event Action? RequestGracefulShutdown;
         public ICommand CheckUpdateCommand { get; }
         public ICommand OpenUpdateUrlCommand { get; }
         public ICommand DownloadLatestUpdateCommand { get; }
         public ICommand DismissUpdateModalCommand { get; }
+        public ICommand StartSelfUpdateCommand { get; }
+        public ICommand CancelSelfUpdateCommand { get; }
+        public ICommand ApplySelfUpdateCommand { get; }
+        public ICommand DiscardStagedUpdateCommand { get; }
 
         // Performance Analytics Commands & Properties (v2.19.0)
         public ICommand GenerateSampleTelemetryCommand { get; }
@@ -3342,6 +3352,22 @@ namespace RoboBackupStudio.ViewModels
         private string _latestReleaseDownloadUrl = "https://github.com/AhBiYout-all/robobackup-studio/releases/latest";
         private string _updateStatusMessage = "최신 버전 확인 대기 중...";
 
+        // Self-Update Staging & Progress State (v2.20.10)
+        private SelfUpdateService.ReleaseAssetCandidate? _selectedReleaseAsset;
+        private SelfUpdateService.DownloadedUpdatePackage? _stagedUpdatePackage;
+        private CancellationTokenSource? _selfUpdateCts;
+        private bool _isSilentSelfUpdateEnabled = true;
+        private bool _isDownloadingUpdate = false;
+        private double _updateDownloadProgressPercent = 0.0;
+        private string _updateDownloadProgressText = "";
+        private bool _isUpdatePackageReady = false;
+        private string _updatePackageName = "감지된 설치 파일 없음";
+        private string _updatePackageSizeText = "-";
+        private string _updatePackageTypeText = "-";
+        private string _stagedPackageVerificationText = "";
+        private string _stagedPackageSha256 = "";
+        private string _stagedPackageFilePath = "";
+
         public bool IsUpdateModalOpen
         {
             get => _isUpdateModalOpen;
@@ -3357,7 +3383,13 @@ namespace RoboBackupStudio.ViewModels
         public bool HasAvailableUpdate
         {
             get => _hasAvailableUpdate;
-            set { _hasAvailableUpdate = value; OnPropertyChanged(); OnPropertyChanged(nameof(UpdateBadgeVisibility)); }
+            set
+            {
+                _hasAvailableUpdate = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UpdateBadgeVisibility));
+                NotifySelfUpdateComputedProperties();
+            }
         }
 
         public Visibility UpdateBadgeVisibility => HasAvailableUpdate ? Visibility.Visible : Visibility.Collapsed;
@@ -3390,6 +3422,110 @@ namespace RoboBackupStudio.ViewModels
         {
             get => _updateStatusMessage;
             set { _updateStatusMessage = value; OnPropertyChanged(); }
+        }
+
+        public bool IsSilentSelfUpdateEnabled
+        {
+            get => _isSilentSelfUpdateEnabled;
+            set { _isSilentSelfUpdateEnabled = value; OnPropertyChanged(); }
+        }
+
+        public bool IsDownloadingUpdate
+        {
+            get => _isDownloadingUpdate;
+            set
+            {
+                _isDownloadingUpdate = value;
+                OnPropertyChanged();
+                NotifySelfUpdateComputedProperties();
+            }
+        }
+
+        public double UpdateDownloadProgressPercent
+        {
+            get => _updateDownloadProgressPercent;
+            set { _updateDownloadProgressPercent = value; OnPropertyChanged(); }
+        }
+
+        public string UpdateDownloadProgressText
+        {
+            get => _updateDownloadProgressText;
+            set { _updateDownloadProgressText = value; OnPropertyChanged(); }
+        }
+
+        public bool IsUpdatePackageReady
+        {
+            get => _isUpdatePackageReady;
+            set
+            {
+                _isUpdatePackageReady = value;
+                OnPropertyChanged();
+                NotifySelfUpdateComputedProperties();
+            }
+        }
+
+        public string UpdatePackageName
+        {
+            get => _updatePackageName;
+            set { _updatePackageName = value; OnPropertyChanged(); }
+        }
+
+        public string UpdatePackageSizeText
+        {
+            get => _updatePackageSizeText;
+            set { _updatePackageSizeText = value; OnPropertyChanged(); }
+        }
+
+        public string UpdatePackageTypeText
+        {
+            get => _updatePackageTypeText;
+            set { _updatePackageTypeText = value; OnPropertyChanged(); }
+        }
+
+        public string StagedPackageVerificationText
+        {
+            get => _stagedPackageVerificationText;
+            set { _stagedPackageVerificationText = value; OnPropertyChanged(); }
+        }
+
+        public string StagedPackageSha256
+        {
+            get => _stagedPackageSha256;
+            set { _stagedPackageSha256 = value; OnPropertyChanged(); }
+        }
+
+        public string StagedPackageFilePath
+        {
+            get => _stagedPackageFilePath;
+            set { _stagedPackageFilePath = value; OnPropertyChanged(); }
+        }
+
+        public bool HasSelectedReleaseAsset => _selectedReleaseAsset != null;
+
+        public bool CanStartSelfUpdate =>
+            HasAvailableUpdate && _selectedReleaseAsset != null && !IsDownloadingUpdate && !IsUpdatePackageReady;
+
+        public Visibility SelfUpdateActionVisibility =>
+            (HasAvailableUpdate && HasSelectedReleaseAsset && !IsDownloadingUpdate && !IsUpdatePackageReady)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public Visibility BrowserFallbackVisibility =>
+            (HasAvailableUpdate && !HasSelectedReleaseAsset)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+        public Visibility UpdatePackageInfoVisibility =>
+            HasSelectedReleaseAsset ? Visibility.Visible : Visibility.Collapsed;
+
+        private void NotifySelfUpdateComputedProperties()
+        {
+            OnPropertyChanged(nameof(HasSelectedReleaseAsset));
+            OnPropertyChanged(nameof(CanStartSelfUpdate));
+            OnPropertyChanged(nameof(SelfUpdateActionVisibility));
+            OnPropertyChanged(nameof(BrowserFallbackVisibility));
+            OnPropertyChanged(nameof(UpdatePackageInfoVisibility));
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private bool CheckIsAdmin()
@@ -7957,7 +8093,7 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        #region GitHub Releases Auto-Update Implementation (v2.16.0)
+        #region GitHub Releases Auto-Update & Self-Update Implementation (v2.16.0 ~ v2.20.10)
 
         public async Task CheckGitHubUpdateAsync(bool isSilent = false)
         {
@@ -7968,7 +8104,7 @@ namespace RoboBackupStudio.ViewModels
             try
             {
                 using var client = new HttpClient();
-                client.Timeout = TimeSpan.FromSeconds(8);
+                client.Timeout = TimeSpan.FromSeconds(10);
                 client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RoboBackupStudio-UpdateClient", CurrentAppVersion.TrimStart('v', 'V')));
                 client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
 
@@ -7982,40 +8118,54 @@ namespace RoboBackupStudio.ViewModels
                     var root = doc.RootElement;
 
                     string tagName = root.TryGetProperty("tag_name", out var tagElem) ? tagElem.GetString() ?? "" : "";
-                    string releaseName = root.TryGetProperty("name", out var nameElem) ? nameElem.GetString() ?? "" : "";
                     string body = root.TryGetProperty("body", out var bodyElem) ? bodyElem.GetString() ?? "" : "";
                     string htmlUrl = root.TryGetProperty("html_url", out var htmlElem) ? htmlElem.GetString() ?? "" : "https://github.com/AhBiYout-all/robobackup-studio/releases";
 
-                    string downloadUrl = htmlUrl;
-                    if (root.TryGetProperty("assets", out var assetsElem) && assetsElem.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var asset in assetsElem.EnumerateArray())
-                        {
-                            string assetName = asset.TryGetProperty("name", out var an) ? an.GetString() ?? "" : "";
-                            string browserDownloadUrl = asset.TryGetProperty("browser_download_url", out var bdu) ? bdu.GetString() ?? "" : "";
-
-                            if (assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || assetName.Contains("Setup", StringComparison.OrdinalIgnoreCase))
-                            {
-                                downloadUrl = browserDownloadUrl;
-                                break;
-                            }
-                        }
-                    }
+                    var candidates = SelfUpdateService.ParseReleaseAssets(root);
+                    var preferredAsset = SelfUpdateService.SelectPreferredAsset(candidates);
 
                     string cleanLatest = tagName.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tagName : $"v{tagName}";
                     string cleanCurrent = CurrentAppVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? CurrentAppVersion : $"v{CurrentAppVersion}";
 
+                    if (_stagedUpdatePackage != null &&
+                        !string.Equals(_stagedUpdatePackage.Asset.DownloadUrl, preferredAsset?.DownloadUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ResetSelfUpdateState(deleteStagedFile: false);
+                    }
+
+                    _selectedReleaseAsset = preferredAsset;
+                    if (preferredAsset != null)
+                    {
+                        UpdatePackageName = preferredAsset.Name;
+                        UpdatePackageSizeText = preferredAsset.SizeDisplay;
+                        UpdatePackageTypeText = preferredAsset.PackageTypeLabel;
+                        LatestReleaseDownloadUrl = preferredAsset.DownloadUrl;
+                    }
+                    else
+                    {
+                        UpdatePackageName = "릴리스 .exe 에셋 미포함 (웹 페이지 확인)";
+                        UpdatePackageSizeText = "-";
+                        UpdatePackageTypeText = "브라우저 다운로드";
+                        LatestReleaseDownloadUrl = htmlUrl;
+                    }
+
                     LatestReleaseVersion = cleanLatest;
                     LatestReleaseNotes = string.IsNullOrWhiteSpace(body) ? $"{cleanLatest} 버전이 출시되었습니다." : body;
                     LatestReleaseUrl = htmlUrl;
-                    LatestReleaseDownloadUrl = downloadUrl;
 
                     bool isNewer = CompareVersions(cleanLatest, cleanCurrent) > 0;
                     HasAvailableUpdate = isNewer;
 
+                    if (!isNewer && IsUpdatePackageReady)
+                    {
+                        ResetSelfUpdateState(deleteStagedFile: false);
+                    }
+
                     if (isNewer)
                     {
-                        UpdateStatusMessage = $"🎉 새로운 버전({cleanLatest})이 출시되었습니다!";
+                        UpdateStatusMessage = IsUpdatePackageReady
+                            ? $"✅ 검증 완료! '지금 설치 및 재시작' 버튼으로 {cleanLatest} 적용 가능"
+                            : $"🎉 새로운 버전({cleanLatest})이 출시되었습니다! 확인 후 셀프 업데이트를 시작하세요.";
                         IsUpdateModalOpen = true;
                     }
                     else
@@ -8026,6 +8176,8 @@ namespace RoboBackupStudio.ViewModels
                             IsUpdateModalOpen = true;
                         }
                     }
+
+                    NotifySelfUpdateComputedProperties();
                 }
                 else
                 {
@@ -8048,6 +8200,191 @@ namespace RoboBackupStudio.ViewModels
             {
                 IsCheckingUpdate = false;
             }
+        }
+
+        public async Task StartSelfUpdateDownloadAsync()
+        {
+            if (!HasAvailableUpdate || _selectedReleaseAsset == null || IsDownloadingUpdate || IsUpdatePackageReady)
+                return;
+
+            if (IsRobocopyRunning)
+            {
+                var backupWarn = MessageBox.Show(
+                    "현재 Robocopy 백업 작업이 실행 중입니다.\n업데이트 패키지를 먼저 다운로드할 수는 있으나, 설치 적용 전 백업을 완료하거나 중지하는 것이 안전합니다.\n\n패키지 다운로드를 계속할까요?",
+                    "백업 실행 중 주의",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (backupWarn != MessageBoxResult.Yes)
+                    return;
+            }
+
+            var confirmDownload = MessageBox.Show(
+                $"새 버전({LatestReleaseVersion}) 셀프 업데이트 패키지를 다운로드할까요?\n\n" +
+                $"• 대상 파일: {_selectedReleaseAsset.Name}\n" +
+                $"• 파일 크기: {_selectedReleaseAsset.SizeDisplay}\n" +
+                $"• 배포 유형: {_selectedReleaseAsset.PackageTypeLabel}\n" +
+                $"• 보안 검증: 공식 GitHub HTTPS + PE(MZ) 실행 헤더 + SHA-256 검증\n\n" +
+                $"※ 다운로드 및 무결성 검증이 끝나도 사용자의 최종 설치 확인 전까지는 재시작되지 않습니다.",
+                "사용자 확인 — 셀프 업데이트 다운로드",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirmDownload != MessageBoxResult.Yes)
+            {
+                UpdateStatusMessage = "사용자가 셀프 업데이트 다운로드를 보류했습니다.";
+                return;
+            }
+
+            _selfUpdateCts?.Cancel();
+            _selfUpdateCts?.Dispose();
+            _selfUpdateCts = new CancellationTokenSource();
+
+            IsDownloadingUpdate = true;
+            IsUpdatePackageReady = false;
+            UpdateDownloadProgressPercent = 0.0;
+            UpdateDownloadProgressText = "GitHub 공식 릴리스 서버 연결 중...";
+            UpdateStatusMessage = $"⬇️ 업데이트 패키지 다운로드 및 검증 중 ({_selectedReleaseAsset.Name})...";
+
+            var progress = new Progress<SelfUpdateService.UpdateDownloadProgress>(p =>
+            {
+                UpdateDownloadProgressPercent = p.Percentage;
+                UpdateDownloadProgressText = p.ProgressText;
+            });
+
+            try
+            {
+                var staged = await SelfUpdateService.DownloadAndVerifyAssetAsync(
+                    _selectedReleaseAsset,
+                    CurrentAppVersion,
+                    progress,
+                    _selfUpdateCts.Token);
+
+                _stagedUpdatePackage = staged;
+                StagedPackageVerificationText = staged.VerificationSummary;
+                StagedPackageSha256 = staged.ActualSha256;
+                StagedPackageFilePath = staged.LocalFilePath;
+                UpdateDownloadProgressPercent = 100.0;
+                UpdateDownloadProgressText = "무결성 검증 완료 (사용자 최종 설치 승인 대기)";
+                IsUpdatePackageReady = true;
+                UpdateStatusMessage = $"✅ 무결성 검증 완료! 아래 '지금 설치 및 재시작' 버튼으로 최종 확인 시 업데이트가 적용됩니다.";
+            }
+            catch (OperationCanceledException)
+            {
+                UpdateDownloadProgressPercent = 0.0;
+                UpdateDownloadProgressText = "";
+                UpdateStatusMessage = "사용자가 업데이트 다운로드를 취소했습니다.";
+            }
+            catch (Exception ex)
+            {
+                UpdateDownloadProgressPercent = 0.0;
+                UpdateDownloadProgressText = "";
+                UpdateStatusMessage = $"❌ 업데이트 다운로드/검증 실패: {ex.Message}";
+                MessageBox.Show(
+                    $"업데이트 패키지 다운로드 또는 무결성 검증에 실패했습니다.\n\n사유: {ex.Message}\n\n원하실 경우 하단 '웹 다운로드(브라우저)' 버튼으로 수동 설치하실 수 있습니다.",
+                    "셀프 업데이트 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            finally
+            {
+                IsDownloadingUpdate = false;
+                _selfUpdateCts?.Dispose();
+                _selfUpdateCts = null;
+                NotifySelfUpdateComputedProperties();
+            }
+        }
+
+        public void CancelSelfUpdateDownload()
+        {
+            if (_selfUpdateCts != null && !_selfUpdateCts.IsCancellationRequested)
+            {
+                _selfUpdateCts.Cancel();
+                UpdateStatusMessage = "업데이트 다운로드 취소 요청 중...";
+            }
+        }
+
+        public void ConfirmAndApplySelfUpdate()
+        {
+            if (_stagedUpdatePackage == null || !IsUpdatePackageReady)
+                return;
+
+            if (IsRobocopyRunning)
+            {
+                var backupGuard = MessageBox.Show(
+                    "현재 Robocopy 백업이 실행 중입니다!\n지금 업데이트를 적용하면 프로그램이 종료되어 진행 중인 백업이 중단될 수 있습니다.\n\n그래도 지금 업데이트를 설치하고 재시작할까요?",
+                    "백업 실행 중 — 최종 경고",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (backupGuard != MessageBoxResult.Yes)
+                    return;
+            }
+
+            string installModeDesc = _stagedUpdatePackage.Asset.PackageType == SelfUpdateService.UpdatePackageType.SetupInstaller
+                ? (IsSilentSelfUpdateEnabled
+                    ? "무인 자동 설치(/SILENT) 완료 후 새 버전 자동 재시작"
+                    : "대화형 Setup 설치 마법사 실행 (현재 앱 자동 종료)")
+                : "포터블 단일 실행 파일 자동 교체 및 재시작 (롤백 .bak 보호)";
+
+            var confirmInstall = MessageBox.Show(
+                $"무결성 검증이 완료된 새 버전으로 지금 셀프 업데이트를 적용할까요?\n\n" +
+                $"• 버전 전환: {CurrentAppVersion} ➔ {LatestReleaseVersion}\n" +
+                $"• 패키지명: {_stagedUpdatePackage.Asset.Name}\n" +
+                $"• 무결성 확인: {_stagedUpdatePackage.VerificationSummary}\n" +
+                $"• 적용 방식: {installModeDesc}\n\n" +
+                $"※ '예(Y)'를 누르면 현재 설정을 자동 저장하고 안전하게 종료한 뒤 업데이트를 실행합니다.",
+                "최종 사용자 확인 — 셀프 업데이트 적용 및 재시작",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirmInstall != MessageBoxResult.Yes)
+            {
+                UpdateStatusMessage = "최종 설치 승인이 보류되었습니다. 검증된 패키지는 유지됩니다.";
+                return;
+            }
+
+            FlushAutoSaveIfPending(stopTimer: true);
+
+            if (!SelfUpdateService.LaunchUpdaterScriptAndPrepareExit(_stagedUpdatePackage, IsSilentSelfUpdateEnabled, out string err))
+            {
+                UpdateStatusMessage = $"❌ 셀프 업데이터 시작 실패: {err}";
+                MessageBox.Show(
+                    $"셀프 업데이터 스크립트를 시작하지 못했습니다:\n{err}\n\n저장된 패키지 경로: {_stagedUpdatePackage.LocalFilePath}",
+                    "업데이터 실행 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return;
+            }
+
+            UpdateStatusMessage = "🔄 셀프 업데이터로 전환 중... 프로그램을 안전하게 종료합니다.";
+            RequestGracefulShutdown?.Invoke();
+        }
+
+        public void ResetSelfUpdateState(bool deleteStagedFile)
+        {
+            if (deleteStagedFile && _stagedUpdatePackage != null && !string.IsNullOrWhiteSpace(_stagedUpdatePackage.LocalFilePath))
+            {
+                try
+                {
+                    if (File.Exists(_stagedUpdatePackage.LocalFilePath))
+                        File.Delete(_stagedUpdatePackage.LocalFilePath);
+                }
+                catch { }
+            }
+
+            _stagedUpdatePackage = null;
+            IsUpdatePackageReady = false;
+            StagedPackageVerificationText = "";
+            StagedPackageSha256 = "";
+            StagedPackageFilePath = "";
+            UpdateDownloadProgressPercent = 0.0;
+            UpdateDownloadProgressText = "";
+
+            if (deleteStagedFile)
+            {
+                UpdateStatusMessage = "준비된 업데이트 패키지를 폐기했습니다.";
+            }
+
+            NotifySelfUpdateComputedProperties();
         }
 
         private static int CompareVersions(string v1, string v2)

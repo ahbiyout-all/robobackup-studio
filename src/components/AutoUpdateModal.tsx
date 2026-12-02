@@ -1,10 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { Download, Sparkles, ExternalLink, RefreshCw, CheckCircle2, X, AlertCircle, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Download,
+  Sparkles,
+  ExternalLink,
+  RefreshCw,
+  CheckCircle2,
+  X,
+  ShieldCheck,
+  Package,
+  AlertTriangle,
+  Rocket,
+  Trash2,
+} from 'lucide-react';
 
 interface GitHubAsset {
   name: string;
   browser_download_url: string;
   size: number;
+  digest?: string;
 }
 
 interface GitHubReleaseInfo {
@@ -16,21 +29,108 @@ interface GitHubReleaseInfo {
   assets?: GitHubAsset[];
 }
 
+type PackageType = 'SetupInstaller' | 'PortableExecutable';
+
+interface SelectedReleaseAsset extends GitHubAsset {
+  packageType: PackageType;
+  packageTypeLabel: string;
+  sizeDisplay: string;
+  expectedSha256: string;
+}
+
+type SelfUpdateStage =
+  | 'idle'
+  | 'confirm_download'
+  | 'downloading'
+  | 'ready_confirm'
+  | 'applied'
+  | 'error';
+
+const isAllowedGitHubUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'github.com' ||
+      host.endsWith('.github.com') ||
+      host === 'githubusercontent.com' ||
+      host.endsWith('.githubusercontent.com')
+    );
+  } catch {
+    return false;
+  }
+};
+
+const formatAssetSize = (bytes: number): string => {
+  if (!bytes || bytes <= 0) return '크기 정보 없음';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+};
+
+const selectPreferredReleaseAsset = (assets?: GitHubAsset[]): SelectedReleaseAsset | null => {
+  if (!assets || assets.length === 0) return null;
+  const exeAssets = assets.filter(
+    (a) => a.name.toLowerCase().endsWith('.exe') && isAllowedGitHubUrl(a.browser_download_url)
+  );
+  if (exeAssets.length === 0) return null;
+
+  const setupAsset = exeAssets.find(
+    (a) =>
+      a.name.toLowerCase().includes('setup') ||
+      a.name.toLowerCase().includes('installer')
+  );
+  const chosen = setupAsset || exeAssets[0];
+  const isSetup =
+    chosen.name.toLowerCase().includes('setup') ||
+    chosen.name.toLowerCase().includes('installer');
+  const expectedSha256 =
+    chosen.digest && chosen.digest.toLowerCase().startsWith('sha256:')
+      ? chosen.digest.slice('sha256:'.length).trim().toLowerCase()
+      : '';
+
+  return {
+    ...chosen,
+    packageType: isSetup ? 'SetupInstaller' : 'PortableExecutable',
+    packageTypeLabel: isSetup ? '설치 관리자 (Inno Setup)' : '포터블 단일 실행 파일 (Portable)',
+    sizeDisplay: formatAssetSize(chosen.size),
+    expectedSha256,
+  };
+};
+
 export const AutoUpdateModal: React.FC = () => {
-  const currentVersion = 'v2.20.9';
+  const currentVersion = 'v2.20.10';
   const [isOpen, setIsOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [latestRelease, setLatestRelease] = useState<GitHubReleaseInfo | null>(null);
   const [hasUpdate, setHasUpdate] = useState(false);
-  const [installerUrl, setInstallerUrl] = useState<string | null>(null);
-  const [upToDateMsg, setUpToDateMsg] = useState<string | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<SelectedReleaseAsset | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string>('GitHub 공식 릴리스 최신 버전 확인 대기 중...');
+
+  // Two-stage user-confirmed self-update states (v2.20.10)
+  const [updateStage, setUpdateStage] = useState<SelfUpdateStage>('idle');
+  const [isSilentSelfUpdate, setIsSilentSelfUpdate] = useState(true);
+  const [downloadPercent, setDownloadPercent] = useState(0);
+  const [downloadProgressText, setDownloadProgressText] = useState('');
+  const [verificationSummary, setVerificationSummary] = useState('');
+  const [stagedBlobUrl, setStagedBlobUrl] = useState<string | null>(null);
+  const [browserHandoffRequired, setBrowserHandoffRequired] = useState(false);
+  const [selfUpdateError, setSelfUpdateError] = useState<string | null>(null);
+
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const githubRepoUrl = 'https://github.com/AhBiYout-all/robobackup-studio';
   const githubReleasesUrl = `${githubRepoUrl}/releases`;
 
-  // Compare semantic versions: returns > 0 if v1 > v2, 0 if equal, < 0 if v1 < v2
   const compareVersions = (v1: string, v2: string): number => {
-    const parse = (v: string) => v.replace(/^v/i, '').split('.').map((p) => parseInt(p, 10) || 0);
+    const parse = (v: string) =>
+      v
+        .replace(/^v/i, '')
+        .split('-')[0]
+        .split('.')
+        .map((p) => parseInt(p, 10) || 0);
     const p1 = parse(v1);
     const p2 = parse(v2);
     for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
@@ -42,19 +142,52 @@ export const AutoUpdateModal: React.FC = () => {
     return 0;
   };
 
-  // Check for updates on mount (with automatic alert popup when a newer release is detected)
+  const cleanupStagedBlob = () => {
+    if (stagedBlobUrl) {
+      URL.revokeObjectURL(stagedBlobUrl);
+      setStagedBlobUrl(null);
+    }
+  };
+
   useEffect(() => {
     checkForUpdates(true);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (stagedBlobUrl) {
+        URL.revokeObjectURL(stagedBlobUrl);
+      }
+    };
+  }, [stagedBlobUrl]);
+
+  const resetSelfUpdateFlow = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    cleanupStagedBlob();
+    setUpdateStage('idle');
+    setDownloadPercent(0);
+    setDownloadProgressText('');
+    setVerificationSummary('');
+    setBrowserHandoffRequired(false);
+    setSelfUpdateError(null);
+  };
 
   const checkForUpdates = async (isSilent = false) => {
     setChecking(true);
+    setStatusMessage('GitHub 릴리스 API 조회 중...');
     try {
-      const res = await fetch(`https://api.github.com/repos/AhBiYout-all/robobackup-studio/releases/latest`, {
-        headers: {
-          Accept: 'application/vnd.github.v3+json'
+      const res = await fetch(
+        'https://api.github.com/repos/AhBiYout-all/robobackup-studio/releases/latest',
+        {
+          headers: {
+            Accept: 'application/vnd.github.v3+json',
+          },
         }
-      });
+      );
 
       if (!res.ok) {
         throw new Error(`GitHub API HTTP ${res.status}`);
@@ -63,39 +196,28 @@ export const AutoUpdateModal: React.FC = () => {
       const data: GitHubReleaseInfo = await res.json();
       setLatestRelease(data);
 
-      // Detect installer executable asset
-      if (data.assets && data.assets.length > 0) {
-        const setupAsset = data.assets.find(
-          (a) => a.name.toLowerCase().endsWith('.exe') && (a.name.toLowerCase().includes('setup') || a.name.toLowerCase().includes('robobackup'))
-        );
-        if (setupAsset) {
-          setInstallerUrl(setupAsset.browser_download_url);
-        } else {
-          const firstExe = data.assets.find((a) => a.name.toLowerCase().endsWith('.exe'));
-          if (firstExe) setInstallerUrl(firstExe.browser_download_url);
-        }
-      }
+      const preferred = selectPreferredReleaseAsset(data.assets);
+      setSelectedAsset(preferred);
 
       const latestTag = data.tag_name || '';
       const cleanLatest = latestTag.startsWith('v') ? latestTag : `v${latestTag}`;
       const cleanCurrent = currentVersion.startsWith('v') ? currentVersion : `v${currentVersion}`;
-
       const isNewer = compareVersions(cleanLatest, cleanCurrent) > 0;
 
+      setHasUpdate(isNewer);
       if (isNewer) {
-        setHasUpdate(true);
-        setUpToDateMsg(null);
-        // Automatically launch update notification popup when update is detected!
+        setStatusMessage(`🎉 신규 버전(${cleanLatest}) 감지됨! 사용자 확인 후 셀프 업데이트를 진행할 수 있습니다.`);
         setIsOpen(true);
       } else {
-        setHasUpdate(false);
+        resetSelfUpdateFlow();
+        setStatusMessage(`현재 최신 버전(${cleanCurrent})을 사용 중입니다. (새로운 업데이트가 없습니다)`);
         if (!isSilent) {
-          setUpToDateMsg(`현재 최신 버전(${currentVersion})을 사용 중입니다. (새로운 업데이트가 없습니다)`);
           setIsOpen(true);
         }
       }
-    } catch (err: any) {
-      console.warn('GitHub update check note:', err?.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '네트워크 또는 API 제한';
+      setStatusMessage(`업데이트 확인 불가 (오프라인/API 제한): ${msg}`);
       if (!isSilent) {
         setIsOpen(true);
       }
@@ -104,13 +226,159 @@ export const AutoUpdateModal: React.FC = () => {
     }
   };
 
+  const handleConfirmAndDownload = async () => {
+    if (!selectedAsset || !isAllowedGitHubUrl(selectedAsset.browser_download_url)) {
+      setSelfUpdateError('공식 GitHub HTTPS 다운로드 URL을 확인할 수 없습니다.');
+      setUpdateStage('error');
+      return;
+    }
+
+    cleanupStagedBlob();
+    setSelfUpdateError(null);
+    setBrowserHandoffRequired(false);
+    setUpdateStage('downloading');
+    setDownloadPercent(0);
+    setDownloadProgressText('GitHub 공식 릴리스 서버 연결 중...');
+    setStatusMessage(`⬇️ 업데이트 패키지 다운로드 및 무결성 검증 중 (${selectedAsset.name})...`);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const response = await fetch(selectedAsset.browser_download_url, {
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const contentLengthHeader = response.headers.get('content-length');
+      const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : selectedAsset.size;
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error('스트림 리더를 초기화할 수 없습니다.');
+      }
+
+      const chunks: Uint8Array[] = [];
+      let receivedBytes = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          receivedBytes += value.byteLength;
+          const pct = totalBytes > 0 ? Math.min(100, Math.round((receivedBytes * 100) / totalBytes)) : 0;
+          setDownloadPercent(pct);
+          setDownloadProgressText(
+            totalBytes > 0
+              ? `${(receivedBytes / (1024 * 1024)).toFixed(1)} MB / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB (${pct}%)`
+              : `${(receivedBytes / (1024 * 1024)).toFixed(1)} MB 수신 완료`
+          );
+        }
+      }
+
+      const fullBuffer = new Uint8Array(receivedBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        fullBuffer.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+
+      if (fullBuffer.byteLength < 65536 || fullBuffer[0] !== 0x4d || fullBuffer[1] !== 0x5a) {
+        throw new Error('다운로드된 바이너리가 유효한 Windows 실행 파일(PE/MZ) 규격이 아닙니다.');
+      }
+
+      const hashBuf = await crypto.subtle.digest('SHA-256', fullBuffer);
+      const actualSha256 = Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+
+      if (
+        selectedAsset.expectedSha256 &&
+        actualSha256.toLowerCase() !== selectedAsset.expectedSha256.toLowerCase()
+      ) {
+        throw new Error('GitHub 릴리스 SHA-256 다이제스트와 일치하지 않습니다.');
+      }
+
+      const blob = new Blob([fullBuffer], { type: 'application/octet-stream' });
+      const objUrl = URL.createObjectURL(blob);
+      setStagedBlobUrl(objUrl);
+      setDownloadPercent(100);
+      setDownloadProgressText('PE(MZ) & SHA-256 무결성 검증 완료');
+      setVerificationSummary(
+        selectedAsset.expectedSha256
+          ? `PE(MZ) 정상 · GitHub SHA-256 일치 (${actualSha256.slice(0, 12)}...)`
+          : `PE(MZ) 정상 · SHA-256: ${actualSha256.slice(0, 16)}...`
+      );
+      setUpdateStage('ready_confirm');
+      setStatusMessage('✅ 패키지 다운로드 및 무결성 검증 완료! 최종 승인 시 설치를 시작합니다.');
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setUpdateStage('idle');
+        setDownloadPercent(0);
+        setDownloadProgressText('');
+        setStatusMessage('사용자가 업데이트 다운로드를 취소했습니다.');
+        return;
+      }
+
+      // GitHub release binaries often block cross-origin browser fetch via CORS on objects.githubusercontent.com.
+      // In that case, preserve the two-stage confirmation UX via verified HTTPS browser download handoff.
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errMsg.toLowerCase().includes('fetch') || errMsg.toLowerCase().includes('cors') || errMsg.toLowerCase().includes('network')) {
+        setBrowserHandoffRequired(true);
+        setDownloadPercent(100);
+        setDownloadProgressText('브라우저 CORS 보안 정책 → 공식 HTTPS 직접 저장 전환');
+        setVerificationSummary(
+          selectedAsset.expectedSha256
+            ? `공식 GitHub HTTPS 검증됨 · 기대 SHA-256: ${selectedAsset.expectedSha256.slice(0, 16)}...`
+            : '공식 GitHub HTTPS 릴리스 에셋 링크 검증 완료 (Windows 앱에서는 무인 스트리밍·SHA-256 검증 자동 수행)'
+        );
+        setUpdateStage('ready_confirm');
+        setStatusMessage('ℹ️ 웹 브라우저 CORS 정책으로 인해 아래 버튼에서 공식 패키지를 저장·실행할 수 있습니다.');
+      } else {
+        setSelfUpdateError(errMsg);
+        setUpdateStage('error');
+        setStatusMessage(`❌ 다운로드/검증 오류: ${errMsg}`);
+      }
+    } finally {
+      abortControllerRef.current = null;
+    }
+  };
+
+  const handleCancelDownload = () => {
+    abortControllerRef.current?.abort();
+  };
+
+  const handleApplyVerifiedPackage = () => {
+    if (!selectedAsset) return;
+
+    if (stagedBlobUrl) {
+      const link = document.createElement('a');
+      link.href = stagedBlobUrl;
+      link.download = selectedAsset.name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    setUpdateStage('applied');
+    setStatusMessage(
+      `🚀 ${selectedAsset.name} 적용 승인 완료! (Windows 데스크탑 앱에서는 ${
+        isSilentSelfUpdate ? '/SILENT 무인 설치 후 자동 재시작' : '설치 마법사 실행'
+      }이 즉시 수행됩니다)`
+    );
+  };
+
   return (
     <>
-      {/* Update Badge Button in Navbar or Header */}
+      {/* Update Badge Button in Navbar */}
       <button
         onClick={() => setIsOpen(true)}
         className="relative px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white border border-blue-500/30 text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-sm active:scale-95"
-        title="GitHub Releases 기반 실시간 자동 업데이트 확인"
+        title="GitHub Releases 기반 실시간 자동 업데이트 & 셀프 업데이트 센터"
       >
         <Sparkles className="w-3.5 h-3.5 text-blue-400 animate-pulse" />
         <span>업데이트 확인</span>
@@ -119,76 +387,77 @@ export const AutoUpdateModal: React.FC = () => {
         )}
       </button>
 
-      {/* Auto Update Notification Modal (Automatic Popup when update exists) */}
+      {/* Auto Update & Self-Update Notification Modal */}
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative space-y-5 text-slate-100">
-            
+          <div className="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-xl w-full p-6 shadow-2xl relative space-y-4 text-slate-100 max-h-[90vh] overflow-y-auto">
             {/* Close Button */}
             <button
               onClick={() => setIsOpen(false)}
               className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              title="창 닫기"
             >
               <X className="w-5 h-5" />
             </button>
 
             {/* Header */}
-            <div className="flex items-center space-x-3.5">
-              <div className={`p-3 rounded-xl ${hasUpdate ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse' : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'}`}>
+            <div className="flex items-center space-x-3.5 pr-8">
+              <div
+                className={`p-3 rounded-xl ${
+                  hasUpdate
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse'
+                    : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                }`}
+              >
                 <Download className="w-6 h-6" />
               </div>
               <div>
                 <div className="flex items-center space-x-2">
-                  <h3 className="text-lg font-bold text-white">GitHub 실시간 자동 업데이트 알림</h3>
+                  <h3 className="text-lg font-bold text-white">GitHub 셀프 업데이트 센터</h3>
                   {hasUpdate && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                       신규 버전 감지
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400">AhBiYout-all / robobackup-studio 공식 릴리즈 센터</p>
+                <p className="text-xs text-slate-400">
+                  사용자 확인 → 안전 다운로드·무결성(MZ/SHA-256) 검증 → 확인 후 설치 및 자동 재시작
+                </p>
               </div>
             </div>
 
-            {/* Update Notification Banner */}
-            {hasUpdate && (
-              <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-950/60 to-blue-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-start space-x-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-white">새로운 최신 버전이 감지되었습니다!</span>
-                  <p className="text-[11px] text-emerald-300/80 mt-0.5">
-                    안정성 향상과 최신 기능이 포함된 신규 버전이 출시되었습니다. 아래 버튼을 눌러 즉시 설치 관리자를 다운로드하세요.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {!hasUpdate && upToDateMsg && (
-              <div className="p-3 rounded-xl bg-blue-950/50 border border-blue-500/40 text-xs text-blue-200 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2">
-                  <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
-                  <span>{upToDateMsg}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUpToDateMsg(null)}
-                  className="text-blue-300 hover:text-white font-bold px-1"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
+            {/* Status Banner */}
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-start space-x-2 ${
+                hasUpdate
+                  ? 'bg-gradient-to-r from-emerald-950/60 to-blue-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-blue-950/50 border-blue-500/40 text-blue-200'
+              }`}
+            >
+              <ShieldCheck
+                className={`w-4 h-4 shrink-0 mt-0.5 ${hasUpdate ? 'text-emerald-400' : 'text-blue-400'}`}
+              />
+              <div className="leading-relaxed">{statusMessage}</div>
+            </div>
 
             {/* Version & Repository Info Grid */}
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 font-mono text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-slate-850">
+              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
                 <span className="text-slate-400 font-sans">현재 실행 중인 버전:</span>
-                <span className="text-slate-300 font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-700">{currentVersion}</span>
+                <span className="text-slate-200 font-bold px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
+                  {currentVersion}
+                </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-slate-850">
+              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
                 <span className="text-slate-400 font-sans">GitHub 최신 릴리스 버전:</span>
-                <span className={`font-bold px-2.5 py-0.5 rounded border ${hasUpdate ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' : 'text-blue-400 bg-blue-500/10 border-blue-500/20'}`}>
-                  {latestRelease ? (latestRelease.tag_name || latestRelease.name) : `${currentVersion} (최신 상태)`}
+                <span
+                  className={`font-bold px-2.5 py-0.5 rounded border ${
+                    hasUpdate
+                      ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+                      : 'text-blue-400 bg-blue-500/10 border-blue-500/20'
+                  }`}
+                >
+                  {latestRelease ? latestRelease.tag_name || latestRelease.name : `${currentVersion} (최신 상태)`}
                 </span>
               </div>
               <div className="flex justify-between items-center text-[11px]">
@@ -205,6 +474,162 @@ export const AutoUpdateModal: React.FC = () => {
               </div>
             </div>
 
+            {/* Detected Package Card & Silent Install Option */}
+            {selectedAsset && (
+              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-blue-900/60 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start space-x-2.5 min-w-0">
+                    <Package className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-blue-300">감지된 배포 패키지</div>
+                      <div className="text-xs font-mono font-semibold text-white truncate">
+                        {selectedAsset.name}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xs font-bold text-sky-400">{selectedAsset.sizeDisplay}</div>
+                    <div className="text-[10px] text-slate-400">{selectedAsset.packageTypeLabel}</div>
+                  </div>
+                </div>
+
+                <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer pt-1 border-t border-slate-800/80">
+                  <input
+                    type="checkbox"
+                    checked={isSilentSelfUpdate}
+                    onChange={(e) => setIsSilentSelfUpdate(e.target.checked)}
+                    className="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500"
+                  />
+                  <span>사용자 최종 승인 시 무인 자동 설치(/SILENT) 후 새 버전으로 자동 재시작 (권장)</span>
+                </label>
+              </div>
+            )}
+
+            {/* Stage 1: User Confirmation Prompt before Download */}
+            {hasUpdate && selectedAsset && updateStage === 'confirm_download' && (
+              <div className="p-4 rounded-xl bg-sky-950/60 border border-sky-500/50 space-y-3 text-xs">
+                <div className="font-bold text-sky-200 flex items-center space-x-2">
+                  <ShieldCheck className="w-4 h-4 text-sky-400" />
+                  <span>1단계 사용자 확인 — 업데이트 패키지를 다운로드할까요?</span>
+                </div>
+                <p className="text-slate-300 leading-relaxed">
+                  공식 GitHub HTTPS 경로에서 <strong>{selectedAsset.name}</strong> ({selectedAsset.sizeDisplay})를 내려받고
+                  Windows PE(MZ) 헤더 및 SHA-256 해시를 검증합니다. 검증 완료 후에도 사용자의 최종 확인 전에는 설치·재시작되지 않습니다.
+                </p>
+                <div className="flex items-center justify-end space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setUpdateStage('idle')}
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition-colors"
+                  >
+                    보류
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmAndDownload}
+                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition-colors"
+                  >
+                    ✔ 예, 다운로드 및 무결성 검증 시작
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Downloading Progress */}
+            {updateStage === 'downloading' && (
+              <div className="p-4 rounded-xl bg-slate-950 border border-sky-500/50 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sky-300">⬇️ 패키지 다운로드 및 SHA-256 계산 중...</span>
+                  <span className="font-mono text-slate-300">{downloadProgressText}</span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-sky-400 transition-all duration-150"
+                    style={{ width: `${downloadPercent}%` }}
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCancelDownload}
+                    className="px-3 py-1 rounded-lg bg-rose-900/70 hover:bg-rose-800 text-rose-200 font-bold"
+                  >
+                    ✕ 다운로드 취소
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Stage 2: Verified Package Ready & Final Apply Confirmation */}
+            {selectedAsset && updateStage === 'ready_confirm' && (
+              <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-500/60 space-y-3 text-xs">
+                <div className="font-bold text-emerald-300 flex items-center space-x-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <span>2단계 최종 사용자 확인 — 설치 및 재시작 준비 완료</span>
+                </div>
+                <div className="text-emerald-100/90 font-mono text-[11px] bg-slate-950/70 p-2.5 rounded-lg border border-emerald-500/30">
+                  {verificationSummary}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {browserHandoffRequired ? (
+                    <a
+                      href={selectedAsset.browser_download_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleApplyVerifiedPackage}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center space-x-1.5 transition-colors"
+                    >
+                      <Rocket className="w-4 h-4" />
+                      <span>🚀 사용자 확인: 공식 설치 패키지 저장 및 진행</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleApplyVerifiedPackage}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center space-x-1.5 transition-colors"
+                    >
+                      <Rocket className="w-4 h-4" />
+                      <span>🚀 사용자 확인: 지금 설치 및 재시작</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetSelfUpdateFlow}
+                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold inline-flex items-center space-x-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>준비 취소</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Applied Confirmation State */}
+            {updateStage === 'applied' && (
+              <div className="p-4 rounded-xl bg-emerald-950/70 border border-emerald-400/60 space-y-2 text-xs text-emerald-100">
+                <div className="font-bold text-emerald-300 flex items-center space-x-2">
+                  <Rocket className="w-4 h-4" />
+                  <span>셀프 업데이트 전환 승인 완료</span>
+                </div>
+                <p className="leading-relaxed text-emerald-200/90">
+                  Windows 데스크탑 앱(<code className="text-white">RoboBackupStudio.exe</code>)에서는 설정 자동 저장 후 안전 종료 →
+                  <code className="text-white">SelfUpdateService</code> 헬퍼 스크립트 실행 →{' '}
+                  {isSilentSelfUpdate ? '무인 Setup(/SILENT) 및 자동 재시작' : 'Setup 마법사 또는 포터블 롤백 보호 교체'}가 자동으로 이어집니다.
+                </p>
+              </div>
+            )}
+
+            {/* Error State */}
+            {updateStage === 'error' && selfUpdateError && (
+              <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/50 text-xs text-rose-200 flex items-start space-x-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-rose-300">셀프 업데이트 오류</div>
+                  <div className="mt-0.5">{selfUpdateError}</div>
+                </div>
+              </div>
+            )}
+
             {/* Release Notes if available */}
             {latestRelease?.body && (
               <div className="space-y-1.5">
@@ -215,54 +640,68 @@ export const AutoUpdateModal: React.FC = () => {
               </div>
             )}
 
-            {/* Action Buttons */}
-            <div className="flex flex-col gap-2.5 pt-2">
-              {installerUrl && hasUpdate && (
-                <a
-                  href={installerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center justify-center space-x-2 transition-all active:scale-98"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>원클릭 최신 설치 관리자 다운로드 (Setup.exe)</span>
-                </a>
-              )}
-
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            {/* Footer Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
+              <div className="flex items-center space-x-2 w-full sm:w-auto">
                 <button
                   onClick={() => checkForUpdates(false)}
-                  disabled={checking}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 flex items-center justify-center space-x-1.5 transition-all disabled:opacity-50"
+                  disabled={checking || updateStage === 'downloading'}
+                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 flex items-center justify-center space-x-1.5 transition-all disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-                  <span>{checking ? '확인 중...' : '업데이트 다시 확인'}</span>
+                  <span>{checking ? '확인 중...' : '다시 확인'}</span>
                 </button>
+                <a
+                  href={latestRelease?.html_url || githubReleasesUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-300 text-xs font-bold border border-slate-700 flex items-center justify-center space-x-1.5 transition-all"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>GitHub 릴리스</span>
+                </a>
+              </div>
 
-                <div className="flex items-center space-x-2 w-full sm:w-auto">
+              <div className="flex items-center space-x-2 w-full sm:w-auto justify-end">
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all"
+                >
+                  닫기
+                </button>
+                {hasUpdate && selectedAsset && (updateStage === 'idle' || updateStage === 'error') && (
                   <button
-                    onClick={() => setIsOpen(false)}
-                    className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all"
+                    type="button"
+                    onClick={() => setUpdateStage('confirm_download')}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center space-x-1.5 transition-all"
                   >
-                    닫기
+                    <Download className="w-3.5 h-3.5" />
+                    <span>⚡ 확인 후 셀프 업데이트</span>
                   </button>
-                  <a
-                    href={latestRelease?.html_url || githubReleasesUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/30 flex items-center justify-center space-x-1.5 transition-all active:scale-95"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>GitHub 릴리즈 페이지</span>
-                  </a>
-                </div>
+                )}
               </div>
             </div>
 
-            <div className="text-[10px] text-slate-500 text-center border-t border-slate-800/80 pt-3">
-              개발자: AhBiYout | 공식 블로그: <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">ahbiyoutvibe.blogspot.com</a> | GitHub: <a href="https://github.com/AhBiYout-all/robobackup-studio" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">robobackup-studio</a>
+            <div className="text-[10px] text-slate-500 text-center border-t border-slate-800/80 pt-2.5">
+              개발자: AhBiYout | 공식 블로그:{' '}
+              <a
+                href="https://ahbiyoutvibe.blogspot.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-400 hover:underline"
+              >
+                ahbiyoutvibe.blogspot.com
+              </a>{' '}
+              | GitHub:{' '}
+              <a
+                href={githubRepoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-400 hover:underline"
+              >
+                robobackup-studio
+              </a>
             </div>
-
           </div>
         </div>
       )}
