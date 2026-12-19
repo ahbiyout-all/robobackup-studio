@@ -12,6 +12,21 @@ import { BackupJob } from './types';
 import { DEFAULT_FLAGS } from './utils/robocopy';
 import { getDefaultRunHistory } from './utils/telemetryHelper';
 import { THEMES, ThemeId } from './themes';
+import { AppLanguage, loadSavedLanguage, saveLanguagePreference, t } from './utils/i18n';
+import {
+  PROFILES_STORAGE_KEY,
+  QueueExecutionSummary,
+  QueueItemResult,
+  deleteProfileSafe,
+  executeSequentialQueue,
+  exportProfilesToJson,
+  generateUniqueProfileId,
+  hydrateStoredProfileToJob,
+  importProfilesFromJson,
+  moveProfileOrder,
+  sanitizeNasAuthForStorage,
+  serializeJobToStoredProfile,
+} from './utils/profileQueue';
 
 const AUTO_SAVE_ENABLED_KEY = 'robobackup_autosave_enabled';
 const AUTO_SAVE_PROFILE_KEY = 'robobackup_profile_autosave';
@@ -48,6 +63,56 @@ function createDefaultJob(): BackupJob {
   };
 }
 
+function createSampleNasJob(existingIds: Iterable<string>): BackupJob {
+  return {
+    id: generateUniqueProfileId(existingIds, 'job-nas'),
+    name: '업무 프로젝트 NAS 증분 백업',
+    description: '네트워크 공유 폴더 대상 안정 증분 백업 (/E /FFT /ZB)',
+    sourcePath: 'C:\\Work\\Projects',
+    targetPath: '',
+    flags: {
+      ...DEFAULT_FLAGS,
+      mirror: false,
+      copySubdirsWithEmpty: true,
+      fft: true,
+      restartableBackupMode: true,
+      retryCount: 2,
+      waitTime: 3,
+    },
+    schedule: {
+      enabled: false,
+      frequency: 'daily',
+      intervalMinutes: 60,
+      dailyTime: '22:00',
+      weeklyDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      runWithHighestPrivileges: true,
+    },
+    nasAuth: {
+      isNasDetected: true,
+      server: '',
+      sharePath: '',
+      username: '',
+      password: '',
+      authMode: 'cmdkey',
+      isConnected: false,
+      autoDisconnect: false,
+      lastTestedStatus: 'idle',
+      lastTestedMessage: '',
+    },
+    status: 'idle',
+    totalFiles: 0,
+    copiedFiles: 0,
+    totalDirs: 0,
+    copiedDirs: 0,
+    totalBytes: 0,
+    copiedBytes: 0,
+    currentSpeedMbps: 0,
+    progressPercent: 0,
+    logEntries: [],
+    runHistory: [],
+  };
+}
+
 function serializeProfileCore(job: BackupJob) {
   return {
     id: job.id,
@@ -57,12 +122,7 @@ function serializeProfileCore(job: BackupJob) {
     targetPath: job.targetPath,
     flags: job.flags,
     schedule: job.schedule,
-    nasAuth: job.nasAuth
-      ? {
-          ...job.nasAuth,
-          password: '',
-        }
-      : undefined,
+    nasAuth: sanitizeNasAuthForStorage(job.nasAuth),
   };
 }
 
@@ -86,57 +146,108 @@ function loadAutoSaveSetting(): boolean {
   return true;
 }
 
-function loadInitialJobState(autoSaveEnabled: boolean): { job: BackupJob; savedAtLabel: string | null } {
-  const baseJob = createDefaultJob();
-  if (!autoSaveEnabled) {
-    return { job: baseJob, savedAtLabel: null };
-  }
+interface InitialProfilesState {
+  profiles: BackupJob[];
+  activeProfileId: string;
+  queueSelectedIds: string[];
+  savedAtLabel: string | null;
+}
+
+function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesState {
+  const defaultJob = createDefaultJob();
+  const sampleNas = createSampleNasJob([defaultJob.id]);
+  const fallback: InitialProfilesState = {
+    profiles: [defaultJob, sampleNas],
+    activeProfileId: defaultJob.id,
+    queueSelectedIds: [defaultJob.id],
+    savedAtLabel: null,
+  };
+  if (!autoSaveEnabled) return fallback;
+
   try {
-    const raw = localStorage.getItem(AUTO_SAVE_PROFILE_KEY);
-    if (!raw) return { job: baseJob, savedAtLabel: null };
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') {
-      return { job: baseJob, savedAtLabel: null };
-    }
-    const hydratedJob: BackupJob = {
-      ...baseJob,
-      id: typeof parsed.id === 'string' && parsed.id ? parsed.id : baseJob.id,
-      name: typeof parsed.name === 'string' && parsed.name ? parsed.name : baseJob.name,
-      description: typeof parsed.description === 'string' ? parsed.description : baseJob.description,
-      sourcePath: typeof parsed.sourcePath === 'string' ? parsed.sourcePath : baseJob.sourcePath,
-      targetPath: typeof parsed.targetPath === 'string' ? parsed.targetPath : baseJob.targetPath,
-      flags: {
-        ...DEFAULT_FLAGS,
-        ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}),
-      },
-      schedule: {
-        ...baseJob.schedule,
-        ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}),
-      },
-      nasAuth: parsed.nasAuth && typeof parsed.nasAuth === 'object' ? parsed.nasAuth : baseJob.nasAuth,
-    };
-    let savedAtLabel: string | null = null;
-    if (typeof parsed.savedAt === 'string') {
-      const dt = new Date(parsed.savedAt);
-      if (!Number.isNaN(dt.getTime())) {
-        savedAtLabel = formatSavedTime(dt);
+    // 1. Prefer v2.21.0 multi-profile storage
+    const multiRaw = localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (multiRaw) {
+      const parsed = JSON.parse(multiRaw);
+      if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+        const hydrated: BackupJob[] = parsed.profiles.map((item: Parameters<typeof hydrateStoredProfileToJob>[0], idx: number) =>
+          hydrateStoredProfileToJob(item, idx === 0 ? getDefaultRunHistory() : [])
+        );
+        const activeId =
+          typeof parsed.activeProfileId === 'string' && hydrated.some((p) => p.id === parsed.activeProfileId)
+            ? parsed.activeProfileId
+            : hydrated[0].id;
+        const queueIds = Array.isArray(parsed.queueSelectedIds)
+          ? parsed.queueSelectedIds.filter((id: string) => hydrated.some((p) => p.id === id))
+          : hydrated.map((p) => p.id);
+        let savedAtLabel: string | null = null;
+        if (typeof parsed.savedAt === 'string') {
+          const dt = new Date(parsed.savedAt);
+          if (!Number.isNaN(dt.getTime())) savedAtLabel = formatSavedTime(dt);
+        }
+        return {
+          profiles: hydrated,
+          activeProfileId: activeId,
+          queueSelectedIds: queueIds.length > 0 ? queueIds : [hydrated[0].id],
+          savedAtLabel,
+        };
       }
     }
-    return { job: hydratedJob, savedAtLabel };
+
+    // 2. Legacy single-profile migration
+    const legacyRaw = localStorage.getItem(AUTO_SAVE_PROFILE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (parsed && typeof parsed === 'object') {
+        const hydratedJob = hydrateStoredProfileToJob(
+          {
+            id: typeof parsed.id === 'string' && parsed.id ? parsed.id : defaultJob.id,
+            name: typeof parsed.name === 'string' && parsed.name ? parsed.name : defaultJob.name,
+            description: typeof parsed.description === 'string' ? parsed.description : defaultJob.description,
+            sourcePath: typeof parsed.sourcePath === 'string' ? parsed.sourcePath : defaultJob.sourcePath,
+            targetPath: typeof parsed.targetPath === 'string' ? parsed.targetPath : defaultJob.targetPath,
+            flags: { ...DEFAULT_FLAGS, ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}) },
+            schedule: { ...defaultJob.schedule, ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}) },
+            nasAuth: parsed.nasAuth && typeof parsed.nasAuth === 'object' ? parsed.nasAuth : undefined,
+          },
+          getDefaultRunHistory()
+        );
+        const nasPeer = createSampleNasJob([hydratedJob.id]);
+        let savedAtLabel: string | null = null;
+        if (typeof parsed.savedAt === 'string') {
+          const dt = new Date(parsed.savedAt);
+          if (!Number.isNaN(dt.getTime())) savedAtLabel = formatSavedTime(dt);
+        }
+        return {
+          profiles: [hydratedJob, nasPeer],
+          activeProfileId: hydratedJob.id,
+          queueSelectedIds: [hydratedJob.id],
+          savedAtLabel,
+        };
+      }
+    }
   } catch {
-    return { job: baseJob, savedAtLabel: null };
+    // ignore storage parse error
   }
+  return fallback;
 }
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('designer');
   const [isEasyWizardOpen, setIsEasyWizardOpen] = useState<boolean>(false);
 
-  // Persistent Auto-Save Toggle & Initial Profile Hydration
-  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(() => loadAutoSaveSetting());
-  const initialHydration = useMemo(() => loadInitialJobState(loadAutoSaveSetting()), []);
+  // Language State (KO / EN)
+  const [language, setLanguage] = useState<AppLanguage>(() => loadSavedLanguage());
+  const handleLanguageChange = useCallback((lang: AppLanguage) => {
+    setLanguage(lang);
+    saveLanguagePreference(lang);
+  }, []);
 
-  // Multi-Theme State (13 Themes: 9 Dark + 4 Light)
+  // Persistent Auto-Save Toggle & Multi-Profile Hydration
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(() => loadAutoSaveSetting());
+  const initialHydration = useMemo(() => loadInitialProfilesState(loadAutoSaveSetting()), []);
+
+  // Multi-Theme State (4 Core Themes)
   const [currentThemeId, setCurrentThemeId] = useState<ThemeId>(() => {
     try {
       const saved = localStorage.getItem('robobackup_theme') as ThemeId;
@@ -158,7 +269,6 @@ export default function App() {
     }
   };
 
-  // Sync data-theme and dark/light classes on <html>
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', currentThemeId);
@@ -171,33 +281,87 @@ export default function App() {
     }
   }, [currentThemeId, theme.isLight]);
 
-  // Main Active Backup Job State
-  const [currentJob, setCurrentJob] = useState<BackupJob>(initialHydration.job);
+  // Multi-Profile Store
+  const [profiles, setProfiles] = useState<BackupJob[]>(initialHydration.profiles);
+  const [activeProfileId, setActiveProfileId] = useState<string>(initialHydration.activeProfileId);
+  const [queueSelectedIds, setQueueSelectedIds] = useState<string[]>(initialHydration.queueSelectedIds);
+
+  // Sequential Queue Runtime State
+  const [isQueueRunning, setIsQueueRunning] = useState<boolean>(false);
+  const [queueItemResults, setQueueItemResults] = useState<QueueItemResult[]>([]);
+  const [queueSummary, setQueueSummary] = useState<QueueExecutionSummary | null>(null);
+  const abortQueueRef = useRef<boolean>(false);
+
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(initialHydration.savedAtLabel);
   const [isAutoSaveDirty, setIsAutoSaveDirty] = useState<boolean>(false);
-
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const latestJobRef = useRef<BackupJob>(currentJob);
-  latestJobRef.current = currentJob;
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3800);
+  }, []);
+
+  const currentJob = useMemo(() => {
+    return profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? createDefaultJob();
+  }, [profiles, activeProfileId]);
+
+  const setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>> = useCallback(
+    (updater) => {
+      setProfiles((prev) =>
+        prev.map((p) => {
+          if (p.id !== activeProfileId) return p;
+          const next = typeof updater === 'function' ? updater(p) : updater;
+          return { ...next, id: p.id };
+        })
+      );
+    },
+    [activeProfileId]
+  );
+
+  const latestStateRef = useRef({ profiles, activeProfileId, queueSelectedIds });
+  latestStateRef.current = { profiles, activeProfileId, queueSelectedIds };
   const hasPendingAutoSaveRef = useRef<boolean>(false);
   const isInitialMountRef = useRef<boolean>(true);
 
-  const persistProfileNow = useCallback((jobToSave: BackupJob) => {
-    try {
-      const payload = {
-        ...serializeProfileCore(jobToSave),
-        savedAt: new Date().toISOString(),
-      };
-      localStorage.setItem(AUTO_SAVE_PROFILE_KEY, JSON.stringify(payload));
-      hasPendingAutoSaveRef.current = false;
-      setIsAutoSaveDirty(false);
-      setLastAutoSavedAt(formatSavedTime(new Date()));
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+  const persistStoreNow = useCallback(
+    (nextProfiles: BackupJob[], nextActiveId: string, nextQueueIds: string[]) => {
+      try {
+        const activeJob = nextProfiles.find((p) => p.id === nextActiveId) ?? nextProfiles[0];
+        const savedAt = new Date().toISOString();
+        const queueSet = new Set(nextQueueIds);
+
+        // Save multi-profile store (passwords always stripped)
+        localStorage.setItem(
+          PROFILES_STORAGE_KEY,
+          JSON.stringify({
+            schemaVersion: 1,
+            activeProfileId: nextActiveId,
+            queueSelectedIds: nextQueueIds,
+            profiles: nextProfiles.map((p, idx) => serializeJobToStoredProfile(p, queueSet.has(p.id), idx)),
+            savedAt,
+          })
+        );
+
+        // Keep legacy single-profile key in sync for backwards compatibility
+        if (activeJob) {
+          localStorage.setItem(
+            AUTO_SAVE_PROFILE_KEY,
+            JSON.stringify({ ...serializeProfileCore(activeJob), savedAt })
+          );
+        }
+
+        hasPendingAutoSaveRef.current = false;
+        setIsAutoSaveDirty(false);
+        setLastAutoSavedAt(formatSavedTime(new Date()));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
 
   const handleToggleAutoSave = useCallback(
     (enabled: boolean) => {
@@ -208,19 +372,24 @@ export default function App() {
         // ignore
       }
       if (enabled) {
-        persistProfileNow(latestJobRef.current);
+        const s = latestStateRef.current;
+        persistStoreNow(s.profiles, s.activeProfileId, s.queueSelectedIds);
       } else {
         hasPendingAutoSaveRef.current = false;
         setIsAutoSaveDirty(false);
       }
     },
-    [persistProfileNow]
+    [persistStoreNow]
   );
 
-  // Track profile modifications and save after short debounce when Auto-save is enabled
-  const profileFingerprint = useMemo(
-    () => JSON.stringify(serializeProfileCore(currentJob)),
-    [currentJob]
+  const storeFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        activeProfileId,
+        queueSelectedIds,
+        profiles: profiles.map((p) => serializeProfileCore(p)),
+      }),
+    [profiles, activeProfileId, queueSelectedIds]
   );
 
   useEffect(() => {
@@ -234,47 +403,235 @@ export default function App() {
     setIsAutoSaveDirty(true);
 
     const debounceTimer = window.setTimeout(() => {
-      persistProfileNow(latestJobRef.current);
+      const s = latestStateRef.current;
+      persistStoreNow(s.profiles, s.activeProfileId, s.queueSelectedIds);
     }, AUTO_SAVE_DEBOUNCE_MS);
 
     return () => window.clearTimeout(debounceTimer);
-  }, [profileFingerprint, autoSaveEnabled, persistProfileNow]);
+  }, [storeFingerprint, autoSaveEnabled, persistStoreNow]);
 
-  // Periodic background auto-save interval (ensures periodic localStorage sync during continuous edits)
   useEffect(() => {
     if (!autoSaveEnabled) return;
-
     const intervalId = window.setInterval(() => {
       if (hasPendingAutoSaveRef.current) {
-        persistProfileNow(latestJobRef.current);
+        const s = latestStateRef.current;
+        persistStoreNow(s.profiles, s.activeProfileId, s.queueSelectedIds);
       }
     }, AUTO_SAVE_INTERVAL_MS);
 
     const handleBeforeUnload = () => {
       if (hasPendingAutoSaveRef.current) {
-        persistProfileNow(latestJobRef.current);
+        const s = latestStateRef.current;
+        persistStoreNow(s.profiles, s.activeProfileId, s.queueSelectedIds);
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
-
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [autoSaveEnabled, persistProfileNow]);
+  }, [autoSaveEnabled, persistStoreNow]);
+
+  // Multi-Profile CRUD Handlers
+  const handleAddProfile = useCallback(() => {
+    const existingIds = profiles.map((p) => p.id);
+    const newId = generateUniqueProfileId(existingIds, `job-${profiles.length + 1}`);
+    const newJob: BackupJob = {
+      ...createDefaultJob(),
+      id: newId,
+      name: `${t(language, 'profile.default_new_name')} #${profiles.length + 1}`,
+      description: t(language, 'profile.default_new_desc'),
+      sourcePath: '',
+      targetPath: '',
+      schedule: { ...createDefaultJob().schedule, enabled: false },
+      nasAuth: undefined,
+      runHistory: [],
+    };
+    setProfiles((prev) => [...prev, newJob]);
+    setActiveProfileId(newId);
+    setQueueSelectedIds((prev) => [...prev, newId]);
+  }, [profiles, language]);
+
+  const handleDuplicateProfile = useCallback(
+    (targetId: string) => {
+      const source = profiles.find((p) => p.id === targetId);
+      if (!source) return;
+      const newId = generateUniqueProfileId(
+        profiles.map((p) => p.id),
+        `${source.id}-copy`
+      );
+      const clone: BackupJob = {
+        ...source,
+        id: newId,
+        name: `${source.name} (Copy)`,
+        flags: { ...source.flags, excludeFiles: [...source.flags.excludeFiles], excludeDirs: [...source.flags.excludeDirs] },
+        schedule: { ...source.schedule, weeklyDays: [...source.schedule.weeklyDays] },
+        nasAuth: source.nasAuth ? { ...source.nasAuth, password: '', isConnected: false } : undefined,
+        status: 'idle',
+        logEntries: [],
+        runHistory: [],
+      };
+      setProfiles((prev) => [...prev, clone]);
+      setActiveProfileId(newId);
+      setQueueSelectedIds((prev) => [...prev, newId]);
+    },
+    [profiles]
+  );
+
+  const handleDeleteProfile = useCallback(
+    (targetId: string) => {
+      const outcome = deleteProfileSafe(profiles, targetId);
+      if (!outcome.deleted) {
+        showToast(t(language, 'profile.delete_last_warn'));
+        return;
+      }
+      setProfiles(outcome.profiles);
+      setQueueSelectedIds((prev) => prev.filter((id) => id !== targetId));
+      if (activeProfileId === targetId && outcome.nextActiveId) {
+        setActiveProfileId(outcome.nextActiveId);
+      }
+    },
+    [profiles, activeProfileId, language, showToast]
+  );
+
+  const handleMoveProfile = useCallback((index: number, delta: -1 | 1) => {
+    setProfiles((prev) => moveProfileOrder(prev, index, delta));
+  }, []);
+
+  const handleToggleQueueItem = useCallback((id: string) => {
+    setQueueSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }, []);
+
+  const handleSelectAllQueue = useCallback(() => {
+    setQueueSelectedIds(profiles.map((p) => p.id));
+  }, [profiles]);
+
+  const handleClearAllQueue = useCallback(() => {
+    setQueueSelectedIds([]);
+  }, []);
+
+  const handleExportProfilesJson = useCallback(() => {
+    const json = exportProfilesToJson(profiles, queueSelectedIds);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `robobackup-profiles-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast(t(language, 'profile.exported_toast'));
+  }, [profiles, queueSelectedIds, language, showToast]);
+
+  const handleImportProfilesJson = useCallback(
+    (rawJson: string, mode: 'merge' | 'replace') => {
+      const result = importProfilesFromJson(
+        rawJson,
+        profiles.map((p) => p.id),
+        mode
+      );
+      if ('error' in result) {
+        showToast(`⚠️ ${result.error}`);
+        return;
+      }
+      if (mode === 'replace') {
+        setProfiles(result.profiles);
+        setActiveProfileId(result.profiles[0].id);
+        setQueueSelectedIds(result.queueIds.length > 0 ? result.queueIds : [result.profiles[0].id]);
+      } else {
+        setProfiles((prev) => [...prev, ...result.profiles]);
+        setQueueSelectedIds((prev) => Array.from(new Set([...prev, ...result.queueIds])));
+        setActiveProfileId(result.profiles[0].id);
+      }
+      showToast(`${result.count}${t(language, 'profile.imported_toast')}`);
+    },
+    [profiles, language, showToast]
+  );
+
+  const handleRunQueue = useCallback(async () => {
+    const queueSet = new Set(queueSelectedIds);
+    const selectedProfiles = profiles.filter((p) => queueSet.has(p.id));
+    if (selectedProfiles.length === 0) {
+      showToast(t(language, 'profile.empty_queue_warn'));
+      return;
+    }
+
+    abortQueueRef.current = false;
+    setQueueSummary(null);
+    setIsQueueRunning(true);
+    setActiveTab('runner');
+
+    const summary = await executeSequentialQueue(
+      selectedProfiles,
+      async (profile) => {
+        setActiveProfileId(profile.id);
+        await new Promise((r) => window.setTimeout(r, 420));
+
+        // Realistic validation: empty paths fail cleanly and queue skips to the next job
+        if (!profile.sourcePath.trim() || !profile.targetPath.trim()) {
+          return {
+            success: false,
+            exitCode: 16,
+            copiedFiles: 0,
+            errorMessage:
+              language === 'en'
+                ? 'Source or target path is empty (skipped to next profile).'
+                : '원본 또는 대상 경로가 비어 있습니다 (다음 프로필로 건너뜀).',
+          };
+        }
+
+        const simFiles = profile.realFiles?.length ? profile.realFiles.length : Math.max(12, Math.min(85, profile.name.length * 4));
+        const timestamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+        setProfiles((prev) =>
+          prev.map((p) =>
+            p.id === profile.id
+              ? {
+                  ...p,
+                  lastRun: new Date().toISOString(),
+                  lastRunStatus: 'success',
+                  status: 'completed',
+                  copiedFiles: simFiles,
+                  totalFiles: simFiles,
+                  progressPercent: 100,
+                  logEntries: [
+                    ...p.logEntries,
+                    {
+                      id: `q-${Date.now()}-${profile.id}`,
+                      timestamp,
+                      level: 'SUCCESS',
+                      message: `[Queue] ${profile.name}: ${profile.sourcePath} → ${profile.targetPath} (${simFiles} files, Exit 1)`,
+                    },
+                  ],
+                }
+              : p
+          )
+        );
+        return { success: true, exitCode: 1, copiedFiles: simFiles };
+      },
+      {
+        continueOnError: true,
+        onProgress: (results) => setQueueItemResults(results),
+        shouldAbort: () => abortQueueRef.current,
+      }
+    );
+
+    setQueueSummary(summary);
+    setIsQueueRunning(false);
+    showToast(t(language, 'queue.completed_toast'));
+  }, [profiles, queueSelectedIds, language, showToast]);
+
+  const handleStopQueue = useCallback(() => {
+    abortQueueRef.current = true;
+  }, []);
 
   const handleStartJobFromDesigner = () => {
     setActiveTab('runner');
   };
 
   const handleSaveJob = () => {
-    const saved = persistProfileNow(currentJob);
-    setToastMessage(
-      saved
-        ? '백업 프로필 설정이 localStorage에 저장되었습니다!'
-        : '브라우저 저장소에 접근할 수 없어 설정을 저장하지 못했습니다.'
-    );
-    setTimeout(() => setToastMessage(null), 3500);
+    const saved = persistStoreNow(profiles, activeProfileId, queueSelectedIds);
+    showToast(saved ? t(language, 'profile.saved_toast') : t(language, 'profile.save_fail_toast'));
   };
 
   return (
@@ -289,6 +646,8 @@ export default function App() {
         setActiveTab={setActiveTab}
         currentThemeId={currentThemeId}
         onThemeChange={handleThemeChange}
+        language={language}
+        onLanguageChange={handleLanguageChange}
         onOpenEasyWizard={() => setIsEasyWizardOpen(true)}
       />
 
@@ -305,6 +664,22 @@ export default function App() {
             onToggleAutoSave={handleToggleAutoSave}
             lastAutoSavedAt={lastAutoSavedAt}
             isAutoSaveDirty={isAutoSaveDirty}
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            queueSelectedIds={queueSelectedIds}
+            language={language}
+            onSelectProfile={setActiveProfileId}
+            onAddProfile={handleAddProfile}
+            onDuplicateProfile={handleDuplicateProfile}
+            onDeleteProfile={handleDeleteProfile}
+            onMoveProfile={handleMoveProfile}
+            onToggleQueueItem={handleToggleQueueItem}
+            onSelectAllQueue={handleSelectAllQueue}
+            onClearAllQueue={handleClearAllQueue}
+            onExportProfilesJson={handleExportProfilesJson}
+            onImportProfilesJson={handleImportProfilesJson}
+            onRunQueue={handleRunQueue}
+            isQueueRunning={isQueueRunning}
           />
         )}
 
@@ -312,6 +687,15 @@ export default function App() {
           <LiveRunner
             currentJob={currentJob}
             setCurrentJob={setCurrentJob}
+            language={language}
+            isQueueRunning={isQueueRunning}
+            queueItemResults={queueItemResults}
+            queueSummary={queueSummary}
+            onStopQueue={handleStopQueue}
+            onClearQueueSummary={() => {
+              setQueueItemResults([]);
+              setQueueSummary(null);
+            }}
           />
         )}
 
@@ -357,7 +741,7 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1">
             <span className="font-semibold text-slate-300">RoboBackup Studio &copy; {new Date().getFullYear()}</span>
             <span className="text-slate-600 hidden sm:inline">•</span>
-            <span className="text-slate-400">개발자: <strong className="text-slate-300 font-medium">AhBiYout</strong></span>
+            <span className="text-slate-400">{t(language, 'footer.developer')}: <strong className="text-slate-300 font-medium">AhBiYout</strong></span>
             <span className="text-slate-600 hidden sm:inline">•</span>
             <a 
               href="https://github.com/AhBiYout-all/robobackup-studio" 
@@ -365,7 +749,7 @@ export default function App() {
               rel="noopener noreferrer" 
               className="text-blue-400 hover:text-blue-300 transition-colors inline-flex items-center gap-1 hover:underline"
             >
-              <span>GitHub 저장소</span>
+              <span>{t(language, 'footer.github')}</span>
             </a>
             <span className="text-slate-600 hidden sm:inline">•</span>
             <a 
@@ -374,16 +758,16 @@ export default function App() {
               rel="noopener noreferrer" 
               className="text-blue-400 hover:text-blue-300 transition-colors inline-flex items-center gap-1 hover:underline"
             >
-              <span>공식블로그</span>
+              <span>{t(language, 'footer.blog')}</span>
             </a>
           </div>
           <div className="flex items-center space-x-3 shrink-0">
-            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.20.10</span>
+            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.21.0</span>
           </div>
         </div>
       </footer>
 
-      {/* Global In-App Toast Banner (iFrame-safe replacement for window.alert) */}
+      {/* Global In-App Toast Banner */}
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-emerald-950/95 border border-emerald-500/60 text-emerald-100 text-xs font-semibold shadow-2xl flex items-center space-x-3 backdrop-blur-md animate-fadeIn">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -401,4 +785,3 @@ export default function App() {
     </div>
   );
 }
-

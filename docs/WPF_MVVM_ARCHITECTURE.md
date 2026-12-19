@@ -150,9 +150,9 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.20.10)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.21.0)
 
-1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.20.10`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
+1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.21.0`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
    - GitHub Releases 자산 분류(`SetupInstaller`/`PortableExecutable`)와 공식 HTTPS 리다이렉트 검증 후, **1차 사용자 확인**을 거쳐 스트리밍 다운로드·진행률 보고·PE(`MZ`) 헤더·`SHA-256` 해시 검증을 수행합니다.
    - **2차 최종 사용자 확인** 승인 시 `FlushAutoSaveIfPending(stopTimer: true)`로 설정을 저장하고 `RequestGracefulShutdown` → `ExitApplicationFromTray`로 트레이 최소화 가드(`_isExitingFromTray`)를 안전 우회 종료한 뒤 `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd`가 `/SILENT` Inno Setup 설치 또는 `.bak` 롤백 포터블 교체 후 자동 재실행합니다.
 2. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8~v2.20.9`, `MainViewModel.cs`)**:

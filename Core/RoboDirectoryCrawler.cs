@@ -82,10 +82,11 @@ namespace RoboBackupStudio.Core
                 return result;
             }
 
+            string normalizedRoot = Path.GetFullPath(rootPath).TrimEnd('\\', '/');
             await Task.Run(() =>
             {
                 var dirQueue = new Queue<string>();
-                dirQueue.Enqueue(rootPath);
+                dirQueue.Enqueue(normalizedRoot);
 
                 var discoveredDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var dirFileCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -106,9 +107,10 @@ namespace RoboBackupStudio.Core
                     try
                     {
                         var dirInfo = new DirectoryInfo(currentDir);
+                        string normalizedCurrent = currentDir.TrimEnd('\\', '/');
 
                         // 루트가 아닌 경우 디렉터리 목록에 추가
-                        if (!string.Equals(currentDir, rootPath, StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(normalizedCurrent, normalizedRoot, StringComparison.OrdinalIgnoreCase))
                         {
                             discoveredDirs.Add(currentDir);
                         }
@@ -166,9 +168,10 @@ namespace RoboBackupStudio.Core
                                         continue;
                                     }
 
-                                    // 3. /XD: 디렉터리 제외 패턴 체크
+                                    // 3. /XD: 디렉터리 제외 패턴 체크 (중첩 상대경로 및 단순 이름 지원)
+                                    string subRelPath = Path.GetRelativePath(normalizedRoot, sub.FullName);
                                     if (options.ExcludeDirPatterns.Count > 0 &&
-                                        IsExcluded(sub.Name, options.ExcludeDirPatterns))
+                                        IsExcludedDirectory(sub.Name, subRelPath, options.ExcludeDirPatterns))
                                     {
                                         continue;
                                     }
@@ -214,12 +217,12 @@ namespace RoboBackupStudio.Core
                     {
                         if (kvp.Value > 0)
                         {
-                            string cur = kvp.Key;
+                            string cur = kvp.Key.TrimEnd('\\', '/');
                             while (!string.IsNullOrWhiteSpace(cur) &&
-                                   !string.Equals(cur, rootPath, StringComparison.OrdinalIgnoreCase))
+                                   !string.Equals(cur, normalizedRoot, StringComparison.OrdinalIgnoreCase))
                             {
                                 nonEmptyDirs.Add(cur);
-                                cur = Path.GetDirectoryName(cur) ?? string.Empty;
+                                cur = (Path.GetDirectoryName(cur) ?? string.Empty).TrimEnd('\\', '/');
                             }
                         }
                     }
@@ -249,6 +252,54 @@ namespace RoboBackupStudio.Core
             });
 
             return result;
+        }
+
+        private static bool IsExcludedDirectory(string dirName, string relativePath, List<string> patterns)
+        {
+            if (string.IsNullOrWhiteSpace(dirName)) return false;
+            string normRel = (relativePath ?? string.Empty).Replace('/', '\\').Trim('\\');
+
+            foreach (var pat in patterns)
+            {
+                if (string.IsNullOrWhiteSpace(pat)) continue;
+                string cleanPat = pat.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+                if (string.IsNullOrWhiteSpace(cleanPat)) continue;
+
+                // Nested relative path pattern (e.g. sub\cache): match full segment boundary
+                if (cleanPat.Contains('\\') && !Path.IsPathRooted(cleanPat))
+                {
+                    string cleanSub = cleanPat.TrimStart('\\');
+                    if (normRel.Equals(cleanSub, StringComparison.OrdinalIgnoreCase) ||
+                        normRel.EndsWith("\\" + cleanSub, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                    continue;
+                }
+
+                // Rooted path pattern (e.g. C:\Foo\Temp): compare leaf or full suffix
+                if (Path.IsPathRooted(cleanPat))
+                {
+                    string leaf = Path.GetFileName(cleanPat);
+                    if (!string.IsNullOrWhiteSpace(leaf) &&
+                        string.Equals(dirName, leaf, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                    continue;
+                }
+
+                if (cleanPat.Contains('*') || cleanPat.Contains('?'))
+                {
+                    if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(cleanPat, dirName, ignoreCase: true))
+                        return true;
+                }
+                else if (string.Equals(dirName, cleanPat, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool IsExcluded(string name, List<string> patterns)

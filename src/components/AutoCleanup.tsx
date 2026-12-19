@@ -28,30 +28,7 @@ import {
 } from 'lucide-react';
 import { BackupJob, RegisteredCleanupTaskItem } from '../types';
 import { escapeXml } from '../utils/robocopy';
-
-const escapePowerShellSingleQuoted = (val: string): string =>
-  (val || '').replace(/[\r\n]+/g, ' ').replace(/'/g, "''");
-
-const isDangerousCleanupPath = (folderPath: string): boolean => {
-  const normalized = (folderPath || '').trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-  if (!normalized) return true;
-  if (/^[a-z]:$/.test(normalized)) return true;
-  if (normalized === '\\\\') return true;
-  const protectedRoots = [
-    'c:\\windows',
-    'c:\\program files',
-    'c:\\program files (x86)',
-    'c:\\programdata',
-    'c:\\users',
-    'c:\\system volume information',
-    'c:\\$recycle.bin',
-  ];
-  return (
-    protectedRoots.some((root) => normalized === root) ||
-    normalized.startsWith('c:\\windows\\system32') ||
-    normalized.startsWith('c:\\windows\\syswow64')
-  );
-};
+import { escapePowerShellSingleQuoted, isDangerousCleanupPath } from '../utils/cleanup';
 
 interface FileItem {
   id: string;

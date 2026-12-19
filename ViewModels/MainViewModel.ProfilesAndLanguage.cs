@@ -1,0 +1,513 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using Microsoft.Win32;
+using RoboBackupStudio.Core;
+
+namespace RoboBackupStudio.ViewModels
+{
+    /// <summary>
+    /// [v2.21.0] MainViewModel 확장 - 다중 백업 프로필 관리, JSON 내보내기/가져오기(비밀번호 제외),
+    /// 작업별 NAS 인증·스케줄 바인딩, 오류 건너뛰기(continue-on-error) 순차 실행 큐 및 KO/EN 다국어 전환
+    /// </summary>
+    public partial class MainViewModel
+    {
+        private string _currentLanguage = "ko";
+        private BackupProfileItem? _selectedProfile;
+        private bool _isQueueRunning;
+        private bool _isSwitchingProfile;
+        private string _queueSummaryText = "순차 큐 대기 중 (오류 시 건너뛰고 계속 실행)";
+        private bool _hasQueueSummary;
+        private CancellationTokenSource? _queueCts;
+
+        private static string ProfilesStoreFilePath =>
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RoboBackupStudio",
+                "profiles_v1.json");
+
+        public ObservableCollection<BackupProfileItem> Profiles { get; } = new ObservableCollection<BackupProfileItem>();
+        public ObservableCollection<QueueItemResult> QueueExecutionResults { get; } = new ObservableCollection<QueueItemResult>();
+
+        public ICommand ChangeLanguageCommand { get; private set; } = null!;
+        public ICommand AddProfileCommand { get; private set; } = null!;
+        public ICommand DuplicateProfileCommand { get; private set; } = null!;
+        public ICommand DeleteProfileCommand { get; private set; } = null!;
+        public ICommand MoveProfileUpCommand { get; private set; } = null!;
+        public ICommand MoveProfileDownCommand { get; private set; } = null!;
+        public ICommand ExportProfilesJsonCommand { get; private set; } = null!;
+        public ICommand ImportProfilesJsonCommand { get; private set; } = null!;
+        public ICommand RunProfileQueueCommand { get; private set; } = null!;
+        public ICommand StopProfileQueueCommand { get; private set; } = null!;
+
+        public string CurrentLanguage
+        {
+            get => _currentLanguage;
+            set
+            {
+                var normalized = LocalizationService.NormalizeLanguage(value);
+                if (_currentLanguage != normalized)
+                {
+                    _currentLanguage = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsKoreanLanguage));
+                    OnPropertyChanged(nameof(IsEnglishLanguage));
+                    NotifyLocalizedTextsChanged();
+                }
+            }
+        }
+
+        public bool IsKoreanLanguage => string.Equals(_currentLanguage, "ko", StringComparison.OrdinalIgnoreCase);
+        public bool IsEnglishLanguage => string.Equals(_currentLanguage, "en", StringComparison.OrdinalIgnoreCase);
+
+        public string HeaderSubtitleText => LocalizationService.Translate(_currentLanguage, "header.subtitle");
+        public string EasyWizardButtonText => LocalizationService.Translate(_currentLanguage, "header.easy_wizard");
+        public string ProfilePanelTitleText => LocalizationService.Translate(_currentLanguage, "profile.panel_title");
+        public string ProfileAddButtonText => LocalizationService.Translate(_currentLanguage, "profile.add");
+        public string ProfileDuplicateButtonText => LocalizationService.Translate(_currentLanguage, "profile.duplicate");
+        public string ProfileDeleteButtonText => LocalizationService.Translate(_currentLanguage, "profile.delete");
+        public string ProfileExportJsonButtonText => LocalizationService.Translate(_currentLanguage, "profile.export_json");
+        public string ProfileImportJsonButtonText => LocalizationService.Translate(_currentLanguage, "profile.import_json");
+        public string ProfileRunQueueButtonText => LocalizationService.Translate(_currentLanguage, "profile.run_queue");
+        public string QueueMonitorTitleText => LocalizationService.Translate(_currentLanguage, "queue.title");
+        public string QueueContinueOnErrorText => LocalizationService.Translate(_currentLanguage, "queue.continue_on_error");
+
+        public BackupProfileItem? SelectedProfile
+        {
+            get => _selectedProfile;
+            set
+            {
+                if (_selectedProfile == value) return;
+                if (_selectedProfile != null && !_isSwitchingProfile)
+                {
+                    CaptureCurrentJobIntoProfile(_selectedProfile);
+                    SaveProfilesStoreSafe();
+                }
+                _selectedProfile = value;
+                OnPropertyChanged();
+                if (_selectedProfile != null && !_isSwitchingProfile)
+                {
+                    ApplyProfileToCurrentJob(_selectedProfile);
+                }
+            }
+        }
+
+        public bool IsQueueRunning
+        {
+            get => _isQueueRunning;
+            set
+            {
+                if (_isQueueRunning != value)
+                {
+                    _isQueueRunning = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsQueueNotRunning));
+                }
+            }
+        }
+
+        public bool IsQueueNotRunning => !IsQueueRunning;
+
+        public string QueueSummaryText
+        {
+            get => _queueSummaryText;
+            set { _queueSummaryText = value; OnPropertyChanged(); }
+        }
+
+        public bool HasQueueSummary
+        {
+            get => _hasQueueSummary;
+            set { _hasQueueSummary = value; OnPropertyChanged(); }
+        }
+
+        private void NotifyLocalizedTextsChanged()
+        {
+            OnPropertyChanged(nameof(HeaderSubtitleText));
+            OnPropertyChanged(nameof(EasyWizardButtonText));
+            OnPropertyChanged(nameof(ProfilePanelTitleText));
+            OnPropertyChanged(nameof(ProfileAddButtonText));
+            OnPropertyChanged(nameof(ProfileDuplicateButtonText));
+            OnPropertyChanged(nameof(ProfileDeleteButtonText));
+            OnPropertyChanged(nameof(ProfileExportJsonButtonText));
+            OnPropertyChanged(nameof(ProfileImportJsonButtonText));
+            OnPropertyChanged(nameof(ProfileRunQueueButtonText));
+            OnPropertyChanged(nameof(QueueMonitorTitleText));
+            OnPropertyChanged(nameof(QueueContinueOnErrorText));
+        }
+
+        private void InitializeProfilesAndLanguage()
+        {
+            ChangeLanguageCommand = new RelayCommand(param =>
+            {
+                CurrentLanguage = param?.ToString() ?? "ko";
+            });
+            AddProfileCommand = new RelayCommand(_ => AddNewProfile());
+            DuplicateProfileCommand = new RelayCommand(_ => DuplicateSelectedProfile(), _ => SelectedProfile != null);
+            DeleteProfileCommand = new RelayCommand(_ => DeleteSelectedProfile(), _ => Profiles.Count > 1 && SelectedProfile != null);
+            MoveProfileUpCommand = new RelayCommand(_ => MoveSelectedProfile(-1), _ => SelectedProfile != null && Profiles.IndexOf(SelectedProfile) > 0);
+            MoveProfileDownCommand = new RelayCommand(_ => MoveSelectedProfile(1), _ => SelectedProfile != null && Profiles.IndexOf(SelectedProfile) >= 0 && Profiles.IndexOf(SelectedProfile) < Profiles.Count - 1);
+            ExportProfilesJsonCommand = new RelayCommand(_ => ExportProfilesToJsonDialog());
+            ImportProfilesJsonCommand = new RelayCommand(_ => ImportProfilesFromJsonDialog());
+            RunProfileQueueCommand = new RelayCommand(async _ => await RunProfileQueueAsync(), _ => !IsQueueRunning && !IsRobocopyRunning);
+            StopProfileQueueCommand = new RelayCommand(_ => _queueCts?.Cancel(), _ => IsQueueRunning);
+
+            LoadProfilesStoreSafe();
+            if (Profiles.Count == 0)
+            {
+                var initial = new BackupProfileItem
+                {
+                    Id = "job-1",
+                    Name = "중요 문서 고속 미러 백업",
+                    Description = "현재 설정에서 초기화된 기본 백업 프로필",
+                    QueueEnabled = true,
+                    Order = 0
+                };
+                CaptureCurrentJobIntoProfile(initial);
+                Profiles.Add(initial);
+            }
+
+            _isSwitchingProfile = true;
+            SelectedProfile = Profiles[0];
+            _isSwitchingProfile = false;
+        }
+
+        private void CaptureCurrentJobIntoProfile(BackupProfileItem target)
+        {
+            target.SourcePath = SourcePath ?? string.Empty;
+            target.TargetPath = DestinationPath ?? string.Empty;
+            target.IsMirror = IsMir;
+            target.IsSubdirsWithEmpty = IsE;
+            target.Threads = Math.Clamp(Threads <= 0 ? 16 : Threads, 1, 128);
+            target.IsFft = IsFft;
+            target.IsRestartableBackup = IsZb;
+            target.RetryCount = Math.Max(0, RetryCount);
+            target.WaitTime = Math.Max(0, WaitTime);
+            target.ExcludeFiles = ExcludedFiles ?? string.Empty;
+            target.ExcludeDirs = ExcludedDirs ?? string.Empty;
+
+            // Per-job NAS auth binding (password intentionally excluded from persisted JSON)
+            target.NasAuth = new BackupProfileNasAuth
+            {
+                IsNasDetected = !string.IsNullOrWhiteSpace(NasServerAddress) ||
+                                (DestinationPath?.StartsWith(@"\\", StringComparison.Ordinal) ?? false) ||
+                                (SourcePath?.StartsWith(@"\\", StringComparison.Ordinal) ?? false),
+                Server = NasServerAddress ?? string.Empty,
+                SharePath = NasSharePath ?? string.Empty,
+                Username = NasUsername ?? string.Empty,
+                Password = string.Empty,
+                AuthMode = string.Equals(NasAuthMode, "net_use", StringComparison.OrdinalIgnoreCase) ? "net_use" : "cmdkey",
+                AutoDisconnect = AutoDisconnectNetUse
+            };
+
+            // Per-job schedule binding
+            target.Schedule = new BackupProfileSchedule
+            {
+                Enabled = target.Schedule?.Enabled ?? false,
+                Frequency = string.IsNullOrWhiteSpace(ScheduleFrequency) ? "daily" : ScheduleFrequency,
+                IntervalMinutes = Math.Max(1, target.Schedule?.IntervalMinutes ?? 60),
+                DailyTime = $"{ScheduleHour:D2}:{ScheduleMinute:D2}",
+                RunWithHighestPrivileges = true
+            };
+        }
+
+        private void ApplyProfileToCurrentJob(BackupProfileItem profile)
+        {
+            _isSwitchingProfile = true;
+            try
+            {
+                SourcePath = profile.SourcePath ?? string.Empty;
+                DestinationPath = profile.TargetPath ?? string.Empty;
+                IsMir = profile.IsMirror;
+                IsE = profile.IsSubdirsWithEmpty;
+                Threads = Math.Clamp(profile.Threads <= 0 ? 16 : profile.Threads, 1, 128);
+                IsFft = profile.IsFft;
+                IsZb = profile.IsRestartableBackup;
+                RetryCount = Math.Max(0, profile.RetryCount);
+                WaitTime = Math.Max(0, profile.WaitTime);
+                ExcludedFiles = profile.ExcludeFiles ?? string.Empty;
+                ExcludedDirs = profile.ExcludeDirs ?? string.Empty;
+
+                if (profile.NasAuth != null)
+                {
+                    NasServerAddress = profile.NasAuth.Server ?? string.Empty;
+                    NasSharePath = profile.NasAuth.SharePath ?? string.Empty;
+                    NasUsername = profile.NasAuth.Username ?? string.Empty;
+                    NasAuthMode = string.Equals(profile.NasAuth.AuthMode, "net_use", StringComparison.OrdinalIgnoreCase)
+                        ? "net_use"
+                        : "cmdkey";
+                    AutoDisconnectNetUse = profile.NasAuth.AutoDisconnect;
+                    IsNasConnected = false;
+                }
+
+                if (profile.Schedule != null)
+                {
+                    ScheduleFrequency = string.IsNullOrWhiteSpace(profile.Schedule.Frequency)
+                        ? "daily"
+                        : profile.Schedule.Frequency;
+                    var parts = (profile.Schedule.DailyTime ?? "03:00").Split(':');
+                    if (parts.Length == 2 &&
+                        int.TryParse(parts[0], out var hh) &&
+                        int.TryParse(parts[1], out var mm))
+                    {
+                        ScheduleHour = Math.Clamp(hh, 0, 23);
+                        ScheduleMinute = Math.Clamp(mm, 0, 59);
+                    }
+                }
+
+                UpdateCommand();
+            }
+            finally
+            {
+                _isSwitchingProfile = false;
+            }
+        }
+
+        private void AddNewProfile()
+        {
+            if (SelectedProfile != null)
+                CaptureCurrentJobIntoProfile(SelectedProfile);
+
+            var uniqueId = RoboProfileQueueService.GenerateUniqueId(Profiles.Select(p => p.Id), $"job-{Profiles.Count + 1}");
+            var item = new BackupProfileItem
+            {
+                Id = uniqueId,
+                Name = $"새 백업 프로필 #{Profiles.Count + 1}",
+                Description = "개별 NAS 인증 및 스케줄이 연결된 독립 백업 작업",
+                SourcePath = string.Empty,
+                TargetPath = string.Empty,
+                QueueEnabled = true,
+                Order = Profiles.Count
+            };
+            Profiles.Add(item);
+            SelectedProfile = item;
+            SaveProfilesStoreSafe();
+        }
+
+        private void DuplicateSelectedProfile()
+        {
+            if (SelectedProfile == null) return;
+            CaptureCurrentJobIntoProfile(SelectedProfile);
+
+            var newId = RoboProfileQueueService.GenerateUniqueId(Profiles.Select(p => p.Id), $"{SelectedProfile.Id}-copy");
+            var clone = RoboProfileQueueService.CloneSanitized(SelectedProfile, newId);
+            clone.Name = $"{SelectedProfile.Name} (Copy)";
+            clone.Order = Profiles.Count;
+            Profiles.Add(clone);
+            SelectedProfile = clone;
+            SaveProfilesStoreSafe();
+        }
+
+        private void DeleteSelectedProfile()
+        {
+            if (SelectedProfile == null || Profiles.Count <= 1)
+            {
+                StatusText = LocalizationService.Translate(_currentLanguage, "profile.delete_last_warn");
+                return;
+            }
+            int idx = Profiles.IndexOf(SelectedProfile);
+            var removing = SelectedProfile;
+            Profiles.Remove(removing);
+            int nextIdx = Math.Clamp(idx, 0, Profiles.Count - 1);
+            SelectedProfile = Profiles[nextIdx];
+            SaveProfilesStoreSafe();
+        }
+
+        private void MoveSelectedProfile(int delta)
+        {
+            if (SelectedProfile == null) return;
+            var current = SelectedProfile;
+            int idx = Profiles.IndexOf(current);
+            if (RoboProfileQueueService.MoveProfile(Profiles, idx, delta))
+            {
+                for (int i = 0; i < Profiles.Count; i++)
+                    Profiles[i].Order = i;
+                SelectedProfile = current;
+                SaveProfilesStoreSafe();
+            }
+        }
+
+        private void LoadProfilesStoreSafe()
+        {
+            try
+            {
+                if (!File.Exists(ProfilesStoreFilePath)) return;
+                string raw = File.ReadAllText(ProfilesStoreFilePath);
+                if (RoboProfileQueueService.TryImportFromJson(raw, Array.Empty<string>(), mergeMode: false, out var loaded, out _))
+                {
+                    Profiles.Clear();
+                    foreach (var p in loaded)
+                        Profiles.Add(p);
+                }
+            }
+            catch
+            {
+                // Ignore corrupt local profile cache safely
+            }
+        }
+
+        private void SaveProfilesStoreSafe()
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(ProfilesStoreFilePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                string json = RoboProfileQueueService.ExportToJson(Profiles);
+                File.WriteAllText(ProfilesStoreFilePath, json);
+            }
+            catch
+            {
+                // Ignore disk write failure on non-critical store flush
+            }
+        }
+
+        private void ExportProfilesToJsonDialog()
+        {
+            try
+            {
+                if (SelectedProfile != null)
+                    CaptureCurrentJobIntoProfile(SelectedProfile);
+                SaveProfilesStoreSafe();
+
+                var dialog = new SaveFileDialog
+                {
+                    Filter = "JSON Files (*.json)|*.json",
+                    FileName = $"robobackup-profiles-{DateTime.Now:yyyyMMdd}.json",
+                    Title = "다중 백업 프로필 JSON 내보내기 (비밀번호 자동 제외)"
+                };
+                if (dialog.ShowDialog() == true)
+                {
+                    string json = RoboProfileQueueService.ExportToJson(Profiles);
+                    File.WriteAllText(dialog.FileName, json);
+                    StatusText = $"프로필 {Profiles.Count}개 JSON 내보내기 완료 (비밀번호 제외)";
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"JSON 내보내기 오류: {ex.Message}";
+            }
+        }
+
+        private void ImportProfilesFromJsonDialog()
+        {
+            try
+            {
+                var dialog = new OpenFileDialog
+                {
+                    Filter = "JSON Files (*.json)|*.json",
+                    Title = "다중 백업 프로필 JSON 가져오기 (병합)"
+                };
+                if (dialog.ShowDialog() != true) return;
+
+                string raw = File.ReadAllText(dialog.FileName);
+                if (!RoboProfileQueueService.TryImportFromJson(raw, Profiles.Select(p => p.Id), mergeMode: true, out var imported, out var err))
+                {
+                    StatusText = $"JSON 가져오기 실패: {err}";
+                    return;
+                }
+                foreach (var p in imported)
+                {
+                    p.Order = Profiles.Count;
+                    Profiles.Add(p);
+                }
+                SelectedProfile = imported[0];
+                SaveProfilesStoreSafe();
+                StatusText = $"프로필 {imported.Count}개 가져오기 완료";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"JSON 가져오기 오류: {ex.Message}";
+            }
+        }
+
+        private async Task RunProfileQueueAsync()
+        {
+            if (SelectedProfile != null)
+                CaptureCurrentJobIntoProfile(SelectedProfile);
+            SaveProfilesStoreSafe();
+
+            var queued = Profiles.Where(p => p.QueueEnabled).ToList();
+            if (queued.Count == 0)
+            {
+                StatusText = LocalizationService.Translate(_currentLanguage, "profile.empty_queue_warn");
+                return;
+            }
+
+            _queueCts?.Dispose();
+            _queueCts = new CancellationTokenSource();
+            IsQueueRunning = true;
+            HasQueueSummary = true;
+            QueueSummaryText = $"순차 큐 실행 중 (총 {queued.Count}개 · 오류 시 건너뛰고 계속 실행)";
+            SelectedTabIndex = 1; // Switch to Live Runner tab
+
+            try
+            {
+                var summary = await RoboProfileQueueService.ExecuteSequentialQueueAsync(
+                    queued,
+                    async (profile, ct) =>
+                    {
+                        ct.ThrowIfCancellationRequested();
+
+                        await Application.Current.Dispatcher.InvokeAsync(() =>
+                        {
+                            SelectedProfile = profile;
+                            Logs.Add($"[Queue] ▶ 시작: {profile.Name} ({profile.SourcePath} → {profile.TargetPath})");
+                        });
+
+                        if (string.IsNullOrWhiteSpace(profile.SourcePath) || string.IsNullOrWhiteSpace(profile.TargetPath))
+                        {
+                            return new QueueItemResult
+                            {
+                                ProfileId = profile.Id,
+                                ProfileName = profile.Name,
+                                Status = QueueJobStatus.Failed,
+                                ExitCode = 16,
+                                ErrorMessage = "원본 또는 대상 경로가 비어 있어 건너뜁니다."
+                            };
+                        }
+
+                        await RunRobocopyAsync();
+                        int exitCode = SummaryReport?.ExitCode ?? 0;
+                        bool ok = exitCode >= 0 && exitCode < 8;
+                        return new QueueItemResult
+                        {
+                            ProfileId = profile.Id,
+                            ProfileName = profile.Name,
+                            Status = ok ? QueueJobStatus.Success : QueueJobStatus.Failed,
+                            ExitCode = exitCode,
+                            ErrorMessage = ok ? string.Empty : $"Robocopy 종료 코드 {exitCode} (다음 작업으로 계속 진행)"
+                        };
+                    },
+                    continueOnError: true,
+                    cancellationToken: _queueCts.Token,
+                    onProgress: snapshot =>
+                    {
+                        Application.Current.Dispatcher.InvokeAsync(() =>
+                        {
+                            QueueExecutionResults.Clear();
+                            foreach (var r in snapshot)
+                                QueueExecutionResults.Add(r);
+                        });
+                    });
+
+                var elapsedSec = Math.Max(0, Math.Round(summary.DurationMs / 1000.0, 1));
+                QueueSummaryText =
+                    $"큐 완료 · 전체 {summary.Total} / 성공 {summary.Succeeded} / 실패(건너뜀) {summary.Failed} / 중단 {summary.Skipped} ({elapsedSec:0.0}s)";
+                Logs.Add($"[Queue Summary] {QueueSummaryText}");
+                StatusText = QueueSummaryText;
+            }
+            finally
+            {
+                IsQueueRunning = false;
+                _queueCts?.Dispose();
+                _queueCts = null;
+            }
+        }
+    }
+}

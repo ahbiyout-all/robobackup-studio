@@ -242,15 +242,22 @@ export const DEFAULT_FLAGS: RobocopyFlags = {
   perFileTimeCheck: false,
 };
 
+function sanitizeCliToken(input: string): string {
+  return (input || '').replace(/[\r\n\0]+/g, '').trim();
+}
+
 export function formatRobocopyPath(path: string, defaultFallback: string = ''): string {
   if (!path || !path.trim()) {
-    return defaultFallback ? `"${defaultFallback}"` : '""';
+    const cleanFallback = sanitizeCliToken(defaultFallback).replace(/"/g, '');
+    return cleanFallback ? `"${cleanFallback}"` : '""';
   }
-  let clean = path.trim();
+  let clean = sanitizeCliToken(path);
   // Strip surrounding quotes if already present
   if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
     clean = clean.substring(1, clean.length - 1).trim();
   }
+  // Remove internal stray quotes to prevent argument-boundary breakout
+  clean = clean.replace(/"/g, '');
 
   if (clean.endsWith('\\') || clean.endsWith('/')) {
     // Check if it is a drive root like "C:\" or "D:/"
@@ -266,17 +273,18 @@ export function formatRobocopyPath(path: string, defaultFallback: string = ''): 
 
 export function formatRobocopyFilterToken(token: string): string {
   if (!token) return '';
-  let clean = token.trim();
+  let clean = sanitizeCliToken(token);
   if (!clean) return '';
   if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
     clean = clean.substring(1, clean.length - 1).trim();
   }
+  clean = clean.replace(/"/g, '');
   if (!clean) return '';
   if (clean.length === 3 && /^[a-zA-Z]:[\\/]$/.test(clean)) {
     return `"${clean[0]}:\\\\"`;
   }
   clean = clean.replace(/[\\/]+$/, '');
-  return `"${clean}"`;
+  return clean ? `"${clean}"` : '';
 }
 
 export function buildRobocopyCommand(source: string, target: string, flags: RobocopyFlags): string {
@@ -423,38 +431,38 @@ export function extractUncShare(path: string): string {
 }
 
 export function buildCmdkeyAddCommand(server: string, username: string, password?: string): string {
-  const cleanServer = server.trim() || 'YOUR_NAS_IP_OR_HOST';
-  const cleanUser = username.trim() || 'admin';
-  const cleanPass = password && password.trim() ? password.trim() : 'NAS_PASSWORD';
+  const cleanServer = sanitizeCliToken(server).replace(/"/g, '') || 'YOUR_NAS_IP_OR_HOST';
+  const cleanUser = sanitizeCliToken(username).replace(/"/g, '') || 'admin';
+  const cleanPass = password && sanitizeCliToken(password) ? sanitizeCliToken(password).replace(/"/g, '') : 'NAS_PASSWORD';
   return `cmdkey /add:${cleanServer} /user:${cleanUser} /pass:${cleanPass}`;
 }
 
 export function buildCmdkeyDeleteCommand(server: string): string {
-  const cleanServer = server.trim() || 'YOUR_NAS_IP_OR_HOST';
+  const cleanServer = sanitizeCliToken(server).replace(/"/g, '') || 'YOUR_NAS_IP_OR_HOST';
   return `cmdkey /delete:${cleanServer}`;
 }
 
 export function buildNetUseConnectCommand(sharePath: string, username: string, password?: string): string {
-  const cleanShare = extractUncShare(sharePath) || sharePath.trim() || '\\\\YOUR_NAS_IP_OR_HOST\\SHARE_NAME';
-  const cleanUser = username.trim() || 'admin';
-  const cleanPass = password && password.trim() ? `"${password.trim()}"` : '"NAS_PASSWORD"';
+  const cleanShare = (extractUncShare(sharePath) || sanitizeCliToken(sharePath)).replace(/"/g, '') || '\\\\YOUR_NAS_IP_OR_HOST\\SHARE_NAME';
+  const cleanUser = sanitizeCliToken(username).replace(/"/g, '') || 'admin';
+  const cleanPass = password && sanitizeCliToken(password) ? `"${sanitizeCliToken(password).replace(/"/g, '')}"` : '"NAS_PASSWORD"';
   return `net use "${cleanShare}" ${cleanPass} /user:"${cleanUser}" /persistent:no`;
 }
 
 export function buildNetUseDisconnectCommand(sharePath: string): string {
-  const cleanShare = extractUncShare(sharePath) || sharePath.trim();
+  const cleanShare = (extractUncShare(sharePath) || sanitizeCliToken(sharePath)).replace(/"/g, '');
   return cleanShare ? `net use "${cleanShare}" /delete /y` : 'net use * /delete /y';
 }
 
 export function generateNasBatchScript(job: BackupJob, nasAuth?: { server: string; sharePath: string; username: string; password?: string; authMode: 'cmdkey' | 'net_use'; autoDisconnect: boolean }): string {
   const robocopyCmd = buildRobocopyCommand(job.sourcePath, job.targetPath, job.flags);
   const rawShare = extractUncShare(nasAuth?.sharePath || '') || extractUncShare(job.targetPath) || extractUncShare(job.sourcePath) || '\\\\YOUR_NAS_IP_OR_HOST\\SHARE_NAME';
-  const share = rawShare.replace(/"/g, '');
+  const share = sanitizeCliToken(rawShare).replace(/"/g, '');
   const rawServer = nasAuth?.server || extractUncServer(share) || extractUncServer(job.targetPath) || 'YOUR_NAS_IP_OR_HOST';
-  const server = rawServer.replace(/"/g, '').trim();
-  const user = (nasAuth?.username || 'admin').replace(/"/g, '').trim();
-  const hasExplicitPass = Boolean(nasAuth?.password && nasAuth.password.length > 0);
-  const netUsePassArg = hasExplicitPass ? `"${nasAuth!.password!.replace(/"/g, '')}"` : '*';
+  const server = sanitizeCliToken(rawServer).replace(/"/g, '');
+  const user = sanitizeCliToken(nasAuth?.username || 'admin').replace(/"/g, '') || 'admin';
+  const rawPass = nasAuth?.password ? sanitizeCliToken(nasAuth.password).replace(/"/g, '') : '';
+  const netUsePassArg = rawPass.length > 0 ? `"${rawPass}"` : '*';
   const safeEchoServer = escapeBatchEcho(server);
   const safeEchoShare = escapeBatchEcho(share);
 
@@ -612,13 +620,16 @@ export function resolveScheduleTaskName(job: BackupJob): string {
 
 export function escapeBatchEcho(val: string): string {
   return (val || '')
+    .replace(/\0/g, '')
     .replace(/[\r\n]+/g, ' ')
     .replace(/\^/g, '^^')
     .replace(/%/g, '%%')
     .replace(/&/g, '^&')
     .replace(/\|/g, '^|')
     .replace(/</g, '^<')
-    .replace(/>/g, '^>');
+    .replace(/>/g, '^>')
+    .replace(/\(/g, '^(')
+    .replace(/\)/g, '^)');
 }
 
 export function generateSchtasksCommand(job: BackupJob): string {
@@ -773,7 +784,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="RoboBackup Studio v2.20.10 - High Performance Robocopy Studio" Height="880" Width="1160"
+        Title="RoboBackup Studio v2.21.0 - High Performance Robocopy Studio" Height="880" Width="1160"
         Background="#0b0f19" Foreground="#f8fafc">
 
     <Window.DataContext>
@@ -841,7 +852,7 @@ export const CSHARP_MVVM_TEMPLATES: CsharpSnippet[] = [
                             <TextBlock Text="RoboBackup" Foreground="#ffffff" FontSize="20" FontWeight="Bold"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v2.20.10" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="v2.21.0" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Windows High-Speed Robocopy GUI &amp; C# WPF Generator" Foreground="#94a3b8" FontSize="11"/>
@@ -1652,9 +1663,9 @@ namespace RoboBackupStudio
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>robocopy.ico</ApplicationIcon>
     <StartupObject>RoboBackupStudio.Program</StartupObject>
-    <Version>2.20.10</Version>
-    <AssemblyVersion>2.20.10.0</AssemblyVersion>
-    <FileVersion>2.20.10.0</FileVersion>
+    <Version>2.21.0</Version>
+    <AssemblyVersion>2.21.0.0</AssemblyVersion>
+    <FileVersion>2.21.0.0</FileVersion>
     <AssemblyTitle>RoboBackup Studio</AssemblyTitle>
     <Product>RoboBackup Studio - High Performance Robocopy GUI</Product>
     <Copyright>Copyright © 2026 AhBiYout</Copyright>
@@ -1693,11 +1704,11 @@ namespace RoboBackupStudio
 ; ====================================================================
 
 #define MyAppName "RoboBackup Studio"
-#define MyAppVersion "v2.20.10"
+#define MyAppVersion "v2.21.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "RoboBackupStudio.exe"
-#define MyAppOutputName "RoboBackupStudio_v2.20.10_Setup"
+#define MyAppOutputName "RoboBackupStudio_v2.21.0_Setup"
 
 [Setup]
 AppId={{8B237C9F-3F1E-4E2F-A5C0-9A2E12F3D9A1}}
@@ -1758,7 +1769,7 @@ setlocal
 REM ====================================================================
 REM  RoboBackup Studio - High Performance Build Pipeline
 REM  Developer: AhBiYout
-REM  Blog: https://ahbivibelog.blogspot.com/
+REM  Blog: https://ahbiyoutvibe.blogspot.com/
 REM ====================================================================
 
 cd /d "%~dp0"
@@ -1766,7 +1777,7 @@ cd /d "%~dp0"
 REM 1. Set Project Name and Default Version
 set "APP_NAME=RoboBackupStudio"
 set "PATCH_FILE=docs\\PATCH_NOTES.md"
-set "VERSION=v2.20.10"
+set "VERSION=v2.21.0"
 
 if exist "%PATCH_FILE%" (
     echo [*] Reading latest patch version from %PATCH_FILE%...
@@ -1895,7 +1906,7 @@ pause >nul`
     code: `# ====================================================================
 # RoboBackup Studio - High Performance PowerShell Build Pipeline
 # Developer: AhBiYout
-# Blog: ahbivibelog.blogspot.com
+# Blog: ahbiyoutvibe.blogspot.com
 # ====================================================================
 $ErrorActionPreference = "Continue"
 
@@ -1905,7 +1916,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\\PATCH_NOTES.md"
-$Version = "v2.20.10"
+$Version = "v2.21.0"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile

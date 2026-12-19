@@ -1,4 +1,4 @@
-# [v2.20.10] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
+# [v2.21.0] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
 
 ## 🚀 고성능 Robocopy 엔진과 모던 UI의 만남
 RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기반으로 한 하이 퍼포먼스 백업 관리 솔루션입니다. 복잡한 명령줄 대신 직관적인 GUI를 통해 서버급 백업 인프라를 구축하고, 클릭 한 번으로 실제 작동하는 **C# WPF MVVM 소스 코드**까지 생성해주는 독보적인 개발 도구입니다.
@@ -17,7 +17,7 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 
 ---
 
-## 📢 최신 업데이트 내용 (v2.20.10)
+## 📢 최신 업데이트 내용 (v2.21.0)
 - **사용자 확인형 셀프 업데이트(`SelfUpdateService`) & 듀얼 동기화**: GitHub Releases 새 버전 감지 후 **1차 사용자 확인 → 스트리밍 다운로드 + PE(`MZ`)·`SHA-256` 무결성 검증 → 2차 최종 확인** 시 `RequestGracefulShutdown`으로 트레이 최소화 가드를 우회·안전 종료하고 Inno Setup `/SILENT`(또는 `.bak` 롤백 보호 포터블 교체) 및 자동 재시작을 수행합니다. (`AutoUpdateModal.tsx` 웹 프리뷰 100% 동시 반영)
 - **Windows .NET Release 빌드 무결성 & `IsTee` 지원**: `NasDiscoveryService.CollectCmdkeyTargets` 람다 폐기 변수(`CS1503`), `RobocopyCommandOptions.IsTee`(`/TEE`), `ParseSummaryReport` `RawExitCode` 검증을 반영해 .NET 8 Release 빌드 무결성을 확보했습니다.
 - **자아성찰(Deep Audit) 코어·파이프·필터·NAS 진입 순서 최적화**: `NasDiscoveryService` 물리·게이트웨이 어댑터 우선 탐색, `Path.GetRelativePath` 특수문자 경로 안전화, `cmdkey`/`net use`/`schtasks` 병렬 파이프 읽기, NAS 백업 진입 시 **① ID/PW·LAN 탐색 → ② 대상 NAS 공유폴더 → ③ PC 원본 폴더** 순서 자동 적용
@@ -39,7 +39,7 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📋 버전 및 시스템 정보
-- **최신 버전**: v2.20.10 Stable
+- **최신 버전**: v2.21.0 Stable
 - **출시 일자**: 2026-12-02
 - **권장 사양**: Windows 10/11, Windows Server 2016 이상 (x64)
 - **필수 환경**: .NET 8.0 / .NET 10.0 (인스톨러에 포함되어 자동 설치)
@@ -54,6 +54,7 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📜 전체 업데이트 히스토리 (기능 개선 중심)
+- **[v2.21.0]** 자아성찰(Deep Audit) 코어 버그 수정(SelfUpdate SemVer·RoboTimeMachine 자기포함 가드·비동기 Throttler·중첩 `/XD`), 2단계 단위 테스트(`TS-01 ~ TS-22`) 및 CI 자동 검증 추가
 - **[v2.20.10]** 사용자 확인형 GitHub 셀프 업데이트(`SelfUpdateService` — PE/SHA-256 검증, `/SILENT`·포터블 롤백 교체, 트레이 안전 종료) 및 React 프리뷰 동기화
 - **[v2.20.9]** Windows .NET Release 빌드 컴파일 오류(`CS1503`, `CS1061`, `CS0117`) 핫픽스 및 `IsTee` 지원 보강
 - **[v2.20.8]** 자아성찰(Deep Audit) 코어 어댑터 우선순위·`Path.GetRelativePath`·프로세스 파이프 병렬 읽기·`/XF`/`/XD`/다중패턴 정밀화 및 `docs/` 전면 최신화

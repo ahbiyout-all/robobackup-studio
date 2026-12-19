@@ -4,11 +4,23 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.20.10 (2026-12-02)
+- **최신 릴리즈 버전**: v2.21.0 (2026-12-18)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-18] - [v2.21.0] 다중 백업 프로필 · 오류 건너뛰기 순차 큐 · JSON 내보내기/가져오기 · KO/EN 다국어 전환 (Dual Sync)
+- **코어 엔진 (`src/utils/profileQueue.ts`, `Core/RoboProfileQueueService.cs`)**: 프로필 추가/복제/삭제 가드/순서변경, 비밀번호 자동 제외 JSON 내보내기 및 검증 기반 병합/교체 가져오기, 작업별 NAS 인증·스케줄 독립 보관, `continue-on-error` 순차 실행 및 요약 보고서 구현.
+- **다국어 전환 (`src/utils/i18n.ts`, `Core/LocalizationService.cs`)**: KO/EN 공통 키 사전 구축 및 상단 헤더 토글(`Navbar.tsx`, `MainWindow.xaml`) 연동.
+- **UI 통합 (`ProfileQueuePanel.tsx`, `App.tsx`, `JobDesigner.tsx`, `LiveRunner.tsx`, `MainViewModel.ProfilesAndLanguage.cs`, `MainWindow.xaml`)**: 별도 탭 신설 없이 작업 설정·실행 화면에 통합 배치하고 C# WPF와 100% 동시 구현.
+- **단위 테스트 확장 (`TS-23 ~ TS-30`) & `v2.21.0` 문서/버전 일괄 동기화**: TS(`tests/profileQueue.i18n.test.ts`) 및 C# xUnit(`ProfileQueueAndLocalizationTests.cs`) 추가 및 전체 빌드 스크립트·`docs/` 동기화.
+
+### [2026-12-18] - [v2.20.11] 자아성찰(Deep Audit) · 코어 버그 수정 · 2단계 단위 테스트(`TS-01 ~ TS-22`) & `docs/` 전면 최신화
+- **C# 코어 결함 수정 및 보안 보강 (`Core/`, `ViewModels/`)**: `SelfUpdateService`(SemVer 비교, `ValidatePeHeaderAndSize` 공통화, `ValidateDownloadedBinaryFile`), `MainViewModel`(빈 `tag_name` 가드 및 SemVer 위임), `RoboTimeMachine`(자기포함 가드·`EnumerateFilesSafely`), `RoboDirectoryCrawler`(루트 정규화·중첩 `/XD` 매칭), `RoboSyncWatch`(`Path.GetRelativePath`), `RoboBandwidthThrottler`(비동기 `Task.Delay` 전환), `SystemTrayNotifier`(트레이 63자 제한), `NasDiscoveryService`(`TryParseUncRoot` 공개) 수정 및 `.csproj` 내 `tests\**` 제외.
+- **TypeScript 순수 유틸리티 분리 및 정합성 보강 (`src/utils/`)**: `selfUpdate.ts`, `cleanup.ts`, `eta.ts` 추출·리팩토링 및 `robocopy.ts` 내 제어문자/따옴표/괄호 이스케이프·블로그 URL(`ahbiyoutvibe.blogspot.com`) 정정.
+- **2단계 단위 테스트 및 CI 연동 (`docs/TEST_SCENARIOS.md`, `tests/`, `.github/workflows/build.yml`)**: `TS-01 ~ TS-22` 명세 작성, Node.js `npm test` 19/19 통과(`robocopy.core.test.ts` + `robocopy.expanded.test.ts`), C# xUnit 테스트 프로젝트(`tests/RoboBackupStudio.Tests/`) 구축 및 GitHub Actions `npm test`/`dotnet test` 추가.
+- **버전 메타데이터 & `docs/` 전체 문서 `v2.20.11` 동기화**: `.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 전체 14종 최신화.
 
 ### [2026-12-02] - [v2.20.10] 사용자 확인형 셀프 업데이트(Self-Update) 엔진 & 듀얼 동기화 구현
 - **C# 네이티브 셀프 업데이트 엔진 신설 (`Core/SelfUpdateService.cs`)**: GitHub HTTPS·리다이렉트 화이트리스트 검증, `SetupInstaller`/`PortableExecutable` 자동 매칭, 스트리밍 다운로드·진행률 보고, PE(`MZ`)·`SHA-256` 무결성 검증, 무인 `/SILENT` Inno Setup·`.bak` 롤백 보호 포터블 교체 및 PID 안전 종료 대기 `.cmd` 업데이터 구현.

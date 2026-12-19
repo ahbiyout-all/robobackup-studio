@@ -8,17 +8,21 @@ import {
   Palette,
   Layers,
   Sparkles,
-  TrendingUp
+  TrendingUp,
+  Languages
 } from 'lucide-react';
 import { ThemeId, THEMES, THEME_LIST } from '../themes';
 import appLogo from '../assets/robocopy.png';
 import { AutoUpdateModal } from './AutoUpdateModal';
+import { AppLanguage, t } from '../utils/i18n';
 
 interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   currentThemeId: ThemeId;
   onThemeChange: (themeId: ThemeId) => void;
+  language: AppLanguage;
+  onLanguageChange: (lang: AppLanguage) => void;
   onOpenEasyWizard?: () => void;
 }
 
@@ -27,18 +31,21 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveTab,
   currentThemeId,
   onThemeChange,
+  language,
+  onLanguageChange,
   onOpenEasyWizard,
 }) => {
-  const currentTheme = THEMES[currentThemeId] || THEMES.grey;
+  const _currentTheme = THEMES[currentThemeId] || THEMES.grey;
+  void _currentTheme;
 
   const navItems = [
-    { id: 'designer', label: '백업 작업 설정', icon: FolderSync },
-    { id: 'runner', label: '실시간 실행 & 로그', icon: Terminal },
-    { id: 'analytics', label: '성능 분석', icon: TrendingUp },
-    { id: 'scheduler', label: '예약 백업 관리', icon: Calendar },
-    { id: 'cleanup', label: '오래된 파일 자동정리', icon: Trash2 },
-    { id: 'core_dlls', label: '코어 DLL 스튜디오', icon: Layers },
-    { id: 'help_license', label: '도움말 & 라이선스', icon: Scale },
+    { id: 'designer', label: t(language, 'nav.designer'), icon: FolderSync },
+    { id: 'runner', label: t(language, 'nav.runner'), icon: Terminal },
+    { id: 'analytics', label: t(language, 'nav.analytics'), icon: TrendingUp },
+    { id: 'scheduler', label: t(language, 'nav.scheduler'), icon: Calendar },
+    { id: 'cleanup', label: t(language, 'nav.cleanup'), icon: Trash2 },
+    { id: 'core_dlls', label: t(language, 'nav.core_dlls'), icon: Layers },
+    { id: 'help_license', label: t(language, 'nav.help_license'), icon: Scale },
   ];
 
   return (
@@ -59,9 +66,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg tracking-tight text-white">RoboBackup</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30">Studio</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.20.10</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.21.0</span>
               </div>
-              <p className="text-xs text-slate-400 hidden sm:block">초고속 파일 백업 &amp; 동기화 관리 시스템</p>
+              <p className="text-xs text-slate-400 hidden sm:block">{t(language, 'brand.subtitle')}</p>
             </div>
           </div>
 
@@ -87,19 +94,38 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Right Controls: Easy Wizard + 4-Theme Button Group */}
+          {/* Right Controls: Easy Wizard + Language + AutoUpdate + Theme */}
           <div className="flex items-center space-x-2">
             {onOpenEasyWizard && (
               <button
                 type="button"
                 onClick={onOpenEasyWizard}
                 className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 via-blue-600 to-indigo-700 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold border border-indigo-400/40 shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                title="초보자 안심 백업 마법사 열기"
+                title={t(language, 'nav.easy_wizard')}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>초보자 마법사</span>
+                <span>{t(language, 'nav.easy_wizard')}</span>
               </button>
             )}
+
+            {/* KO / EN Language Switcher */}
+            <div className="flex items-center p-0.5 rounded-xl bg-slate-950/70 border border-slate-800" title={t(language, 'nav.lang_label')}>
+              <Languages className="w-3.5 h-3.5 text-cyan-400 ml-1.5 mr-1 hidden xl:block" />
+              {(['ko', 'en'] as AppLanguage[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onLanguageChange(code)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold uppercase transition-colors cursor-pointer ${
+                    language === code
+                      ? 'bg-cyan-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
 
             {/* Auto Update Modal Trigger */}
             <AutoUpdateModal />
@@ -107,30 +133,30 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center p-1 rounded-xl bg-slate-950/70 border border-slate-800 shadow-inner">
             <div className="hidden lg:flex items-center pl-1.5 pr-2 text-[11px] font-semibold text-slate-400">
               <Palette className="w-3.5 h-3.5 mr-1 text-blue-400" />
-              <span>테마</span>
+              <span>{t(language, 'nav.theme')}</span>
             </div>
             <div className="flex items-center space-x-1">
-              {THEME_LIST.map((t) => {
-                const isSelected = t.id === currentThemeId;
+              {THEME_LIST.map((tItem) => {
+                const isSelected = tItem.id === currentThemeId;
                 return (
                   <button
-                    key={t.id}
-                    onClick={() => onThemeChange(t.id)}
+                    key={tItem.id}
+                    onClick={() => onThemeChange(tItem.id)}
                     className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       isSelected
-                        ? t.id === 'white'
+                        ? tItem.id === 'white'
                           ? 'bg-blue-600 text-white shadow-md'
-                          : t.id === 'beige'
+                          : tItem.id === 'beige'
                             ? 'bg-amber-600 text-white shadow-md'
-                            : t.id === 'dark'
+                            : tItem.id === 'dark'
                               ? 'bg-zinc-800 text-white border border-zinc-600 shadow-md'
                               : 'bg-slate-700 text-white border border-slate-600 shadow-md'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                     }`}
-                    title={`${t.name} 테마 적용`}
+                    title={`${tItem.name}`}
                   >
-                    <span className="text-[11px]">{t.icon}</span>
-                    <span>{t.name}</span>
+                    <span className="text-[11px]">{tItem.icon}</span>
+                    <span>{tItem.name}</span>
                   </button>
                 );
               })}

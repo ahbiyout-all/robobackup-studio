@@ -1,5 +1,48 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.21.0] - 2026-12-18
+### 🗂️ 다중 백업 프로필 관리 · 오류 건너뛰기 순차 큐 실행 · JSON 백업/복원 · KO/EN 다국어 전환 (Dual Sync)
+1. **다중 백업 프로필 관리 & 작업별 개별 NAS 인증·스케줄 바인딩 (`src/utils/profileQueue.ts`, `Core/RoboProfileQueueService.cs`, `ViewModels/MainViewModel.ProfilesAndLanguage.cs`)**:
+   - 단일 작업 구조에서 다중 백업 프로필 목록으로 확장하여 **추가 / 복제 / 삭제(최소 1개 유지 가드) / 큐 순서 위·아래 이동 / 큐 포함 체크**를 지원합니다.
+   - 각 프로필이 자신의 **NAS 접속 정보(서버, 공유폴더, 아이디, 인증 방식, 자동 해제)** 및 **스케줄(빈도, 실행 시간, 관리자 권한)**을 독립적으로 보유합니다.
+2. **오류 건너뛰기(Continue-on-Error) 순차 큐 실행 및 요약 보고서 (`src/components/ProfileQueuePanel.tsx`, `src/components/LiveRunner.tsx`, `MainWindow.xaml`)**:
+   - 작업 설정 화면(`JobDesigner` / Tab 1) 상단에 통합 프로필·큐 패널을 배치하고, 실행 화면(`LiveRunner` / Tab 2) 상단에 실시간 큐 모니터와 **요약 보고서(전체 / 성공 / 실패(건너뜀) / 중단 / 총 소요시간)**를 내장했습니다.
+   - 큐 실행 중 특정 작업에서 경로 누락·실패·예외가 발생해도 자동으로 건너뛰고 후속 프로필을 끝까지 실행한 뒤 실패 사유를 요약 보고서에 집계합니다.
+3. **비밀번호 안전 제외 JSON 내보내기 / 가져오기 (병합·전체 교체)**:
+   - 모든 프로필을 `schemaVersion: 1` JSON 파일로 내보내고 다시 가져올 수 있으며, **평문 NAS 비밀번호는 저장/내보내기/가져오기 전 구간에서 항상 빈 문자열로 제거**합니다.
+   - 빈 JSON, 손상 JSON, null(`\0`) 제어문자 포함 입력을 거부하고 병합 가져오기 시 ID 충돌을 자동 해소합니다.
+4. **한국어 / 영어(KO / EN) 다국어 전환 (`src/utils/i18n.ts`, `Core/LocalizationService.cs`, `Navbar.tsx`, `MainWindow.xaml`)**:
+   - 상단 헤더 테마 선택기 옆에 `KO / EN` 전환 토글을 추가하고 웹(localStorage 저장)·C# WPF 공통 키 사전으로 동기화했습니다.
+5. **단위 테스트 확장 (`TS-23 ~ TS-30`) & 버전 메타데이터 일괄 동기화 (`v2.21.0`)**:
+   - `tests/profileQueue.i18n.test.ts` 및 `tests/RoboBackupStudio.Tests/ProfileQueueAndLocalizationTests.cs` 신설로 프로필 CRUD/순서변경, 비밀번호 제거 JSON 내보내기/가져오기 검증, continue-on-error 큐 실행·중단, KO/EN 키 동등성을 검증합니다.
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md`, `docs/` 전체 문서를 `v2.21.0`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.20.11] - 2026-12-18
+### 🔍 자아성찰(Deep Audit) · 코어 버그 수정 · 2단계 확장 단위 테스트(`TS-01 ~ TS-22`) 구축 & `docs/` 전면 최신화
+1. **C# 코어 엔진 결함 수정 및 보안 강화 (`Core/`, `ViewModels/`)**:
+   - `Core/SelfUpdateService.cs`: SemVer 프리릴리스(`-beta.1` 등) 우선순위까지 정확히 비교하는 `CompareVersions` 통합, 공통 PE(`'MZ'`)·최소 크기 검증기(`ValidatePeHeaderAndSize`)와 동기 검증기(`ValidateDownloadedBinaryFile`) 신설 및 `DownloadAndVerifyAssetAsync` 중복 검증 코드 일원화.
+   - `ViewModels/MainViewModel.cs`: `CheckGitHubUpdateAsync`의 빈 `tag_name` 안전 처리 및 `CompareVersions`를 `SelfUpdateService.CompareVersions`로 위임.
+   - `Core/RoboTimeMachine.cs`: 원본 폴더와 동일하거나 하위 경로인 타임머신 보관소의 무한 자기포함 루프 차단 가드 추가 및 `ReparsePoint`/시스템 폴더(`$RECYCLE.BIN`, `System Volume Information`)·접근 거부 예외 안전 건너뛰기(`EnumerateFilesSafely`) 적용.
+   - `Core/RoboDirectoryCrawler.cs`: 후행 백슬래시 포함 `rootPath` 정규화로 루트 오집계 방지 및 중첩 `/XD` 상대경로(`sub\cache`) 정확 매칭(`IsExcludedDirectory`) 추가.
+   - `Core/RoboSyncWatch.cs`: 접두어 `Substring` 슬라이싱을 `Path.GetRelativePath`로 교체해 경로 오절삭 방지.
+   - `Core/RoboBandwidthThrottler.cs`: `lock` 내부 `Thread.Sleep` 블로킹을 제거하고 `lock` 외부 취소 가능한 비동기 `Task.Delay`로 전환.
+   - `Core/SystemTrayNotifier.cs`: Windows Forms `NotifyIcon.Text` 64자 초과 예외 방지(63자 안전 절삭).
+   - `Core/NasDiscoveryService.cs`: UNC 서버/공유 루트 정규화 헬퍼 `TryParseUncRoot` 공개 API 추가.
+   - `RoboBackupStudio.csproj`: `tests\**` 폴더 제외(`<Compile/EmbeddedResource/None Remove="tests\**" />`) 추가로 메인 데스크탑 `.exe` 빌드 무결성 유지.
+2. **TypeScript/React 순수 유틸리티 분리 및 정합성 보강 (`src/utils/`, `src/components/`)**:
+   - `src/utils/selfUpdate.ts`, `src/utils/cleanup.ts`, `src/utils/eta.ts` 신설 및 `AutoUpdateModal.tsx`, `AutoCleanup.tsx`, `LiveRunner.tsx` 재사용 리팩토링(NaN·베어 UNC 호스트·`\0` 제어문자 차단 및 SemVer 비교 C# 동등성 확보).
+   - `src/utils/robocopy.ts`: CLI 인자 내부 큰따옴표(`"`)·제어문자(`\r\n\0`) 제거(`sanitizeCliToken`), CMD 괄호 `(`/`)` 이스케이프(`escapeBatchEcho`), `build.bat`/`build.ps1` 템플릿 내 구 블로그 주소(`ahbivibelog.blogspot.com` → `ahbiyoutvibe.blogspot.com`) 정정.
+3. **2단계 단위 테스트 시나리오 및 자동화 테스트 스위트 구축 (`docs/TEST_SCENARIOS.md`, `tests/`, CI)**:
+   - `docs/TEST_SCENARIOS.md` (`TS-01 ~ TS-22`) 명세서 작성.
+   - TypeScript/Node 22 (`npm test`): `tests/robocopy.core.test.ts` (1단계 `TS-01 ~ TS-09`, 9건) + `tests/robocopy.expanded.test.ts` (2단계 `TS-11 ~ TS-20`, 10건) 총 **19개 테스트 100% 통과**.
+   - C# .NET 8 xUnit (`tests/RoboBackupStudio.Tests/`): `RobocopyCoreTests.cs` (`TS-01 ~ TS-03`, `TS-10`) + `ExpandedSafetyAndSelfUpdateTests.cs` (`TS-11`, `TS-14`, `TS-21`, `TS-22`) 구축 및 `.github/workflows/build.yml`에 `npm test` · `dotnet test` 자동 검증 단계 추가.
+4. **버전 메타데이터 & 기술 문서 일괄 동기화 (`v2.20.11`)**:
+   - `RoboBackupStudio.csproj`, `build.bat`, `push_github.bat`, `installer.iss`, `package.json`, `MainWindow.xaml`, `ViewModels/MainViewModel.cs`, `src/`, `README.md` 및 `docs/` 전체 문서 14종을 `v2.20.11` (`2026-12-18`) 기준으로 일괄 동기화했습니다.
+
+---
+
 ## 📌 [v2.20.10] - 2026-12-02
 ### 🔄 사용자 확인형 셀프 업데이트(Self-Update) 아키텍처 구현 & 듀얼 동기화
 1. **C# 네이티브 셀프 업데이트 코어 엔진 신설 (`Core/SelfUpdateService.cs`)**:

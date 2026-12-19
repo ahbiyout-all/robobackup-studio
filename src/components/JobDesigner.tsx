@@ -31,6 +31,8 @@ import { RobocopyFlags, BackupJob, PresetProfile, ScannedFileInfo } from '../typ
 import { buildRobocopyCommand, PRESET_PROFILES, DEFAULT_FLAGS, isUncPath, evaluateFileExclusions } from '../utils/robocopy';
 import { NasAuthManager } from './NasAuthManager';
 import { AdvancedRobocopyMenu } from './AdvancedRobocopyMenu';
+import { ProfileQueuePanel } from './ProfileQueuePanel';
+import { AppLanguage } from '../utils/i18n';
 
 interface JobDesignerProps {
   currentJob: BackupJob;
@@ -42,6 +44,22 @@ interface JobDesignerProps {
   onToggleAutoSave?: (enabled: boolean) => void;
   lastAutoSavedAt?: string | null;
   isAutoSaveDirty?: boolean;
+  profiles?: BackupJob[];
+  activeProfileId?: string;
+  queueSelectedIds?: string[];
+  language?: AppLanguage;
+  onSelectProfile?: (id: string) => void;
+  onAddProfile?: () => void;
+  onDuplicateProfile?: (id: string) => void;
+  onDeleteProfile?: (id: string) => void;
+  onMoveProfile?: (index: number, delta: -1 | 1) => void;
+  onToggleQueueItem?: (id: string) => void;
+  onSelectAllQueue?: () => void;
+  onClearAllQueue?: () => void;
+  onExportProfilesJson?: () => void;
+  onImportProfilesJson?: (rawJson: string, mode: 'merge' | 'replace') => void;
+  onRunQueue?: () => void;
+  isQueueRunning?: boolean;
 }
 
 // Predefined exclusion presets
@@ -215,6 +233,22 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   onToggleAutoSave,
   lastAutoSavedAt = null,
   isAutoSaveDirty = false,
+  profiles,
+  activeProfileId,
+  queueSelectedIds,
+  language = 'ko',
+  onSelectProfile,
+  onAddProfile,
+  onDuplicateProfile,
+  onDeleteProfile,
+  onMoveProfile,
+  onToggleQueueItem,
+  onSelectAllQueue,
+  onClearAllQueue,
+  onExportProfilesJson,
+  onImportProfilesJson,
+  onRunQueue,
+  isQueueRunning = false,
 }) => {
   const [copied, setCopied] = useState(false);
   const [dragActiveSource, setDragActiveSource] = useState(false);
@@ -450,6 +484,28 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Integrated Multi-Profile Manager & Sequential Queue */}
+      {profiles && activeProfileId && onSelectProfile && onAddProfile && onDuplicateProfile && onDeleteProfile && onMoveProfile && onToggleQueueItem && onSelectAllQueue && onClearAllQueue && onExportProfilesJson && onImportProfilesJson && onRunQueue && (
+        <ProfileQueuePanel
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          queueSelectedIds={queueSelectedIds ?? []}
+          language={language ?? 'ko'}
+          onSelectProfile={onSelectProfile}
+          onAddProfile={onAddProfile}
+          onDuplicateProfile={onDuplicateProfile}
+          onDeleteProfile={onDeleteProfile}
+          onMoveProfile={onMoveProfile}
+          onToggleQueueItem={onToggleQueueItem}
+          onSelectAllQueue={onSelectAllQueue}
+          onClearAllQueue={onClearAllQueue}
+          onExportJson={onExportProfilesJson}
+          onImportJson={onImportProfilesJson}
+          onRunQueue={onRunQueue}
+          isQueueRunning={Boolean(isQueueRunning)}
+        />
+      )}
 
       {/* Persistent Auto-Save Settings & Active Profile Header */}
       <div className="p-4 rounded-2xl bg-slate-900/75 border border-slate-800 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">

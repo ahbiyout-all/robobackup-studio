@@ -35,7 +35,8 @@ namespace RoboBackupStudio.Core
             try
             {
                 _notifyIcon = new NotifyIcon();
-                _notifyIcon.Text = $"RoboBackup Studio ({RoboBackupStudio.ViewModels.MainViewModel.CurrentAppVersion}) - 백업 스튜디오";
+                string trayText = $"RoboBackup Studio ({RoboBackupStudio.ViewModels.MainViewModel.CurrentAppVersion}) - 백업 스튜디오";
+                _notifyIcon.Text = trayText.Length > 63 ? trayText.Substring(0, 63) : trayText;
 
                 // Load Icon from local executable directory
                 try

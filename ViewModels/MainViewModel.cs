@@ -25,10 +25,10 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.20.10 - High Performance Robocopy GUI & Self-Update Suite)
+    /// RoboBackup Studio MainViewModel (v2.21.0 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
-    public class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase
     {
         private int _selectedTabIndex = 0;
         private string _sourcePath = @"C:\Users\Public\Documents";
@@ -612,7 +612,7 @@ namespace RoboBackupStudio.ViewModels
             EasyWizardScheduleNowCommand = new RelayCommand(_ => EasyWizardApplyAndSchedule());
             EasyWizardExportBatCommand = new RelayCommand(_ => EasyWizardExportBat());
 
-            // GitHub Releases Auto-Update & Self-Update Commands (v2.16.0 ~ v2.20.10)
+            // GitHub Releases Auto-Update & Self-Update Commands (v2.16.0 ~ v2.21.0)
             CheckUpdateCommand = new RelayCommand(async _ => await CheckGitHubUpdateAsync(isSilent: false), _ => !IsCheckingUpdate);
             OpenUpdateUrlCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases" : LatestReleaseUrl));
             DownloadLatestUpdateCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseDownloadUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases/latest" : LatestReleaseDownloadUrl));
@@ -648,6 +648,7 @@ namespace RoboBackupStudio.ViewModels
             MinutesList = Enumerable.Range(0, 60).Where(m => m % 5 == 0).Select(m => $"{m:D2}분").ToList();
 
             LoadAutoSaveProfile();
+            InitializeProfilesAndLanguage();
             InitializeThemes();
             ApplyLoadedAutoSaveTheme();
             InitializeSampleTelemetry();
@@ -2010,7 +2011,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.20.10";
+            return "v2.21.0";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -3257,7 +3258,7 @@ namespace RoboBackupStudio.ViewModels
         // Open Web URL Command (v1.7.2)
         public ICommand OpenUrlCommand { get; }
 
-        // GitHub Releases Auto-Update & Self-Update System Commands & Properties (v2.16.0 ~ v2.20.10)
+        // GitHub Releases Auto-Update & Self-Update System Commands & Properties (v2.16.0 ~ v2.21.0)
         public event Action? RequestGracefulShutdown;
         public ICommand CheckUpdateCommand { get; }
         public ICommand OpenUpdateUrlCommand { get; }
@@ -3352,7 +3353,7 @@ namespace RoboBackupStudio.ViewModels
         private string _latestReleaseDownloadUrl = "https://github.com/AhBiYout-all/robobackup-studio/releases/latest";
         private string _updateStatusMessage = "최신 버전 확인 대기 중...";
 
-        // Self-Update Staging & Progress State (v2.20.10)
+        // Self-Update Staging & Progress State (v2.21.0)
         private SelfUpdateService.ReleaseAssetCandidate? _selectedReleaseAsset;
         private SelfUpdateService.DownloadedUpdatePackage? _stagedUpdatePackage;
         private CancellationTokenSource? _selfUpdateCts;
@@ -8093,7 +8094,7 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        #region GitHub Releases Auto-Update & Self-Update Implementation (v2.16.0 ~ v2.20.10)
+        #region GitHub Releases Auto-Update & Self-Update Implementation (v2.16.0 ~ v2.21.0)
 
         public async Task CheckGitHubUpdateAsync(bool isSilent = false)
         {
@@ -8124,7 +8125,9 @@ namespace RoboBackupStudio.ViewModels
                     var candidates = SelfUpdateService.ParseReleaseAssets(root);
                     var preferredAsset = SelfUpdateService.SelectPreferredAsset(candidates);
 
-                    string cleanLatest = tagName.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tagName : $"v{tagName}";
+                    string cleanLatest = string.IsNullOrWhiteSpace(tagName)
+                        ? string.Empty
+                        : (tagName.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tagName : $"v{tagName}");
                     string cleanCurrent = CurrentAppVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? CurrentAppVersion : $"v{CurrentAppVersion}";
 
                     if (_stagedUpdatePackage != null &&
@@ -8149,11 +8152,11 @@ namespace RoboBackupStudio.ViewModels
                         LatestReleaseDownloadUrl = htmlUrl;
                     }
 
-                    LatestReleaseVersion = cleanLatest;
-                    LatestReleaseNotes = string.IsNullOrWhiteSpace(body) ? $"{cleanLatest} 버전이 출시되었습니다." : body;
+                    LatestReleaseVersion = string.IsNullOrWhiteSpace(cleanLatest) ? cleanCurrent : cleanLatest;
+                    LatestReleaseNotes = string.IsNullOrWhiteSpace(body) ? $"{LatestReleaseVersion} 버전이 출시되었습니다." : body;
                     LatestReleaseUrl = htmlUrl;
 
-                    bool isNewer = CompareVersions(cleanLatest, cleanCurrent) > 0;
+                    bool isNewer = !string.IsNullOrWhiteSpace(cleanLatest) && CompareVersions(cleanLatest, cleanCurrent) > 0;
                     HasAvailableUpdate = isNewer;
 
                     if (!isNewer && IsUpdatePackageReady)
@@ -8387,21 +8390,8 @@ namespace RoboBackupStudio.ViewModels
             NotifySelfUpdateComputedProperties();
         }
 
-        private static int CompareVersions(string v1, string v2)
-        {
-            try
-            {
-                string s1 = v1.TrimStart('v', 'V');
-                string s2 = v2.TrimStart('v', 'V');
-                var ver1 = new Version(s1.Contains('-') ? s1.Split('-')[0] : s1);
-                var ver2 = new Version(s2.Contains('-') ? s2.Split('-')[0] : s2);
-                return ver1.CompareTo(ver2);
-            }
-            catch
-            {
-                return string.Compare(v1, v2, StringComparison.OrdinalIgnoreCase);
-            }
-        }
+        private static int CompareVersions(string v1, string v2) =>
+            SelfUpdateService.CompareVersions(v1, v2);
 
         // =========================================================================
         // LAN NAS & SMB Shared Folder Auto-Discovery (v2.20.6)

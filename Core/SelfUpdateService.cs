@@ -14,9 +14,9 @@ using System.Threading.Tasks;
 namespace RoboBackupStudio.Core
 {
     /// <summary>
-    /// [v2.20.10] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
+    /// [v2.20.11] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
     /// - 공식 GitHub HTTPS 엔드포인트 검증, 스트리밍 다운로드 + 진행률 보고
-    /// - Windows PE 헤더('MZ') & SHA-256 무결성 해시 검증
+    /// - Windows PE 헤더('MZ') & SHA-256 무결성 해시 검증 및 SemVer 비교
     /// - Inno Setup 설치형(/SILENT 또는 마법사) 및 Portable 단일 EXE 자동 교체 + 롤백 복구 + 자동 재시작 지원
     /// </summary>
     public static class SelfUpdateService
@@ -129,6 +129,98 @@ namespace RoboBackupStudio.Core
                    host.EndsWith(".github.com", StringComparison.Ordinal) ||
                    host == "githubusercontent.com" ||
                    host.EndsWith(".githubusercontent.com", StringComparison.Ordinal);
+        }
+
+        public static int CompareVersions(string? v1, string? v2)
+        {
+            static (int[] Nums, string Pre) SplitVersion(string? raw)
+            {
+                string clean = (raw ?? string.Empty).Trim().TrimStart('v', 'V');
+                int dashIdx = clean.IndexOf('-');
+                string core = dashIdx >= 0 ? clean[..dashIdx] : clean;
+                string pre = dashIdx >= 0 ? clean[(dashIdx + 1)..].ToLowerInvariant() : string.Empty;
+
+                var nums = core
+                    .Split('.', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(seg => int.TryParse(seg, out int val) && val >= 0 ? val : 0)
+                    .ToArray();
+
+                return (nums, pre);
+            }
+
+            var p1 = SplitVersion(v1);
+            var p2 = SplitVersion(v2);
+            int maxLen = Math.Max(p1.Nums.Length, p2.Nums.Length);
+
+            for (int i = 0; i < maxLen; i++)
+            {
+                int n1 = i < p1.Nums.Length ? p1.Nums[i] : 0;
+                int n2 = i < p2.Nums.Length ? p2.Nums[i] : 0;
+                if (n1 > n2) return 1;
+                if (n1 < n2) return -1;
+            }
+
+            if (string.IsNullOrEmpty(p1.Pre) && !string.IsNullOrEmpty(p2.Pre)) return 1;
+            if (!string.IsNullOrEmpty(p1.Pre) && string.IsNullOrEmpty(p2.Pre)) return -1;
+            return string.Compare(p1.Pre, p2.Pre, StringComparison.Ordinal);
+        }
+
+        public static bool ValidatePeHeaderAndSize(
+            string filePath,
+            out string errorMessage,
+            int minFileSizeBytes = 65536)
+        {
+            errorMessage = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                errorMessage = "검증할 업데이트 패키지 파일을 찾을 수 없습니다.";
+                return false;
+            }
+
+            var fi = new FileInfo(filePath);
+            if (fi.Length < minFileSizeBytes)
+            {
+                errorMessage = "다운로드된 파일 크기가 정상 실행 파일 규격보다 작아 손상이 의심됩니다.";
+                return false;
+            }
+
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] magic = new byte[2];
+            int read = stream.Read(magic, 0, 2);
+            if (read != 2 || magic[0] != 0x4D || magic[1] != 0x5A)
+            {
+                errorMessage = "다운로드된 파일이 유효한 Windows 실행 파일(PE/MZ)이 아닙니다.";
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool ValidateDownloadedBinaryFile(
+            string filePath,
+            string? expectedSha256,
+            out string actualSha256,
+            out string errorMessage,
+            int minFileSizeBytes = 65536)
+        {
+            actualSha256 = string.Empty;
+            if (!ValidatePeHeaderAndSize(filePath, out errorMessage, minFileSizeBytes))
+                return false;
+
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var sha256 = SHA256.Create();
+            byte[] hash = sha256.ComputeHash(stream);
+            actualSha256 = Convert.ToHexString(hash).ToLowerInvariant();
+
+            if (!string.IsNullOrWhiteSpace(expectedSha256) &&
+                !string.Equals(actualSha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                errorMessage = $"SHA-256 해시 불일치!\n기대값: {expectedSha256.Trim()}\n실측값: {actualSha256}";
+                return false;
+            }
+
+            return true;
         }
 
         public static List<ReleaseAssetCandidate> ParseReleaseAssets(JsonElement root)
@@ -272,27 +364,13 @@ namespace RoboBackupStudio.Core
                 await fileStream.FlushAsync(cancellationToken);
             }
 
-            // 파일 크기 및 Windows PE('MZ') 헤더 무결성 검사
-            var fi = new FileInfo(partPath);
-            if (!fi.Exists || fi.Length < 65536)
+            // 파일 크기 및 Windows PE('MZ') 헤더 무결성 검사 (공통 검증기 재사용)
+            if (!ValidatePeHeaderAndSize(partPath, out string peValidationError))
             {
                 TryDeleteFile(partPath);
-                throw new InvalidDataException("다운로드된 파일 크기가 정상 실행 파일 규격보다 작아 손상이 의심됩니다.");
+                throw new InvalidDataException(peValidationError);
             }
-
-            bool isPeHeaderValid = false;
-            await using (var verifyStream = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                byte[] magic = new byte[2];
-                int read = await verifyStream.ReadAsync(magic.AsMemory(0, 2), cancellationToken);
-                isPeHeaderValid = read == 2 && magic[0] == 0x4D && magic[1] == 0x5A; // 'MZ'
-            }
-
-            if (!isPeHeaderValid)
-            {
-                TryDeleteFile(partPath);
-                throw new InvalidDataException("다운로드된 파일이 유효한 Windows 실행 파일(PE/MZ)이 아닙니다.");
-            }
+            bool isPeHeaderValid = true;
 
             string actualSha256 = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
             bool hasExpectedHash = !string.IsNullOrWhiteSpace(asset.ExpectedSha256);

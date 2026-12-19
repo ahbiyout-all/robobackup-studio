@@ -47,6 +47,14 @@ namespace RoboBackupStudio.Core
             if (!Directory.Exists(sourceDir))
                 throw new DirectoryNotFoundException($"원본 폴더를 찾을 수 없습니다: {sourceDir}");
 
+            string fullSource = Path.GetFullPath(sourceDir).TrimEnd('\\', '/');
+            string fullRepo = Path.GetFullPath(targetRootRepo).TrimEnd('\\', '/');
+            if (string.Equals(fullSource, fullRepo, StringComparison.OrdinalIgnoreCase) ||
+                fullRepo.StartsWith(fullSource + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("타임머신 보관소는 원본 폴더와 같거나 그 내부 하위 폴더일 수 없습니다.");
+            }
+
             Directory.CreateDirectory(targetRootRepo);
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -74,8 +82,8 @@ namespace RoboBackupStudio.Core
                     ? $"이전 스냅샷 발견: {Path.GetFileName(previousSnapshotDir)} (하드링크 차등 연결 준비)"
                     : "첫 번째 스냅샷 기준점 생성 중...");
 
-                var allFiles = Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories);
-                result.TotalFilesCount = allFiles.Length;
+                var allFiles = EnumerateFilesSafely(sourceDir, cancellationToken);
+                result.TotalFilesCount = allFiles.Count;
 
                 foreach (var srcFile in allFiles)
                 {
@@ -126,6 +134,40 @@ namespace RoboBackupStudio.Core
             progress?.Report($"타임머신 스냅샷 생성 완료! (하드링크: {result.HardLinkedFilesCount}개, 신규: {result.NewlyCopiedFilesCount}개, 디스크 절약: {result.SpaceSavedPercent:0.0}%)");
 
             return result;
+        }
+
+        private static List<string> EnumerateFilesSafely(string rootPath, CancellationToken cancellationToken)
+        {
+            var files = new List<string>();
+            var queue = new Queue<string>();
+            queue.Enqueue(rootPath);
+
+            while (queue.Count > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string dir = queue.Dequeue();
+                try
+                {
+                    var dirInfo = new DirectoryInfo(dir);
+                    foreach (var file in dirInfo.GetFiles())
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        files.Add(file.FullName);
+                    }
+
+                    foreach (var sub in dirInfo.GetDirectories())
+                    {
+                        if ((sub.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        if (sub.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (sub.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) continue;
+                        queue.Enqueue(sub.FullName);
+                    }
+                }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+            }
+
+            return files;
         }
 
         /// <summary>

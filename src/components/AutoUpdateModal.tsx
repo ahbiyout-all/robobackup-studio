@@ -12,31 +12,14 @@ import {
   Rocket,
   Trash2,
 } from 'lucide-react';
-
-interface GitHubAsset {
-  name: string;
-  browser_download_url: string;
-  size: number;
-  digest?: string;
-}
-
-interface GitHubReleaseInfo {
-  tag_name: string;
-  name: string;
-  html_url: string;
-  body: string;
-  published_at: string;
-  assets?: GitHubAsset[];
-}
-
-type PackageType = 'SetupInstaller' | 'PortableExecutable';
-
-interface SelectedReleaseAsset extends GitHubAsset {
-  packageType: PackageType;
-  packageTypeLabel: string;
-  sizeDisplay: string;
-  expectedSha256: string;
-}
+import {
+  type GitHubReleaseInfo,
+  type SelectedReleaseAsset,
+  isAllowedGitHubUrl,
+  selectPreferredReleaseAsset,
+  compareVersions,
+  verifyDownloadedBinary,
+} from '../utils/selfUpdate';
 
 type SelfUpdateStage =
   | 'idle'
@@ -46,62 +29,8 @@ type SelfUpdateStage =
   | 'applied'
   | 'error';
 
-const isAllowedGitHubUrl = (url: string): boolean => {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host === 'github.com' ||
-      host.endsWith('.github.com') ||
-      host === 'githubusercontent.com' ||
-      host.endsWith('.githubusercontent.com')
-    );
-  } catch {
-    return false;
-  }
-};
-
-const formatAssetSize = (bytes: number): string => {
-  if (!bytes || bytes <= 0) return '크기 정보 없음';
-  if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-};
-
-const selectPreferredReleaseAsset = (assets?: GitHubAsset[]): SelectedReleaseAsset | null => {
-  if (!assets || assets.length === 0) return null;
-  const exeAssets = assets.filter(
-    (a) => a.name.toLowerCase().endsWith('.exe') && isAllowedGitHubUrl(a.browser_download_url)
-  );
-  if (exeAssets.length === 0) return null;
-
-  const setupAsset = exeAssets.find(
-    (a) =>
-      a.name.toLowerCase().includes('setup') ||
-      a.name.toLowerCase().includes('installer')
-  );
-  const chosen = setupAsset || exeAssets[0];
-  const isSetup =
-    chosen.name.toLowerCase().includes('setup') ||
-    chosen.name.toLowerCase().includes('installer');
-  const expectedSha256 =
-    chosen.digest && chosen.digest.toLowerCase().startsWith('sha256:')
-      ? chosen.digest.slice('sha256:'.length).trim().toLowerCase()
-      : '';
-
-  return {
-    ...chosen,
-    packageType: isSetup ? 'SetupInstaller' : 'PortableExecutable',
-    packageTypeLabel: isSetup ? '설치 관리자 (Inno Setup)' : '포터블 단일 실행 파일 (Portable)',
-    sizeDisplay: formatAssetSize(chosen.size),
-    expectedSha256,
-  };
-};
-
 export const AutoUpdateModal: React.FC = () => {
-  const currentVersion = 'v2.20.10';
+  const currentVersion = 'v2.21.0';
   const [isOpen, setIsOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [latestRelease, setLatestRelease] = useState<GitHubReleaseInfo | null>(null);
@@ -109,7 +38,7 @@ export const AutoUpdateModal: React.FC = () => {
   const [selectedAsset, setSelectedAsset] = useState<SelectedReleaseAsset | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('GitHub 공식 릴리스 최신 버전 확인 대기 중...');
 
-  // Two-stage user-confirmed self-update states (v2.20.10)
+  // Two-stage user-confirmed self-update states (v2.20.10+)
   const [updateStage, setUpdateStage] = useState<SelfUpdateStage>('idle');
   const [isSilentSelfUpdate, setIsSilentSelfUpdate] = useState(true);
   const [downloadPercent, setDownloadPercent] = useState(0);
@@ -123,24 +52,6 @@ export const AutoUpdateModal: React.FC = () => {
 
   const githubRepoUrl = 'https://github.com/AhBiYout-all/robobackup-studio';
   const githubReleasesUrl = `${githubRepoUrl}/releases`;
-
-  const compareVersions = (v1: string, v2: string): number => {
-    const parse = (v: string) =>
-      v
-        .replace(/^v/i, '')
-        .split('-')[0]
-        .split('.')
-        .map((p) => parseInt(p, 10) || 0);
-    const p1 = parse(v1);
-    const p2 = parse(v2);
-    for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
-      const n1 = p1[i] || 0;
-      const n2 = p2[i] || 0;
-      if (n1 > n2) return 1;
-      if (n1 < n2) return -1;
-    }
-    return 0;
-  };
 
   const cleanupStagedBlob = () => {
     if (stagedBlobUrl) {
@@ -287,20 +198,9 @@ export const AutoUpdateModal: React.FC = () => {
         offset += chunk.byteLength;
       }
 
-      if (fullBuffer.byteLength < 65536 || fullBuffer[0] !== 0x4d || fullBuffer[1] !== 0x5a) {
-        throw new Error('다운로드된 바이너리가 유효한 Windows 실행 파일(PE/MZ) 규격이 아닙니다.');
-      }
-
-      const hashBuf = await crypto.subtle.digest('SHA-256', fullBuffer);
-      const actualSha256 = Array.from(new Uint8Array(hashBuf))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-
-      if (
-        selectedAsset.expectedSha256 &&
-        actualSha256.toLowerCase() !== selectedAsset.expectedSha256.toLowerCase()
-      ) {
-        throw new Error('GitHub 릴리스 SHA-256 다이제스트와 일치하지 않습니다.');
+      const verification = await verifyDownloadedBinary(fullBuffer, selectedAsset.expectedSha256);
+      if (!verification.valid) {
+        throw new Error(verification.error || '다운로드된 업데이트 패키지 무결성 검증에 실패했습니다.');
       }
 
       const blob = new Blob([fullBuffer], { type: 'application/octet-stream' });
@@ -308,11 +208,7 @@ export const AutoUpdateModal: React.FC = () => {
       setStagedBlobUrl(objUrl);
       setDownloadPercent(100);
       setDownloadProgressText('PE(MZ) & SHA-256 무결성 검증 완료');
-      setVerificationSummary(
-        selectedAsset.expectedSha256
-          ? `PE(MZ) 정상 · GitHub SHA-256 일치 (${actualSha256.slice(0, 12)}...)`
-          : `PE(MZ) 정상 · SHA-256: ${actualSha256.slice(0, 16)}...`
-      );
+      setVerificationSummary(verification.summary);
       setUpdateStage('ready_confirm');
       setStatusMessage('✅ 패키지 다운로드 및 무결성 검증 완료! 최종 승인 시 설치를 시작합니다.');
     } catch (err: unknown) {

@@ -34,64 +34,12 @@ import {
 } from 'lucide-react';
 import { BackupJob, RobocopyLogEntry, LogLevel, ScannedFileInfo, TelemetryDataPoint, BackupRunHistoryItem } from '../types';
 import { buildRobocopyCommand, evaluateFileExclusions } from '../utils/robocopy';
+import { calculateEstimatedRemainingTime } from '../utils/eta';
+import { AppLanguage } from '../utils/i18n';
+import { QueueExecutionSummary, QueueItemResult } from '../utils/profileQueue';
+import { QueueExecutionMonitor } from './ProfileQueuePanel';
 
-/**
- * Calculate estimated remaining time (ETA) based on current transfer speed and remaining data size
- * @param remainingBytes Total bytes remaining to transfer
- * @param speedBytesPerSec Current transfer speed in Bytes/second
- * @returns Estimated remaining seconds and localized human-readable formatted string
- */
-export const calculateEstimatedRemainingTime = (
-  remainingBytes: number,
-  speedBytesPerSec: number
-): { seconds: number; formatted: string; compact: string } => {
-  if (remainingBytes <= 0) {
-    return { seconds: 0, formatted: '0초 (동기화 완료)', compact: '0초' };
-  }
-
-  if (!speedBytesPerSec || speedBytesPerSec <= 0 || !isFinite(speedBytesPerSec)) {
-    return { seconds: 0, formatted: '계산 중...', compact: '계산 중' };
-  }
-
-  const seconds = Math.max(1, Math.ceil(remainingBytes / speedBytesPerSec));
-
-  if (seconds < 60) {
-    return {
-      seconds,
-      formatted: `약 ${seconds}초 남음`,
-      compact: `${seconds}초`,
-    };
-  }
-
-  if (seconds < 3600) {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return {
-      seconds,
-      formatted: `약 ${mins}분 ${secs.toString().padStart(2, '0')}초 남음`,
-      compact: `${mins}분 ${secs.toString().padStart(2, '0')}초`,
-    };
-  }
-
-  if (seconds < 86400) {
-    const hours = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    return {
-      seconds,
-      formatted: `약 ${hours}시간 ${mins}분 ${secs.toString().padStart(2, '0')}초 남음`,
-      compact: `${hours}시간 ${mins}분`,
-    };
-  }
-
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  return {
-    seconds,
-    formatted: `약 ${days}일 ${hours}시간 남음`,
-    compact: `${days}일 ${hours}시간`,
-  };
-};
+export { calculateEstimatedRemainingTime };
 
 export interface RobocopySummaryReportState {
   dirsTotal: string;
@@ -193,9 +141,24 @@ export const crawlDirectoryStructure = (
 interface LiveRunnerProps {
   currentJob: BackupJob;
   setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>>;
+  language?: AppLanguage;
+  isQueueRunning?: boolean;
+  queueItemResults?: QueueItemResult[];
+  queueSummary?: QueueExecutionSummary | null;
+  onStopQueue?: () => void;
+  onClearQueueSummary?: () => void;
 }
 
-export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJob }) => {
+export const LiveRunner: React.FC<LiveRunnerProps> = ({
+  currentJob,
+  setCurrentJob,
+  language = 'ko',
+  isQueueRunning = false,
+  queueItemResults = [],
+  queueSummary = null,
+  onStopQueue,
+  onClearQueueSummary,
+}) => {
   const [activeFilter, setActiveFilter] = useState<LogLevel | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
@@ -917,7 +880,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.20.10]
+[RoboBackup Studio v2.21.0]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
@@ -943,7 +906,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.20.10
+제품명: RoboBackup Studio v2.21.0
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]
@@ -1033,6 +996,16 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({ currentJob, setCurrentJo
         onChange={handleLocalFolderSelect}
       />
       
+      {/* Sequential Queue Execution Monitor & Summary Report */}
+      <QueueExecutionMonitor
+        language={language}
+        isQueueRunning={isQueueRunning}
+        queueItemResults={queueItemResults}
+        queueSummary={queueSummary}
+        onStopQueue={onStopQueue}
+        onClearSummary={onClearQueueSummary}
+      />
+
       {/* No Real Files Loaded Banner */}
       {(!currentJob.realFiles || currentJob.realFiles.length === 0) && (
         <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-indigo-200 shadow-lg">

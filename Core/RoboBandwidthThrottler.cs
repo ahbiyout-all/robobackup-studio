@@ -38,7 +38,9 @@ namespace RoboBackupStudio.Core
                 await Task.Delay(_interPacketGapMs, cancellationToken);
             }
 
-            // 2. Bandwidth capping logic
+            int delayMs = 0;
+
+            // 2. Bandwidth capping logic (non-blocking delay outside lock)
             lock (_lockObj)
             {
                 var now = DateTime.Now;
@@ -57,12 +59,17 @@ namespace RoboBackupStudio.Core
                 if (_bytesTransferredInWindow > maxBytesPerSec)
                 {
                     long excess = _bytesTransferredInWindow - maxBytesPerSec;
-                    int delayMs = (int)((excess * 1000.0) / maxBytesPerSec);
-                    if (delayMs > 0 && delayMs < 2000)
+                    int calculatedDelay = (int)((excess * 1000.0) / maxBytesPerSec);
+                    if (calculatedDelay > 0 && calculatedDelay < 2000)
                     {
-                        Thread.Sleep(Math.Min(delayMs, 100)); // Non-blocking gentle throttle
+                        delayMs = Math.Min(calculatedDelay, 100);
                     }
                 }
+            }
+
+            if (delayMs > 0)
+            {
+                await Task.Delay(delayMs, cancellationToken);
             }
         }
 

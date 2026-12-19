@@ -79,9 +79,7 @@ namespace RoboBackupStudio.Core
             if (fileName.StartsWith("~$") || fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase))
                 return;
 
-            string relative = fullPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase)
-                ? fullPath.Substring(rootPath.Length).TrimStart('\\')
-                : fullPath;
+            string relative = Path.GetRelativePath(rootPath, fullPath);
 
             var item = new WatchEventItem
             {

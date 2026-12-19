@@ -911,6 +911,36 @@ namespace RoboBackupStudio.Core
             }
         }
 
+        public static bool TryParseUncRoot(
+            string? inputPath,
+            out string serverHost,
+            out string shareName,
+            out string normalizedShareRoot)
+        {
+            serverHost = string.Empty;
+            shareName = string.Empty;
+            normalizedShareRoot = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(inputPath))
+                return false;
+
+            string clean = inputPath.Trim().Trim('"').Replace('/', '\\');
+            if (!clean.StartsWith(@"\\", StringComparison.Ordinal))
+                return false;
+
+            string[] parts = clean.TrimStart('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2)
+                return false;
+
+            serverHost = parts[0].Trim();
+            shareName = parts[1].Trim();
+            if (string.IsNullOrWhiteSpace(serverHost) || string.IsNullOrWhiteSpace(shareName))
+                return false;
+
+            normalizedShareRoot = $@"\\{serverHost}\{shareName}";
+            return true;
+        }
+
         private static void AddUniqueShare(List<DiscoveredNasShare> list, DiscoveredNasShare item)
         {
             if (!list.Any(x => string.Equals(x.FullUncPath, item.FullUncPath, StringComparison.OrdinalIgnoreCase)))
