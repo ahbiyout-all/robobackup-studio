@@ -18,6 +18,7 @@ import {
   Clock,
   Square,
   AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 import { BackupJob } from '../types';
 import { AppLanguage, t } from '../utils/i18n';
@@ -322,6 +323,7 @@ interface QueueExecutionMonitorProps {
   queueSummary: QueueExecutionSummary | null;
   onStopQueue?: () => void;
   onClearSummary?: () => void;
+  onRetryFailed?: () => void;
 }
 
 export const QueueExecutionMonitor: React.FC<QueueExecutionMonitorProps> = ({
@@ -331,6 +333,7 @@ export const QueueExecutionMonitor: React.FC<QueueExecutionMonitorProps> = ({
   queueSummary,
   onStopQueue,
   onClearSummary,
+  onRetryFailed,
 }) => {
   if (!isQueueRunning && queueItemResults.length === 0 && !queueSummary) {
     return null;
@@ -359,7 +362,7 @@ export const QueueExecutionMonitor: React.FC<QueueExecutionMonitorProps> = ({
               className="inline-flex items-center space-x-1 px-3 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-semibold cursor-pointer"
             >
               <Square className="w-3 h-3 fill-current" />
-              <span>Stop</span>
+              <span>{t(language, 'queue.stop')}</span>
             </button>
           )}
           {!isQueueRunning && onClearSummary && (
@@ -447,7 +450,21 @@ export const QueueExecutionMonitor: React.FC<QueueExecutionMonitorProps> = ({
       {/* Summary Report Card */}
       {queueSummary && (
         <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5">
-          <div className="text-xs font-bold text-blue-300">{t(language, 'queue.summary_title')}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-blue-300">{t(language, 'queue.summary_title')}</div>
+            {!isQueueRunning && (queueSummary.failed > 0 || queueSummary.skipped > 0) && onRetryFailed && (
+              <button
+                type="button"
+                onClick={onRetryFailed}
+                className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-200 text-[11px] font-bold cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>
+                  {t(language, 'queue.retry_failed')} ({queueSummary.failed + queueSummary.skipped})
+                </span>
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
             <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
               <div className="text-[10px] text-slate-400">{t(language, 'queue.total')}</div>

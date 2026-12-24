@@ -1,4 +1,4 @@
-# [v2.21.0] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
+# [v2.23.4] RoboBackup Studio - Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 도구
 
 ## 🚀 고성능 Robocopy 엔진과 모던 UI의 만남
 RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기반으로 한 하이 퍼포먼스 백업 관리 솔루션입니다. 복잡한 명령줄 대신 직관적인 GUI를 통해 서버급 백업 인프라를 구축하고, 클릭 한 번으로 실제 작동하는 **C# WPF MVVM 소스 코드**까지 생성해주는 독보적인 개발 도구입니다.
@@ -17,11 +17,14 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 
 ---
 
-## 📢 최신 업데이트 내용 (v2.21.0)
-- **사용자 확인형 셀프 업데이트(`SelfUpdateService`) & 듀얼 동기화**: GitHub Releases 새 버전 감지 후 **1차 사용자 확인 → 스트리밍 다운로드 + PE(`MZ`)·`SHA-256` 무결성 검증 → 2차 최종 확인** 시 `RequestGracefulShutdown`으로 트레이 최소화 가드를 우회·안전 종료하고 Inno Setup `/SILENT`(또는 `.bak` 롤백 보호 포터블 교체) 및 자동 재시작을 수행합니다. (`AutoUpdateModal.tsx` 웹 프리뷰 100% 동시 반영)
-- **Windows .NET Release 빌드 무결성 & `IsTee` 지원**: `NasDiscoveryService.CollectCmdkeyTargets` 람다 폐기 변수(`CS1503`), `RobocopyCommandOptions.IsTee`(`/TEE`), `ParseSummaryReport` `RawExitCode` 검증을 반영해 .NET 8 Release 빌드 무결성을 확보했습니다.
-- **자아성찰(Deep Audit) 코어·파이프·필터·NAS 진입 순서 최적화**: `NasDiscoveryService` 물리·게이트웨이 어댑터 우선 탐색, `Path.GetRelativePath` 특수문자 경로 안전화, `cmdkey`/`net use`/`schtasks` 병렬 파이프 읽기, NAS 백업 진입 시 **① ID/PW·LAN 탐색 → ② 대상 NAS 공유폴더 → ③ PC 원본 폴더** 순서 자동 적용
-- **초보자 안심 마법사 NAS 사전 인증 & 안전 가드레일**: 마법사/실행 직전 SMB 세션 자동 선행 연결(1219 충돌 정리), `RunRobocopyAsync()` 재진입 가드, `/MIR` 실행 전 `/L` 드라이런 `*EXTRA` 삭제 확인 모달, 5-비트 종료코드 정밀 분석 및 `Auto-save settings` 지원
+## 📢 최신 업데이트 내용 (v2.23.1)
+- **🔍 자아성찰(Deep Audit) 결함 일괄 수정 & 안전 가드레일 강화 (`v2.23.1`)**:
+  - 존재하지 않는 달력 날짜(`2026-02-31`) 자동 이월 차단 및 유효 스냅샷 최신순 정렬 규칙 TS·C# 100% 통일
+  - 보존 정책 정리(Prune) 대상에서 공유 폴더 누락 UNC 서버 루트(`\\server`), Windows 보호 폴더(`C:\Windows` 등) 및 NTFS 심볼릭 링크/정션(`ReparsePoint`) 순회·삭제 차단
+  - WPF 개별 복원 파일 체크 변경 즉시 `/L` 드라이런 검증 자동 무효화, `LastWriteTimeUtc` 타임스탬프 비교 통일, UTF-8 BOM 적용으로 Excel 한글 CSV 깨짐 해결 및 전체 KO/EN XAML 라벨 바인딩 완비
+- **🧹 GFS 스냅샷 보존 정책 & 안전 자동 정리 (`v2.23.0`)**: 일간/주간/월간 GFS 규칙과 최대 용량 예산으로 오래된 스냅샷을 정리하되 미인식 수동 폴더와 최신 스냅샷을 보호하고, 드라이런 미리보기 및 동의 체크 전까지 삭제를 잠금 처리하며 수식 인젝션 방어 CSV/JSON 리포트를 제공합니다.
+- **🕰️ 타임머신 안전 복원 마법사 & A ⇄ B 트리 비교 뷰 (`v2.22.0~v2.22.4`)**: 3단계 안전 복원 마법사, `/L` 드라이런 + 5-비트 종료코드 비트마스크 승인 게이트, 차이 하이라이트 배지/진입 애니메이션, `.bak_*` 자동 백업 및 좌우 나란히(Side-by-Side) 파일 트리 비교를 작업 설정과 실행 화면에 통합했습니다.
+- **🔀 다중 백업 프로필 · 순차 큐 · 실패 재시도 · KO/EN 전환 & 메모리 전용 웹훅 (`v2.21.0~v2.22.0`)**: 프로필별 NAS/스케줄 분리, 오류 건너뛰기 순차 큐·실패 작업 원클릭 재실행, Discord/Slack/Telegram/Generic HTTPS 웹훅(URL/토큰 디스크 미저장) 및 KO/EN 실시간 전환을 지원합니다.
 
 ---
 
@@ -39,8 +42,8 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📋 버전 및 시스템 정보
-- **최신 버전**: v2.21.0 Stable
-- **출시 일자**: 2026-12-02
+- **최신 버전**: v2.23.4 Stable
+- **출시 일자**: 2026-12-24
 - **권장 사양**: Windows 10/11, Windows Server 2016 이상 (x64)
 - **필수 환경**: .NET 8.0 / .NET 10.0 (인스톨러에 포함되어 자동 설치)
 
@@ -54,7 +57,19 @@ RoboBackup Studio는 Windows 내장 최강 복사 엔진인 **Robocopy**를 기�
 ---
 
 ## 📜 전체 업데이트 히스토리 (기능 개선 중심)
-- **[v2.21.0]** 자아성찰(Deep Audit) 코어 버그 수정(SelfUpdate SemVer·RoboTimeMachine 자기포함 가드·비동기 Throttler·중첩 `/XD`), 2단계 단위 테스트(`TS-01 ~ TS-22`) 및 CI 자동 검증 추가
+- **[v2.23.4]** 자아성찰(Deep Audit) 서브 패널 게이지·WPF 모달 가독 사유/연령/빈 상태·`maxSnapshots`/`maxAgeDays` 양 탭 동기화, 회귀 테스트(`TS-55`) 및 `docs/` 전면 최신화
+- **[v2.23.3]** 자동정리 탭 전용 스냅샷 보존 정책 설정 서브 패널(최대 스냅샷 수·보존 일수·프리셋·접이식 GFS) 및 단위 테스트(`TS-53 ~ TS-54`) 구현
+- **[v2.23.2]** 자동정리 탭 타임머신 스냅샷 보존 정책 드라이런 미리보기 모달(KPI·필터·검색·CSV/JSON·동의 게이트) 및 단위 테스트(`TS-51 ~ TS-52`) 구현
+- **[v2.23.1]** 자아성찰(Deep Audit) 달력 이월 날짜·UNC/시스템 루트·NTFS 리파스 포인트 차단, WPF 복원 선택 `/L` 재검증 및 UTF-8 BOM CSV 보강, 회귀 테스트(`TS-49 ~ TS-50`) & `docs/` 전면 최신화
+- **[v2.23.0]** 스냅샷 보존 정책(GFS) & 안전 자동 정리, 드라이런 동의 게이트, 수식 방어 CSV/JSON 리포트 및 단위 테스트(`TS-45 ~ TS-48`) 구현
+- **[v2.22.4]** 이중 스냅샷 파일 트리 좌우 나란히(A ⇄ B Side-by-Side) 비교 뷰 및 WPF/React 듀얼 동기화 (`TS-43 ~ TS-44`)
+- **[v2.22.3]** 타임머신 스냅샷 브라우저 컴포지터 진입 애니메이션 & 파일 차이 하이라이트/용량 변화 배지 강화 (`TS-42`)
+- **[v2.22.2]** 안전 복원 마법사 `/L` 드라이런 사전 검증 및 5-비트 종료코드 비트마스크 커밋 게이트 구현 (`TS-39 ~ TS-41`)
+- **[v2.22.1]** 타임머신 스냅샷 브라우저 & 3단계 안전 복원 마법사 Job Designer / Live Runner 통합 (`TS-38`)
+- **[v2.22.0]** 타임머신 스냅샷 안전 복원 엔진(`.bak_*` 보호), 메모리 전용 HTTPS 웹훅 알림 4종 및 실패 작업 원클릭 큐 재시도 (`TS-32 ~ TS-37`)
+- **[v2.21.1]** 자아성찰(Deep Audit) 프로필/큐/세션 비밀번호/다국어 결함 수정 및 `TS-31` 회귀 테스트 추가
+- **[v2.21.0]** 다중 백업 프로필, 오류 건너뛰기(`continue-on-error`) 순차 실행 큐, 무비밀번호 JSON 백업 및 KO/EN 다국어 전환 (`TS-23 ~ TS-30`)
+- **[v2.20.11]** 자아성찰(Deep Audit) 코어 버그 수정(SelfUpdate SemVer·RoboTimeMachine 자기포함 가드·비동기 Throttler·중첩 `/XD`), 2단계 단위 테스트(`TS-01 ~ TS-22`) 및 CI 자동 검증 추가
 - **[v2.20.10]** 사용자 확인형 GitHub 셀프 업데이트(`SelfUpdateService` — PE/SHA-256 검증, `/SILENT`·포터블 롤백 교체, 트레이 안전 종료) 및 React 프리뷰 동기화
 - **[v2.20.9]** Windows .NET Release 빌드 컴파일 오류(`CS1503`, `CS1061`, `CS0117`) 핫픽스 및 `IsTee` 지원 보강
 - **[v2.20.8]** 자아성찰(Deep Audit) 코어 어댑터 우선순위·`Path.GetRelativePath`·프로세스 파이프 병렬 읽기·`/XF`/`/XD`/다중패턴 정밀화 및 `docs/` 전면 최신화

@@ -150,9 +150,9 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.21.0)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.23.4)
 
-1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.21.0`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
+1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.23.0`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
    - GitHub Releases 자산 분류(`SetupInstaller`/`PortableExecutable`)와 공식 HTTPS 리다이렉트 검증 후, **1차 사용자 확인**을 거쳐 스트리밍 다운로드·진행률 보고·PE(`MZ`) 헤더·`SHA-256` 해시 검증을 수행합니다.
    - **2차 최종 사용자 확인** 승인 시 `FlushAutoSaveIfPending(stopTimer: true)`로 설정을 저장하고 `RequestGracefulShutdown` → `ExitApplicationFromTray`로 트레이 최소화 가드(`_isExitingFromTray`)를 안전 우회 종료한 뒤 `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd`가 `/SILENT` Inno Setup 설치 또는 `.bak` 롤백 포터블 교체 후 자동 재실행합니다.
 2. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8~v2.20.9`, `MainViewModel.cs`)**:
@@ -177,6 +177,18 @@ namespace RoboBackupStudio.ViewModels
     - `ArgumentList` 분리 실행, 로케일 안전 `/sd` 날짜 포맷, `RegisterCleanupTaskAsync` 사후 조회 검증(`QuerySchtasksWithEncodingSafe`)을 지원하며, 서비스 실패 배치는 `Queue\Failed`로 격리 보존됩니다.
 11. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**:
     - `/ZB` 사용 시 `SeBackupPrivilege` 권한이 없으면 Robocopy Exit Code 16을 감지해 `/ZB` 해제 재시도 또는 UAC 관리자 재시작(`RestartAsAdminCommand`)을 안내합니다.
+12. **모듈형 Partial ViewModel 아키텍처 (`MainViewModel.ProfilesAndLanguage.cs`, `MainViewModel.RestoreAndAlerts.cs`, `v2.21.0~v2.23.4`)**:
+    - 다중 프로필/순차 큐/KO-EN 다국어 상태와 타임머신 복원·트리 비교·GFS 보존 정리·전용 보존 정책 서브 패널·웹훅 알림 상태를 독립 partial 클래스로 분리해 유지보수성과 바인딩 명확성을 높였습니다.
+    - 프로필 전환 시 `_sessionNasPasswords` 메모리 전용 딕셔너리에서 안전하게 비밀번호를 분리 보관하고, `ui_prefs.json`으로 선택 언어를 영구 복원합니다.
+13. **타임머신 스냅샷 안전 복원 마법사 & `/L` 비트마스크 게이트 (`v2.22.0~v2.23.4`)**:
+    - `RestorePlanItem`의 `INotifyPropertyChanged`와 `MainViewModel.RestoreAndAlerts`의 `PropertyChanged` 구독을 통해 개별 파일 체크 변경 시 즉시 `/L` 사전 검증(`InvalidateRestoreDryRun`)을 무효화합니다.
+    - `LastWriteTimeUtc` 기반 차이 분석, `0~7` 종료코드 비트마스크 승인 게이트(`CanCommitRestore`), `.bak_*` 자동 백업 및 Tab 1/Tab 2 동기화된 A ⇄ B 이중 스냅샷 트리 비교를 지원합니다.
+14. **전용 스냅샷 보존 정책 서브 패널 · 드라이런 미리보기 모달 & 리포트 (`v2.23.0~v2.23.4`)**:
+    - `Auto Cleanup(Tab 4)`의 전용 보존 정책 서브 패널(`MaxSnapshots`, `MaxAgeDays`, 프리셋/초기화, 접이식 GFS/용량 한도)과 `Panel.ZIndex="9998"` 드라이런 미리보기 모달을 제공하며, 필터/검색/빈 상태(`IsRetentionModalEmpty`), 가독 사유(`ReasonsDisplay`)·연령(`AgeDaysLabel`), 명시적 동의 게이트, UNC/시스템 루트/NTFS `ReparsePoint` 차단을 강제합니다.
+    - CSV 내보내기는 수식 인젝션 무해화(`SanitizeCsvCell`)와 함께 UTF-8 BOM(`encoderShouldEmitUTF8Identifier: true`)으로 저장되어 Excel 한글 깨짐을 방지하며, JSON 리포트는 표준 비-BOM UTF-8(`v2.23.4`)로 저장됩니다.
+15. **메모리 전용 외부 웹훅 알림 & 실패 작업 원클릭 재시도 (`v2.22.0`)**:
+    - Discord/Slack/Telegram/Generic HTTPS 웹훅 설정의 민감 URL과 봇 토큰은 디스크 저장 파일(`autosave_profile.json` 및 JSON 내보내기)에 기록하지 않고 세션 메모리에만 유지합니다.
+    - 순차 큐 실행 실패 시 `RetryFailedQueueCommand`로 실패·건너뜀 작업만 즉시 선별 재실행할 수 있습니다.
 
 ---
 

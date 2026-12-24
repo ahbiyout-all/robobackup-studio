@@ -70,7 +70,7 @@ describe('v2.21.0 Multi-Profile Manager, Sequential Queue & i18n (TS-23 ~ TS-30)
     assert.deepEqual(moveProfileOrder(items, 2, -1), ['A', 'C', 'B']);
   });
 
-  it('TS-25: exportProfilesToJson strips plaintext NAS passwords and stamps v2.21.0 metadata', () => {
+  it('TS-25: exportProfilesToJson strips plaintext NAS passwords and stamps v2.23.4 metadata', () => {
     const nasJob = makeProfile({
       id: 'nas-1',
       name: 'NAS Nightly',
@@ -204,5 +204,24 @@ describe('v2.21.0 Multi-Profile Manager, Sequential Queue & i18n (TS-23 ~ TS-30)
       assert.ok(t('ko', key).length > 0, `Missing KO text for ${key}`);
       assert.ok(t('en', key).length > 0, `Missing EN text for ${key}`);
     }
+  });
+
+  it('TS-31: importProfilesFromJson normalizes invalid clock times, bogus frequencies, extreme flags, and prototype keys', () => {
+    const hostileJson =
+      '{"profiles":[{"id":"sec-1","name":"Hardened","sourcePath":"C:\\\\A","targetPath":"D:\\\\B","flags":{"threads":9999,"retryCount":-4,"waitTime":-2,"ipg":-50,"excludeFiles":"not-array","excludeDirs":123,"__proto__":{"polluted":true}},"schedule":{"enabled":true,"frequency":"every_century","intervalMinutes":-10,"dailyTime":"99:99"}}]}';
+    const res = importProfilesFromJson(hostileJson, [], 'replace');
+    assert.equal(res.ok, true);
+    if ('error' in res) return;
+    const p = res.profiles[0];
+    assert.equal(p.flags.threads, 128);
+    assert.equal(p.flags.retryCount, 0);
+    assert.equal(p.flags.waitTime, 0);
+    assert.equal(p.flags.ipg, 0);
+    assert.ok(Array.isArray(p.flags.excludeFiles));
+    assert.ok(Array.isArray(p.flags.excludeDirs));
+    assert.equal(({} as Record<string, unknown>).polluted, undefined);
+    assert.equal(p.schedule.frequency, 'daily');
+    assert.equal(p.schedule.intervalMinutes, 1);
+    assert.equal(p.schedule.dailyTime, '03:00');
   });
 });

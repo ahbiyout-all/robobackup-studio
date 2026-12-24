@@ -296,7 +296,7 @@ describe('Phase 2 — Expanded Security, Edge, Self-Update & Dual Parity Tests (
     assert.equal(compareVersions('v2.20.11-alpha.1', 'v2.20.11-beta.1'), -1);
   });
 
-  it('TS-20: PRESET_PROFILES, cleanup safety guards, and CSHARP_MVVM_TEMPLATES stay valid and version-synced to v2.21.0', () => {
+  it('TS-20: PRESET_PROFILES, cleanup safety guards, and CSHARP_MVVM_TEMPLATES stay valid and version-synced to v2.23.4', () => {
     assert.equal(PRESET_PROFILES.length, 5);
     for (const preset of PRESET_PROFILES) {
       assert.ok(preset.id && preset.name && preset.description);
@@ -318,11 +318,11 @@ describe('Phase 2 — Expanded Security, Edge, Self-Update & Dual Parity Tests (
     const batTpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'build_bat');
     const ps1Tpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'build_ps1');
 
-    assert.ok(xamlTpl?.code.includes('v2.21.0'));
-    assert.ok(csprojTpl?.code.includes('<Version>2.21.0</Version>'));
-    assert.ok(issTpl?.code.includes('#define MyAppVersion "v2.21.0"'));
-    assert.ok(batTpl?.code.includes('set "VERSION=v2.21.0"'));
-    assert.ok(ps1Tpl?.code.includes('$Version = "v2.21.0"'));
+    assert.ok(xamlTpl?.code.includes('v2.23.4'));
+    assert.ok(csprojTpl?.code.includes('<Version>2.23.4</Version>'));
+    assert.ok(issTpl?.code.includes('#define MyAppVersion "v2.23.4"'));
+    assert.ok(batTpl?.code.includes('set "VERSION=v2.23.4"'));
+    assert.ok(ps1Tpl?.code.includes('$Version = "v2.23.4"'));
     assert.ok(!batTpl?.code.includes('ahbivibelog.blogspot.com'));
     assert.ok(!ps1Tpl?.code.includes('ahbivibelog.blogspot.com'));
   });

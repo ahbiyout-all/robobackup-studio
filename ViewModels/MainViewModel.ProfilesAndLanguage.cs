@@ -13,7 +13,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// [v2.21.0] MainViewModel 확장 - 다중 백업 프로필 관리, JSON 내보내기/가져오기(비밀번호 제외),
+    /// [v2.23.4] MainViewModel 확장 - 다중 백업 프로필 관리, JSON 내보내기/가져오기(비밀번호 제외),
     /// 작업별 NAS 인증·스케줄 바인딩, 오류 건너뛰기(continue-on-error) 순차 실행 큐 및 KO/EN 다국어 전환
     /// </summary>
     public partial class MainViewModel
@@ -25,12 +25,20 @@ namespace RoboBackupStudio.ViewModels
         private string _queueSummaryText = "순차 큐 대기 중 (오류 시 건너뛰고 계속 실행)";
         private bool _hasQueueSummary;
         private CancellationTokenSource? _queueCts;
+        // Security: in-memory only per-profile NAS password cache (never written to disk/JSON)
+        private readonly Dictionary<string, string> _sessionNasPasswords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         private static string ProfilesStoreFilePath =>
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "RoboBackupStudio",
                 "profiles_v1.json");
+
+        private static string UiPrefsFilePath =>
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RoboBackupStudio",
+                "ui_prefs.json");
 
         public ObservableCollection<BackupProfileItem> Profiles { get; } = new ObservableCollection<BackupProfileItem>();
         public ObservableCollection<QueueItemResult> QueueExecutionResults { get; } = new ObservableCollection<QueueItemResult>();
@@ -59,6 +67,7 @@ namespace RoboBackupStudio.ViewModels
                     OnPropertyChanged(nameof(IsKoreanLanguage));
                     OnPropertyChanged(nameof(IsEnglishLanguage));
                     NotifyLocalizedTextsChanged();
+                    SaveUiLanguagePreferenceSafe(normalized);
                 }
             }
         }
@@ -77,6 +86,7 @@ namespace RoboBackupStudio.ViewModels
         public string ProfileRunQueueButtonText => LocalizationService.Translate(_currentLanguage, "profile.run_queue");
         public string QueueMonitorTitleText => LocalizationService.Translate(_currentLanguage, "queue.title");
         public string QueueContinueOnErrorText => LocalizationService.Translate(_currentLanguage, "queue.continue_on_error");
+        public string QueueStopButtonText => LocalizationService.Translate(_currentLanguage, "queue.stop");
 
         public BackupProfileItem? SelectedProfile
         {
@@ -139,10 +149,51 @@ namespace RoboBackupStudio.ViewModels
             OnPropertyChanged(nameof(ProfileRunQueueButtonText));
             OnPropertyChanged(nameof(QueueMonitorTitleText));
             OnPropertyChanged(nameof(QueueContinueOnErrorText));
+            OnPropertyChanged(nameof(QueueStopButtonText));
+            NotifyRestoreAndAlertsLocalizedTexts();
+        }
+
+        private void LoadUiLanguagePreferenceSafe()
+        {
+            try
+            {
+                if (!File.Exists(UiPrefsFilePath)) return;
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(UiPrefsFilePath));
+                if (doc.RootElement.TryGetProperty("language", out var langEl) && langEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    _currentLanguage = LocalizationService.NormalizeLanguage(langEl.GetString());
+                    OnPropertyChanged(nameof(CurrentLanguage));
+                    OnPropertyChanged(nameof(IsKoreanLanguage));
+                    OnPropertyChanged(nameof(IsEnglishLanguage));
+                    NotifyLocalizedTextsChanged();
+                }
+            }
+            catch
+            {
+                // Keep default Korean safely
+            }
+        }
+
+        private void SaveUiLanguagePreferenceSafe(string lang)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(UiPrefsFilePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                var json = System.Text.Json.JsonSerializer.Serialize(new { language = lang });
+                File.WriteAllText(UiPrefsFilePath, json);
+            }
+            catch
+            {
+                // Ignore non-critical UI preference write errors
+            }
         }
 
         private void InitializeProfilesAndLanguage()
         {
+            LoadUiLanguagePreferenceSafe();
+
             ChangeLanguageCommand = new RelayCommand(param =>
             {
                 CurrentLanguage = param?.ToString() ?? "ko";
@@ -175,6 +226,7 @@ namespace RoboBackupStudio.ViewModels
             _isSwitchingProfile = true;
             SelectedProfile = Profiles[0];
             _isSwitchingProfile = false;
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void CaptureCurrentJobIntoProfile(BackupProfileItem target)
@@ -190,6 +242,12 @@ namespace RoboBackupStudio.ViewModels
             target.WaitTime = Math.Max(0, WaitTime);
             target.ExcludeFiles = ExcludedFiles ?? string.Empty;
             target.ExcludeDirs = ExcludedDirs ?? string.Empty;
+
+            // Security: preserve typed NAS password only in memory per profile ID (never persisted to disk/JSON)
+            if (!string.IsNullOrEmpty(target.Id))
+            {
+                _sessionNasPasswords[target.Id] = NasPassword ?? string.Empty;
+            }
 
             // Per-job NAS auth binding (password intentionally excluded from persisted JSON)
             target.NasAuth = new BackupProfileNasAuth
@@ -209,9 +267,9 @@ namespace RoboBackupStudio.ViewModels
             target.Schedule = new BackupProfileSchedule
             {
                 Enabled = target.Schedule?.Enabled ?? false,
-                Frequency = string.IsNullOrWhiteSpace(ScheduleFrequency) ? "daily" : ScheduleFrequency,
-                IntervalMinutes = Math.Max(1, target.Schedule?.IntervalMinutes ?? 60),
-                DailyTime = $"{ScheduleHour:D2}:{ScheduleMinute:D2}",
+                Frequency = RoboProfileQueueService.NormalizeScheduleFrequency(ScheduleFrequency),
+                IntervalMinutes = Math.Clamp(target.Schedule?.IntervalMinutes ?? 60, 1, 10080),
+                DailyTime = RoboProfileQueueService.NormalizeDailyTime($"{ScheduleHour:D2}:{ScheduleMinute:D2}"),
                 RunWithHighestPrivileges = true
             };
         }
@@ -238,19 +296,31 @@ namespace RoboBackupStudio.ViewModels
                     NasServerAddress = profile.NasAuth.Server ?? string.Empty;
                     NasSharePath = profile.NasAuth.SharePath ?? string.Empty;
                     NasUsername = profile.NasAuth.Username ?? string.Empty;
+                    NasPassword = (!string.IsNullOrEmpty(profile.Id) && _sessionNasPasswords.TryGetValue(profile.Id, out var cachedPw))
+                        ? cachedPw
+                        : string.Empty;
                     NasAuthMode = string.Equals(profile.NasAuth.AuthMode, "net_use", StringComparison.OrdinalIgnoreCase)
                         ? "net_use"
                         : "cmdkey";
                     AutoDisconnectNetUse = profile.NasAuth.AutoDisconnect;
                     IsNasConnected = false;
                 }
+                else
+                {
+                    NasServerAddress = string.Empty;
+                    NasSharePath = string.Empty;
+                    NasUsername = string.Empty;
+                    NasPassword = string.Empty;
+                    NasAuthMode = "cmdkey";
+                    AutoDisconnectNetUse = false;
+                    IsNasConnected = false;
+                }
 
                 if (profile.Schedule != null)
                 {
-                    ScheduleFrequency = string.IsNullOrWhiteSpace(profile.Schedule.Frequency)
-                        ? "daily"
-                        : profile.Schedule.Frequency;
-                    var parts = (profile.Schedule.DailyTime ?? "03:00").Split(':');
+                    ScheduleFrequency = RoboProfileQueueService.NormalizeScheduleFrequency(profile.Schedule.Frequency);
+                    var normalizedTime = RoboProfileQueueService.NormalizeDailyTime(profile.Schedule.DailyTime);
+                    var parts = normalizedTime.Split(':');
                     if (parts.Length == 2 &&
                         int.TryParse(parts[0], out var hh) &&
                         int.TryParse(parts[1], out var mm))
@@ -312,10 +382,13 @@ namespace RoboBackupStudio.ViewModels
             }
             int idx = Profiles.IndexOf(SelectedProfile);
             var removing = SelectedProfile;
+            if (!string.IsNullOrEmpty(removing.Id))
+                _sessionNasPasswords.Remove(removing.Id);
             Profiles.Remove(removing);
             int nextIdx = Math.Clamp(idx, 0, Profiles.Count - 1);
             SelectedProfile = Profiles[nextIdx];
             SaveProfilesStoreSafe();
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void MoveSelectedProfile(int delta)
@@ -426,13 +499,23 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        private async Task RunProfileQueueAsync()
+        private async Task RunProfileQueueAsync(IEnumerable<string>? overrideProfileIds = null)
         {
             if (SelectedProfile != null)
                 CaptureCurrentJobIntoProfile(SelectedProfile);
             SaveProfilesStoreSafe();
 
-            var queued = Profiles.Where(p => p.QueueEnabled).ToList();
+            List<BackupProfileItem> queued;
+            if (overrideProfileIds != null)
+            {
+                var idSet = new HashSet<string>(overrideProfileIds, StringComparer.OrdinalIgnoreCase);
+                queued = Profiles.Where(p => idSet.Contains(p.Id)).ToList();
+            }
+            else
+            {
+                queued = Profiles.Where(p => p.QueueEnabled).ToList();
+            }
+
             if (queued.Count == 0)
             {
                 StatusText = LocalizationService.Translate(_currentLanguage, "profile.empty_queue_warn");
@@ -454,13 +537,24 @@ namespace RoboBackupStudio.ViewModels
                     {
                         ct.ThrowIfCancellationRequested();
 
-                        await Application.Current.Dispatcher.InvokeAsync(() =>
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null)
                         {
-                            SelectedProfile = profile;
-                            Logs.Add($"[Queue] ▶ 시작: {profile.Name} ({profile.SourcePath} → {profile.TargetPath})");
-                        });
+                            await dispatcher.InvokeAsync(() =>
+                            {
+                                SelectedProfile = profile;
+                                Logs.Add($"[Queue] ▶ 시작: {profile.Name} ({profile.SourcePath} → {profile.TargetPath})");
+                                HasSummaryReport = false;
+                                SummaryReport = null;
+                            });
+                        }
 
-                        if (string.IsNullOrWhiteSpace(profile.SourcePath) || string.IsNullOrWhiteSpace(profile.TargetPath))
+                        // Pre-validate paths without blocking unattended queue with modal MessageBox
+                        var pathValidation = BackupSafetyValidator.ValidatePaths(
+                            profile.SourcePath,
+                            profile.TargetPath,
+                            profile.IsMirror);
+                        if (!pathValidation.IsValid)
                         {
                             return new QueueItemResult
                             {
@@ -468,12 +562,30 @@ namespace RoboBackupStudio.ViewModels
                                 ProfileName = profile.Name,
                                 Status = QueueJobStatus.Failed,
                                 ExitCode = 16,
-                                ErrorMessage = "원본 또는 대상 경로가 비어 있어 건너뜁니다."
+                                ErrorMessage = $"안전 검증 차단: {pathValidation.GetSummaryMessage()}"
                             };
                         }
 
                         await RunRobocopyAsync();
-                        int exitCode = SummaryReport?.ExitCode ?? 0;
+                        if (ct.IsCancellationRequested)
+                        {
+                            throw new OperationCanceledException(ct);
+                        }
+
+                        // Never treat a missing SummaryReport as success (e.g., cancelled dry-run or early guard abort)
+                        if (SummaryReport == null)
+                        {
+                            return new QueueItemResult
+                            {
+                                ProfileId = profile.Id,
+                                ProfileName = profile.Name,
+                                Status = QueueJobStatus.Failed,
+                                ExitCode = 16,
+                                ErrorMessage = "백업이 완료되지 않았거나 사전 안전 검증에서 중단되어 건너뛰었습니다."
+                            };
+                        }
+
+                        int exitCode = SummaryReport.ExitCode;
                         bool ok = exitCode >= 0 && exitCode < 8;
                         return new QueueItemResult
                         {
@@ -488,7 +600,9 @@ namespace RoboBackupStudio.ViewModels
                     cancellationToken: _queueCts.Token,
                     onProgress: snapshot =>
                     {
-                        Application.Current.Dispatcher.InvokeAsync(() =>
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher == null) return;
+                        dispatcher.InvokeAsync(() =>
                         {
                             QueueExecutionResults.Clear();
                             foreach (var r in snapshot)
@@ -501,12 +615,22 @@ namespace RoboBackupStudio.ViewModels
                     $"큐 완료 · 전체 {summary.Total} / 성공 {summary.Succeeded} / 실패(건너뜀) {summary.Failed} / 중단 {summary.Skipped} ({elapsedSec:0.0}s)";
                 Logs.Add($"[Queue Summary] {QueueSummaryText}");
                 StatusText = QueueSummaryText;
+                OnPropertyChanged(nameof(HasFailedQueueItems));
+                await SendQueueWebhookNotificationAsync(summary);
+            }
+            catch (OperationCanceledException)
+            {
+                QueueSummaryText = "순차 큐가 사용자 요청으로 중단되었습니다.";
+                Logs.Add($"[Queue] {QueueSummaryText}");
+                StatusText = QueueSummaryText;
             }
             finally
             {
                 IsQueueRunning = false;
                 _queueCts?.Dispose();
                 _queueCts = null;
+                OnPropertyChanged(nameof(HasFailedQueueItems));
+                CommandManager.InvalidateRequerySuggested();
             }
         }
     }

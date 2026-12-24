@@ -38,11 +38,11 @@ namespace RoboBackupStudio.Tests
                 }
             };
 
-            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.21.0");
+            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.23.4");
             Assert.DoesNotContain("PLAIN_SECRET_VALUE!", json);
 
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.21.0", doc.RootElement.GetProperty("appVersion").GetString());
+            Assert.Equal("v2.23.4", doc.RootElement.GetProperty("appVersion").GetString());
             var exportedPw = doc.RootElement.GetProperty("profiles")[0]
                 .GetProperty("nasAuth").GetProperty("password").GetString();
             Assert.Equal(string.Empty, exportedPw);
@@ -151,6 +151,17 @@ namespace RoboBackupStudio.Tests
                 LocalizationService.Translate("ko", "profile.panel_title"),
                 LocalizationService.Translate("en", "profile.panel_title"));
             Assert.Contains("Queue", LocalizationService.Translate("en", "profile.run_queue"));
+            Assert.Contains("Stop", LocalizationService.Translate("en", "queue.stop"));
+        }
+
+        [Fact]
+        public void TS31_RoboProfileQueueService_NormalizesInvalidClockTimeAndFrequency()
+        {
+            Assert.Equal("03:00", RoboProfileQueueService.NormalizeDailyTime("99:99"));
+            Assert.Equal("03:00", RoboProfileQueueService.NormalizeDailyTime("24:00"));
+            Assert.Equal("23:59", RoboProfileQueueService.NormalizeDailyTime("23:59"));
+            Assert.Equal("daily", RoboProfileQueueService.NormalizeScheduleFrequency("every_century"));
+            Assert.Equal("weekly", RoboProfileQueueService.NormalizeScheduleFrequency("WEEKLY"));
         }
     }
 }

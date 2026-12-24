@@ -38,6 +38,7 @@ import { calculateEstimatedRemainingTime } from '../utils/eta';
 import { AppLanguage } from '../utils/i18n';
 import { QueueExecutionSummary, QueueItemResult } from '../utils/profileQueue';
 import { QueueExecutionMonitor } from './ProfileQueuePanel';
+import { TimeMachineRestoreWizard } from './TimeMachineRestoreWizard';
 
 export { calculateEstimatedRemainingTime };
 
@@ -147,6 +148,7 @@ interface LiveRunnerProps {
   queueSummary?: QueueExecutionSummary | null;
   onStopQueue?: () => void;
   onClearQueueSummary?: () => void;
+  onRetryFailed?: () => void;
 }
 
 export const LiveRunner: React.FC<LiveRunnerProps> = ({
@@ -158,6 +160,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
   queueSummary = null,
   onStopQueue,
   onClearQueueSummary,
+  onRetryFailed,
 }) => {
   const [activeFilter, setActiveFilter] = useState<LogLevel | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
@@ -880,7 +883,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.21.0]
+[RoboBackup Studio v2.23.4]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
@@ -906,7 +909,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.21.0
+제품명: RoboBackup Studio v2.23.4
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]
@@ -1004,6 +1007,31 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         queueSummary={queueSummary}
         onStopQueue={onStopQueue}
         onClearSummary={onClearQueueSummary}
+        onRetryFailed={onRetryFailed}
+      />
+
+      {/* Time Machine Snapshot Browser & Safe Restore Wizard (v2.23.4) */}
+      <TimeMachineRestoreWizard
+        language={language}
+        defaultRepoPath={currentJob.targetPath || 'D:\\TimeMachine_Repo'}
+        defaultTargetPath={currentJob.sourcePath ? `${currentJob.sourcePath}_Restored` : 'D:\\Restore_Sandbox'}
+        realFiles={currentJob.realFiles}
+        contextLabel="runner"
+        onRestoreLog={(level, message) => {
+          const timestamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+          setCurrentJob((prev) => ({
+            ...prev,
+            logEntries: [
+              ...prev.logEntries,
+              {
+                id: `restore-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                timestamp,
+                level,
+                message,
+              },
+            ],
+          }));
+        }}
       />
 
       {/* No Real Files Loaded Banner */}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Trash2, 
   Folder, 
@@ -29,6 +29,22 @@ import {
 import { BackupJob, RegisteredCleanupTaskItem } from '../types';
 import { escapeXml } from '../utils/robocopy';
 import { escapePowerShellSingleQuoted, isDangerousCleanupPath } from '../utils/cleanup';
+import { AppLanguage, t } from '../utils/i18n';
+import { formatRestoreBytes } from '../utils/snapshotRestore';
+import {
+  DEFAULT_RETENTION_POLICY,
+  DEFAULT_TIME_MACHINE_SNAPSHOTS,
+  RetentionPlanSummary,
+  RetentionPolicy,
+  SnapshotRetentionInput,
+  evaluateRetentionPlan,
+  extractSnapshotsFromFiles,
+  normalizeRetentionPolicy,
+} from '../utils/snapshotRetention';
+import { RetentionDryRunModal } from './RetentionDryRunModal';
+import { RetentionPolicySubPanel } from './RetentionPolicySubPanel';
+
+const RETENTION_POLICY_STORAGE_KEY = 'robobackup_retention_policy_v1';
 
 interface FileItem {
   id: string;
@@ -43,6 +59,7 @@ interface FileItem {
 
 export interface AutoCleanupProps {
   currentJob?: BackupJob;
+  language?: AppLanguage;
 }
 
 const SAMPLE_CLEANUP_TASKS: RegisteredCleanupTaskItem[] = [
@@ -80,7 +97,8 @@ const SAMPLE_CLEANUP_TASKS: RegisteredCleanupTaskItem[] = [
   }
 ];
 
-export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
+export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: rawLanguage }) => {
+  const language: AppLanguage = rawLanguage === 'en' ? 'en' : 'ko';
   // Config States
   const [cleanupFolder, setCleanupFolder] = useState(currentJob?.targetPath || 'D:\\Backup_Storage\\Public_Documents');
   const [cleanupType, setCleanupType] = useState<'days' | 'size' | 'both'>('days');
@@ -88,6 +106,38 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
   const [cleanupSizeGb, setCleanupSizeGb] = useState(50);
   const [includeSubdirs, setIncludeSubdirs] = useState(true);
   const [filePattern, setFilePattern] = useState('*.*');
+
+  // Time Machine Snapshot Retention Policy & Dry-Run Preview Modal States (v2.23.4)
+  const [retentionRepoPath, setRetentionRepoPath] = useState(currentJob?.targetPath || 'D:\\TimeMachine_Repo');
+  const [retentionPolicy, setRetentionPolicy] = useState<RetentionPolicy>(() => {
+    try {
+      const saved = localStorage.getItem(RETENTION_POLICY_STORAGE_KEY);
+      if (saved) {
+        return normalizeRetentionPolicy(JSON.parse(saved) as Partial<RetentionPolicy>);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_RETENTION_POLICY;
+  });
+  const [snapshotCandidates, setSnapshotCandidates] = useState<SnapshotRetentionInput[]>(DEFAULT_TIME_MACHINE_SNAPSHOTS);
+  const [isSampleSnapshots, setIsSampleSnapshots] = useState(true);
+  const [retentionDryRunPlan, setRetentionDryRunPlan] = useState<RetentionPlanSummary | null>(null);
+  const [isRetentionModalOpen, setIsRetentionModalOpen] = useState(false);
+  const retentionRepoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RETENTION_POLICY_STORAGE_KEY, JSON.stringify(retentionPolicy));
+    } catch {
+      // ignore storage errors
+    }
+  }, [retentionPolicy]);
+
+  const liveRetentionPlan = useMemo(
+    () => evaluateRetentionPlan(retentionRepoPath, snapshotCandidates, retentionPolicy),
+    [retentionRepoPath, snapshotCandidates, retentionPolicy]
+  );
   
   // Scheduler States for Auto Cleanup
   const [cleanupTaskName, setCleanupTaskName] = useState('RoboBackupStudio_AutoCleanup');
@@ -213,6 +263,74 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
     setScanResult([]);
     const totalSize = (parsed.reduce((sum, f) => sum + f.sizeMb, 0)).toFixed(2);
     setStatusMessage(`실제 로컬 파일 ${parsed.length}개 로드 완료 (총 ${totalSize} MB). 정리 조건을 설정하고 스캔하세요.`);
+  };
+
+  // Load real local Time Machine snapshot repository subfolders for retention dry-run preview
+  const handleSnapshotRepoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const extracted = extractSnapshotsFromFiles(
+      (Array.from(files) as File[]).map((f) => ({
+        relativePath: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name,
+        sizeBytes: f.size,
+      }))
+    );
+
+    const firstRel = files[0].webkitRelativePath || '';
+    const repoFolderName = firstRel.split('/')[0];
+    if (repoFolderName) {
+      setRetentionRepoPath(`D:\\TimeMachine\\${repoFolderName}`);
+    }
+
+    if (extracted.length > 0) {
+      setSnapshotCandidates(extracted);
+      setIsSampleSnapshots(false);
+      setStatusNotification(
+        language === 'en'
+          ? `Loaded ${extracted.length} snapshot folder(s) from '${repoFolderName || 'selected folder'}'.`
+          : `'${repoFolderName || '선택 폴더'}'에서 스냅샷 폴더 ${extracted.length}개를 불러왔습니다.`
+      );
+    } else {
+      setStatusNotification(
+        language === 'en'
+          ? 'No snapshot subfolders were detected inside the selected folder.'
+          : '선택한 폴더에서 스냅샷 하위 폴더를 찾지 못했습니다.'
+      );
+    }
+    e.target.value = '';
+  };
+
+  const handleResetRetentionDefaults = () => {
+    setRetentionPolicy(DEFAULT_RETENTION_POLICY);
+    setStatusNotification(
+      language === 'en'
+        ? 'Retention policy reset to defaults (Unlimited count/days · GFS 2/7/4/6).'
+        : '보존 정책이 기본값으로 복원되었습니다 (개수/일수 무제한 · GFS 2/7/4/6).'
+    );
+  };
+
+  const handleOpenRetentionDryRunModal = () => {
+    const plan = evaluateRetentionPlan(retentionRepoPath, snapshotCandidates, retentionPolicy);
+    setRetentionDryRunPlan(plan);
+    setIsRetentionModalOpen(true);
+  };
+
+  const handleConfirmRetentionPrune = (prunedNames: string[]) => {
+    const pruneSet = new Set(prunedNames);
+    const reclaimedBytes = snapshotCandidates
+      .filter((s) => pruneSet.has(s.name))
+      .reduce((sum, s) => sum + s.sizeBytes, 0);
+
+    setSnapshotCandidates((prev) => prev.filter((s) => !pruneSet.has(s.name)));
+    setIsRetentionModalOpen(false);
+    setRetentionDryRunPlan(null);
+    const doneMsg =
+      language === 'en'
+        ? `Retention limits applied: pruned ${prunedNames.length} old snapshot(s) (${formatRestoreBytes(reclaimedBytes)} reclaimed).`
+        : `보존 한도 적용 완료: 오래된 스냅샷 ${prunedNames.length}개 정리됨 (${formatRestoreBytes(reclaimedBytes)} 회수).`;
+    setStatusMessage(doneMsg);
+    setStatusNotification(doneMsg);
   };
 
   // Pattern matching helper (supports multi-patterns separated by , or ; and * / ? wildcards)
@@ -635,6 +753,32 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
           </div>
         )}
       </div>
+
+      {/* Hidden Snapshot Repo Directory Input */}
+      <input
+        ref={retentionRepoInputRef}
+        type="file"
+        // @ts-ignore
+        webkitdirectory="true"
+        directory="true"
+        multiple
+        className="hidden"
+        onChange={handleSnapshotRepoSelect}
+      />
+
+      {/* Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.23.4) */}
+      <RetentionPolicySubPanel
+        language={language}
+        repoPath={retentionRepoPath}
+        policy={retentionPolicy}
+        livePlan={liveRetentionPlan}
+        isSampleSnapshots={isSampleSnapshots}
+        onRepoPathChange={setRetentionRepoPath}
+        onPolicyChange={setRetentionPolicy}
+        onLoadRepoFolder={() => retentionRepoInputRef.current?.click()}
+        onOpenDryRunModal={handleOpenRetentionDryRunModal}
+        onResetDefaults={handleResetRetentionDefaults}
+      />
 
       {/* Main Grid: Left Controls Form & Right Preview/Action */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1422,6 +1566,16 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob }) => {
         </div>
 
       </div>
+
+      <RetentionDryRunModal
+        isOpen={isRetentionModalOpen}
+        language={language}
+        plan={retentionDryRunPlan}
+        isUsingSampleData={isSampleSnapshots}
+        onClose={() => setIsRetentionModalOpen(false)}
+        onConfirmPrune={handleConfirmRetentionPrune}
+        onExportLog={(msg) => setStatusNotification(msg)}
+      />
 
     </div>
   );

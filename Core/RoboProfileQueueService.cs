@@ -41,7 +41,7 @@ namespace RoboBackupStudio.Core
     }
 
     /// <summary>
-    /// [v2.21.0] 개별 작업별 NAS 인증·스케줄·큐 포함 여부를 독립 보관하는 백업 프로필 모델
+    /// [v2.23.4] 개별 작업별 NAS 인증·스케줄·큐 포함 여부를 독립 보관하는 백업 프로필 모델
     /// </summary>
     public sealed class BackupProfileItem
     {
@@ -73,7 +73,7 @@ namespace RoboBackupStudio.Core
         public int SchemaVersion { get; set; } = 1;
 
         [JsonPropertyName("appVersion")]
-        public string AppVersion { get; set; } = "v2.21.0";
+        public string AppVersion { get; set; } = "v2.23.4";
 
         [JsonPropertyName("exportedAt")]
         public string ExportedAt { get; set; } = DateTime.UtcNow.ToString("O");
@@ -107,7 +107,7 @@ namespace RoboBackupStudio.Core
     }
 
     /// <summary>
-    /// [v2.21.0] 다중 백업 프로필 JSON 직렬화/역직렬화(비밀번호 자동 제거) 및
+    /// [v2.23.4] 다중 백업 프로필 JSON 직렬화/역직렬화(비밀번호 자동 제거) 및
     /// 오류 건너뛰기(continue-on-error) 기반 순차 실행 큐 엔진
     /// </summary>
     public static class RoboProfileQueueService
@@ -163,14 +163,30 @@ namespace RoboBackupStudio.Core
                 Schedule = new BackupProfileSchedule
                 {
                     Enabled = source.Schedule?.Enabled ?? false,
-                    Frequency = string.IsNullOrWhiteSpace(source.Schedule?.Frequency) ? "daily" : StripControlChars(source.Schedule.Frequency),
-                    IntervalMinutes = Math.Max(1, source.Schedule?.IntervalMinutes ?? 60),
-                    DailyTime = Regex.IsMatch(source.Schedule?.DailyTime ?? "", @"^\d{2}:\d{2}$")
-                        ? source.Schedule!.DailyTime
-                        : "03:00",
+                    Frequency = NormalizeScheduleFrequency(source.Schedule?.Frequency),
+                    IntervalMinutes = Math.Clamp(source.Schedule?.IntervalMinutes ?? 60, 1, 10080),
+                    DailyTime = NormalizeDailyTime(source.Schedule?.DailyTime),
                     RunWithHighestPrivileges = source.Schedule?.RunWithHighestPrivileges ?? true
                 }
             };
+        }
+
+        private static readonly HashSet<string> AllowedFrequencies =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "interval", "daily", "weekly", "logon", "hourly"
+            };
+
+        public static string NormalizeScheduleFrequency(string? raw)
+        {
+            var cleaned = StripControlChars(raw).ToLowerInvariant();
+            return AllowedFrequencies.Contains(cleaned) ? cleaned : "daily";
+        }
+
+        public static string NormalizeDailyTime(string? raw)
+        {
+            var cleaned = StripControlChars(raw);
+            return Regex.IsMatch(cleaned, @"^([01]\d|2[0-3]):[0-5]\d$") ? cleaned : "03:00";
         }
 
         public static string GenerateUniqueId(IEnumerable<string> existingIds, string? preferredId = null)
@@ -200,7 +216,7 @@ namespace RoboBackupStudio.Core
             return true;
         }
 
-        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.21.0")
+        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.23.4")
         {
             var sanitized = (profiles ?? Array.Empty<BackupProfileItem>())
                 .Select((p, idx) =>
@@ -214,7 +230,7 @@ namespace RoboBackupStudio.Core
             var envelope = new ProfileExportEnvelope
             {
                 SchemaVersion = 1,
-                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.21.0" : appVersion.Trim(),
+                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.23.4" : appVersion.Trim(),
                 ExportedAt = DateTime.UtcNow.ToString("O"),
                 Profiles = sanitized
             };

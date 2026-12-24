@@ -122,7 +122,7 @@ export const compareVersions = (v1: string, v2: string): number => {
     if (n1 < n2) return -1;
   }
 
-  // SemVer prerelease precedence: 2.21.0 > 2.21.0-beta.1
+  // SemVer prerelease precedence: 2.23.4 > 2.23.4-beta.1
   if (!p1.prePart && p2.prePart) return 1;
   if (p1.prePart && !p2.prePart) return -1;
   if (p1.prePart !== p2.prePart) {

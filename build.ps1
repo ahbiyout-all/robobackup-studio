@@ -1,7 +1,7 @@
 # ====================================================================
 # RoboBackup Studio - High Performance PowerShell Build Pipeline
 # Developer: AhBiYout
-# Blog: ahbivibelog.blogspot.com
+# Blog: ahbiyoutvibe.blogspot.com
 # ====================================================================
 $ErrorActionPreference = "Continue"
 
@@ -11,7 +11,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\PATCH_NOTES.md"
-$Version = "v2.13.0"
+$Version = "v2.23.3"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile

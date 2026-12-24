@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.21.0 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.23.4 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.21.0 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.23.4 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -156,11 +156,39 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <!-- KO / EN Language Switcher (v2.21.0) -->
+                    <!-- KO / EN Language Switcher (v2.23.4) -->
                     <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="4,3" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Command="{Binding ChangeLanguageCommand}" CommandParameter="ko" Content="KO" Height="25" Padding="7,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="한국어 UI"/>
-                            <Button Command="{Binding ChangeLanguageCommand}" CommandParameter="en" Content="EN" Height="25" Padding="7,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="English UI"/>
+                            <Button Command="{Binding ChangeLanguageCommand}" CommandParameter="ko" Content="KO" Height="25" Padding="7,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="한국어 UI">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Foreground" Value="#94a3b8"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsKoreanLanguage}" Value="True">
+                                                <Setter Property="Background" Value="#0891b2"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Command="{Binding ChangeLanguageCommand}" CommandParameter="en" Content="EN" Height="25" Padding="7,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="English UI">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Foreground" Value="#94a3b8"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEnglishLanguage}" Value="True">
+                                                <Setter Property="Background" Value="#0891b2"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </StackPanel>
                     </Border>
 
@@ -251,7 +279,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,16,0,0">
 
-                        <!-- Integrated Multi-Profile Manager & Sequential Queue Bar (v2.21.0) -->
+                        <!-- Integrated Multi-Profile Manager & Sequential Queue Bar (v2.23.4) -->
                         <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
@@ -274,10 +302,297 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="활성 프로필:" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Name" MinWidth="240" Padding="8,4" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                    <CheckBox IsChecked="{Binding SelectedProfile.QueueEnabled}" Content="순차 큐 포함" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                    <CheckBox IsChecked="{Binding SelectedProfile.QueueEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="순차 큐 포함" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                     <TextBlock Text="{Binding SelectedProfile.TargetPath, FallbackValue=''}" Foreground="#38bdf8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                             </StackPanel>
+                        </Border>
+
+                        <!-- Time Machine Snapshot Browser & Safe Restore Wizard Expander (v2.23.4) -->
+                        <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#6d28d9">
+                            <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" Padding="12,8" BorderThickness="0">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🕰️ " FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding RestoreTitleText, FallbackValue='타임머신 스냅샷 브라우저 &amp; 안전 복원 마법사'}" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <TextBlock Text=" · .bak 안전 백업 &amp; 경로 이탈 차단" Foreground="#c4b5fd" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="0,10,0,0">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="200" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="스냅샷 보관소 경로" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding SnapshotRepositoryPath, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                            <TextBlock Text="복원 대상 폴더" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding RestoreDestinationPath, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="복원 시점 스냅샷" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <ComboBox ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding SelectedSnapshotName}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Command="{Binding ScanSnapshotsCommand}" Content="{Binding RestoreScanButtonText, FallbackValue='스냅샷 목록 조회'}" Background="#334155" Foreground="White" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand"/>
+                                            <Button Command="{Binding AnalyzeRestorePlanCommand}" Content="{Binding RestorePreviewButtonText, FallbackValue='복원 비교 미리보기'}" Background="#4c1d95" Foreground="#ede9fe" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand"/>
+                                            <Button Command="{Binding RunRestoreDryRunCommand}" Content="{Binding RestoreDryRunButtonText, FallbackValue='🧪 /L 드라이런 검증'}" Background="#0284c7" Foreground="White" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                            <Button Command="{Binding ExecuteRestoreCommand}" Content="{Binding RestoreCommitButtonText, FallbackValue='선택 파일 복원 확정'}" Background="#7c3aed" Foreground="White" Padding="12,5" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                        </StackPanel>
+                                        <CheckBox IsChecked="{Binding RestoreBackupExisting}" Content="{Binding RestoreBakOptionText, FallbackValue='덮어쓰기 전 기존 파일 .bak 백업 생성'}" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding RestoreDryRunStatusText}" Foreground="#38bdf8" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding RestoreStatusText}" Foreground="#c4b5fd" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Command="{Binding SelectChangedRestoreItemsCommand}" Content="{Binding RestoreSelectChangedButtonText, FallbackValue='변경분 선택'}" Background="#1e293b" Foreground="#cbd5e1" Padding="8,3" Margin="0,0,4,0" FontSize="10" Cursor="Hand"/>
+                                            <Button Command="{Binding SelectAllRestoreItemsCommand}" Content="{Binding RestoreSelectAllButtonText, FallbackValue='전체 선택'}" Background="#1e293b" Foreground="#cbd5e1" Padding="8,3" Margin="0,0,4,0" FontSize="10" Cursor="Hand"/>
+                                            <Button Command="{Binding ClearRestoreSelectionCommand}" Content="{Binding RestoreClearAllButtonText, FallbackValue='선택 해제'}" Background="#1e293b" Foreground="#94a3b8" Padding="8,3" FontSize="10" Cursor="Hand"/>
+                                        </StackPanel>
+                                        <TextBox Text="{Binding RestoreSearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="8,4" FontSize="11" Margin="0,0,8,0" ToolTip="파일 경로 또는 이름 필터"/>
+                                    </DockPanel>
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding FilteredRestorePlanItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#0f172a" CornerRadius="6" Padding="8,5" Margin="0,3,0,0" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}" Opacity="0">
+                                                        <Border.RenderTransform>
+                                                            <TranslateTransform Y="6"/>
+                                                        </Border.RenderTransform>
+                                                        <Border.Triggers>
+                                                            <EventTrigger RoutedEvent="Loaded">
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.22"/>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="6" To="0" Duration="0:0:0.22">
+                                                                            <DoubleAnimation.EasingFunction>
+                                                                                <CubicEase EasingMode="EaseOut"/>
+                                                                            </DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </EventTrigger>
+                                                        </Border.Triggers>
+                                                        <DockPanel>
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                                <Border Background="#1e293b" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" BorderThickness="1" BorderBrush="#334155">
+                                                                    <TextBlock Text="{Binding SizeDeltaLabel}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" FontWeight="Bold"/>
+                                                                </Border>
+                                                                <Border Background="{Binding BadgeBackgroundHex}" CornerRadius="4" Padding="7,2" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding StatusGlyph}" Foreground="{Binding BadgeForegroundHex}" FontSize="10" FontWeight="Bold" FontFamily="Consolas" Margin="0,0,4,0"/>
+                                                                        <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="10" FontWeight="Bold"/>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding RelativePath}" Foreground="#e2e8f0" FontSize="11" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Border Background="#0b1120" CornerRadius="8" Padding="10,8" Margin="0,10,0,0" BorderThickness="1" BorderBrush="#334155">
+                                        <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" BorderThickness="0">
+                                            <Expander.Header>
+                                                <TextBlock Text="{Binding RestoreCompareTitleText, FallbackValue='이중 스냅샷 파일 트리 비교 (A ⇄ B)'}" Foreground="#a78bfa" FontSize="11" FontWeight="Bold"/>
+                                            </Expander.Header>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox Grid.Column="0" ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding CompareLeftSnapshotName}" Padding="6,4" FontSize="10" FontFamily="Consolas"/>
+                                                    <Button Grid.Column="1" Command="{Binding SwapCompareSnapshotsCommand}" Content="{Binding RestoreCompareSwapText, FallbackValue='A ⇄ B 교대'}" Background="#334155" Foreground="White" Padding="8,4" Margin="6,0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                                    <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding CompareRightSnapshotName}" Padding="6,4" FontSize="10" FontFamily="Consolas"/>
+                                                    <Button Grid.Column="3" Command="{Binding CompareSnapshotsCommand}" Content="{Binding RestoreCompareButtonText, FallbackValue='트리 비교 실행'}" Background="#6d28d9" Foreground="White" Padding="10,4" Margin="6,0,0,0" FontSize="10" FontWeight="Bold" Cursor="Hand"/>
+                                                </Grid>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding CompareChangedOnly}" Content="{Binding RestoreCompareChangedOnlyText, FallbackValue='변경분만 표시'}" Foreground="{Binding ThemeTextSecondary}" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBox Text="{Binding CompareSearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="10" ToolTip="파일 또는 폴더 경로 필터"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding CompareSummaryText}" Foreground="#c4b5fd" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                                <Grid Background="#1e293b" Margin="0,0,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="128"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="기준 스냅샷 (A)" Foreground="#7dd3fc" FontSize="10" FontWeight="Bold" Padding="6,3"/>
+                                                    <TextBlock Grid.Column="1" Text="차이 / 변화량" Foreground="#e2e8f0" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" Padding="4,3"/>
+                                                    <TextBlock Grid.Column="2" Text="비교 스냅샷 (B)" Foreground="#c4b5fd" FontSize="10" FontWeight="Bold" Padding="6,3"/>
+                                                </Grid>
+                                                <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding FilteredCompareTreeRows}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Background="#0f172a" CornerRadius="4" Padding="4,3" Margin="0,1,0,0" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="128"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <DockPanel Grid.Column="0" Margin="2,0,4,0">
+                                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding LeftDisplay}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                                            <TextBlock Text="{Binding DisplayName}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                        </DockPanel>
+                                                                        <Border Grid.Column="1" Background="{Binding BadgeBackgroundHex}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Center" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                            <StackPanel Orientation="Horizontal">
+                                                                                <TextBlock Text="{Binding StatusGlyph}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Margin="0,0,3,0"/>
+                                                                                <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold" Margin="0,0,4,0"/>
+                                                                                <TextBlock Text="{Binding DeltaLabel}" Foreground="#e2e8f0" FontSize="9" FontFamily="Consolas"/>
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <DockPanel Grid.Column="2" Margin="4,0,2,0">
+                                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RightDisplay}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                                            <TextBlock Text="{Binding DisplayName}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                        </DockPanel>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Border>
+
+                                    <!-- Snapshot Retention Policy (GFS) & Safe Auto-Pruning (v2.23.4) -->
+                                    <Border Background="#0f172a" CornerRadius="8" Padding="8" Margin="0,8,0,0" BorderThickness="1" BorderBrush="#9f1239">
+                                        <Expander IsExpanded="False" Background="Transparent" Foreground="#fecdd3" BorderThickness="0">
+                                            <Expander.Header>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="🧹 " FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding RetentionTitleText, FallbackValue='스냅샷 보존 정책 (GFS) &amp; 안전 자동 정리'}" Foreground="#fecdd3" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding RetentionSubtitleText, FallbackValue=' · 드라이런 검증 후 삭제'}" Foreground="#94a3b8" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Expander.Header>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                                        <TextBlock Text="{Binding RetentionMinLatestLabelText, FallbackValue='최소 최신 보존'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionMinKeepLatest, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepDailyLabelText, FallbackValue='일간 보존 (일)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepDaily, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepWeeklyLabelText, FallbackValue='주간 보존 (주)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepWeekly, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="3" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepMonthlyLabelText, FallbackValue='월간 보존 (월)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepMonthly, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4" Margin="4,0,0,0">
+                                                        <TextBlock Text="{Binding RetentionMaxSizeMbLabelText, FallbackValue='최대 용량 (MB)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionMaxTotalSizeMb, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                        <Button Command="{Binding ExportRetentionCsvCommand}" Content="{Binding RetentionExportCsvText, FallbackValue='CSV 내보내기'}" Background="#1e293b" Foreground="#e2e8f0" Padding="7,3" FontSize="10" FontWeight="SemiBold" Margin="0,0,4,0" Cursor="Hand"/>
+                                                        <Button Command="{Binding ExportRetentionJsonCommand}" Content="{Binding RetentionExportJsonText, FallbackValue='JSON 내보내기'}" Background="#1e293b" Foreground="#e2e8f0" Padding="7,3" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                                    </StackPanel>
+                                                    <Button Command="{Binding PreviewRetentionCommand}" Content="{Binding RetentionPreviewButtonText, FallbackValue='드라이런 미리보기 실행'}" Background="#0284c7" Foreground="White" Padding="10,3" FontSize="10" FontWeight="Bold" HorizontalAlignment="Left" Cursor="Hand"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding RetentionStatusText}" Foreground="#fda4af" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Background="#020617" Padding="4" Margin="0,0,0,6">
+                                                    <ItemsControl ItemsSource="{Binding RetentionDecisions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border BorderBrush="#1e293b" BorderThickness="0,0,0,1" Padding="4,3">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Border Grid.Column="0" Background="{Binding BadgeBackgroundHex}" BorderBrush="{Binding BadgeBorderHex}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding ActionLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold"/>
+                                                                        </Border>
+                                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Name}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                                            <TextBlock Text="{Binding ReasonsSummary}" Foreground="#64748b" FontSize="9" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                                        </StackPanel>
+                                                                        <TextBlock Grid.Column="2" Text="{Binding SizeFormatted}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Command="{Binding ExecuteRetentionPruneCommand}" Content="{Binding RetentionExecuteButtonText, FallbackValue='안전 정리 실행 (확인 필수)'}" Background="#be123c" Foreground="White" Padding="10,4" FontSize="10" FontWeight="Bold" Cursor="Hand"/>
+                                                    <CheckBox IsChecked="{Binding RetentionDeleteConfirmed}" Content="{Binding RetentionConfirmLabelText, FallbackValue='드라이런 결과를 확인했으며 삭제 예정 스냅샷의 영구 제거에 동의합니다.'}" Foreground="#fecdd3" FontSize="10" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Border>
+                                </StackPanel>
+                            </Expander>
+                        </Border>
+
+                        <!-- External Webhook Alert Expander (Memory-Only, v2.23.4) -->
+                        <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#b45309">
+                            <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" Padding="12,8" BorderThickness="0">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🔔 " FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding WebhookTitleText, FallbackValue='외부 알림 연동 (Discord / Slack / Telegram / Webhook)'}" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <TextBlock Text=" · 메모리 전용 (평문 미저장)" Foreground="#34d399" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="0,10,0,0">
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <ComboBox ItemsSource="{Binding WebhookProviderOptions}" SelectedItem="{Binding WebhookProvider}" Width="110" Padding="6,4" FontSize="11" Margin="0,0,6,0"/>
+                                            <ComboBox ItemsSource="{Binding WebhookTriggerModeOptions}" SelectedItem="{Binding WebhookTriggerMode}" Width="120" Padding="6,4" FontSize="11" Margin="0,0,6,0"/>
+                                            <Button Command="{Binding SendTestWebhookCommand}" Content="{Binding WebhookTestButtonText, FallbackValue='테스트 알림 전송'}" Background="#d97706" Foreground="White" Padding="10,4" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                        </StackPanel>
+                                        <CheckBox IsChecked="{Binding WebhookEnabled}" Content="{Binding WebhookEnableText, FallbackValue='백업 완료·실패 알림 활성화'}" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="11" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <StackPanel Visibility="{Binding IsStandardWebhookSelected, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,6">
+                                        <TextBlock Text="HTTPS 웹훅 URL (메모리 전용 · 파일 미저장)" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                        <TextBox Text="{Binding WebhookUrl, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                    </StackPanel>
+                                    <Grid Visibility="{Binding IsTelegramWebhookSelected, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="220" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="Telegram Bot Token (메모리 전용)" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding WebhookTelegramBotToken, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="Telegram Chat ID" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding WebhookTelegramChatId, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding WebhookSecretNoticeText, FallbackValue='보안: URL·토큰은 창을 닫으면 즉시 메모리에서 폐기됩니다.'}" Foreground="#34d399" FontSize="11" Margin="0,0,0,2"/>
+                                    <TextBlock Text="{Binding WebhookStatusText}" Foreground="#fde68a" FontSize="11" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Expander>
                         </Border>
 
                         <!-- Persistent Auto-Save Settings Bar (v2.20.2) -->
@@ -883,14 +1198,18 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <!-- Sequential Queue Monitor & Summary Report Card (v2.21.0) -->
+                        <!-- Sequential Queue Monitor & Summary Report Card (v2.23.4) -->
                         <Border Grid.Row="0" Visibility="{Binding HasQueueSummary, Converter={StaticResource BooleanToVisibilityConverter}}" Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,10" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#10b981">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <Button DockPanel.Dock="Right" Command="{Binding StopProfileQueueCommand}" Content="⏹ 큐 중단" Visibility="{Binding IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#dc2626" Foreground="White" Padding="10,3" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Command="{Binding RetryFailedQueueCommand}" Content="{Binding QueueRetryFailedButtonText, FallbackValue='실패 작업만 재실행'}" Visibility="{Binding HasFailedQueueItems, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#d97706" Foreground="White" Padding="10,3" Margin="0,0,6,0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                        <Button Command="{Binding StopProfileQueueCommand}" Content="{Binding QueueStopButtonText, FallbackValue='⏹ 큐 중단'}" Visibility="{Binding IsQueueRunning, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#dc2626" Foreground="White" Padding="10,3" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="📑 " FontSize="12"/>
                                         <TextBlock Text="{Binding QueueMonitorTitleText, FallbackValue='순차 큐 실행 모니터'}" Foreground="#34d399" FontSize="12" FontWeight="Bold"/>
@@ -914,8 +1233,242 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Time Machine Snapshot Browser & Safe Restore Wizard Expander (Live Runner, v2.23.4) -->
+                        <Border Grid.Row="1" Background="{Binding ThemeCardBackground}" CornerRadius="12" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#6d28d9">
+                            <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" Padding="12,8" BorderThickness="0">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🕰️ " FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding RestoreTitleText, FallbackValue='타임머신 스냅샷 브라우저 &amp; 안전 복원 마법사'}" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <TextBlock Text=" · 실시간 로그 연동" Foreground="#38bdf8" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="0,10,0,0">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="200" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="스냅샷 보관소 경로" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding SnapshotRepositoryPath, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                            <TextBlock Text="복원 대상 폴더" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <TextBox Text="{Binding RestoreDestinationPath, UpdateSourceTrigger=PropertyChanged}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="복원 시점 스냅샷" Foreground="{Binding ThemeTextSecondary}" FontSize="11" Margin="0,0,0,3"/>
+                                            <ComboBox ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding SelectedSnapshotName}" Padding="8,5" FontSize="11" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Command="{Binding ScanSnapshotsCommand}" Content="{Binding RestoreScanButtonText, FallbackValue='스냅샷 조회'}" Background="#334155" Foreground="White" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand"/>
+                                            <Button Command="{Binding AnalyzeRestorePlanCommand}" Content="{Binding RestorePreviewButtonText, FallbackValue='복원 미리보기'}" Background="#4c1d95" Foreground="#ede9fe" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="SemiBold" Cursor="Hand"/>
+                                            <Button Command="{Binding RunRestoreDryRunCommand}" Content="{Binding RestoreDryRunButtonText, FallbackValue='🧪 /L 드라이런 검증'}" Background="#0284c7" Foreground="White" Padding="10,5" Margin="0,0,6,0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                            <Button Command="{Binding ExecuteRestoreCommand}" Content="{Binding RestoreCommitButtonText, FallbackValue='선택 파일 복원 확정'}" Background="#7c3aed" Foreground="White" Padding="12,5" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                        </StackPanel>
+                                        <CheckBox IsChecked="{Binding RestoreBackupExisting}" Content="{Binding RestoreBakOptionText, FallbackValue='덮어쓰기 전 기존 파일 .bak 백업 생성'}" Foreground="{Binding ThemeTextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding RestoreDryRunStatusText}" Foreground="#38bdf8" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding RestoreStatusText}" Foreground="#c4b5fd" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Command="{Binding SelectChangedRestoreItemsCommand}" Content="{Binding RestoreSelectChangedButtonText, FallbackValue='변경분 선택'}" Background="#1e293b" Foreground="#cbd5e1" Padding="8,3" Margin="0,0,4,0" FontSize="10" Cursor="Hand"/>
+                                            <Button Command="{Binding SelectAllRestoreItemsCommand}" Content="{Binding RestoreSelectAllButtonText, FallbackValue='전체 선택'}" Background="#1e293b" Foreground="#cbd5e1" Padding="8,3" Margin="0,0,4,0" FontSize="10" Cursor="Hand"/>
+                                            <Button Command="{Binding ClearRestoreSelectionCommand}" Content="{Binding RestoreClearAllButtonText, FallbackValue='선택 해제'}" Background="#1e293b" Foreground="#94a3b8" Padding="8,3" FontSize="10" Cursor="Hand"/>
+                                        </StackPanel>
+                                        <TextBox Text="{Binding RestoreSearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="8,4" FontSize="11" Margin="0,0,8,0"/>
+                                    </DockPanel>
+                                    <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding FilteredRestorePlanItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#0f172a" CornerRadius="6" Padding="8,5" Margin="0,3,0,0" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}" Opacity="0">
+                                                        <Border.RenderTransform>
+                                                            <TranslateTransform Y="6"/>
+                                                        </Border.RenderTransform>
+                                                        <Border.Triggers>
+                                                            <EventTrigger RoutedEvent="Loaded">
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.22"/>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="6" To="0" Duration="0:0:0.22">
+                                                                            <DoubleAnimation.EasingFunction>
+                                                                                <CubicEase EasingMode="EaseOut"/>
+                                                                            </DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </EventTrigger>
+                                                        </Border.Triggers>
+                                                        <DockPanel>
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                                <Border Background="#1e293b" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" BorderThickness="1" BorderBrush="#334155">
+                                                                    <TextBlock Text="{Binding SizeDeltaLabel}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" FontWeight="Bold"/>
+                                                                </Border>
+                                                                <Border Background="{Binding BadgeBackgroundHex}" CornerRadius="4" Padding="7,2" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding StatusGlyph}" Foreground="{Binding BadgeForegroundHex}" FontSize="10" FontWeight="Bold" FontFamily="Consolas" Margin="0,0,4,0"/>
+                                                                        <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="10" FontWeight="Bold"/>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding RelativePath}" Foreground="#e2e8f0" FontSize="11" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Border Background="#0b1120" CornerRadius="8" Padding="10,8" Margin="0,10,0,0" BorderThickness="1" BorderBrush="#334155">
+                                        <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" BorderThickness="0">
+                                            <Expander.Header>
+                                                <TextBlock Text="{Binding RestoreCompareTitleText, FallbackValue='이중 스냅샷 파일 트리 비교 (A ⇄ B)'}" Foreground="#a78bfa" FontSize="11" FontWeight="Bold"/>
+                                            </Expander.Header>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox Grid.Column="0" ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding CompareLeftSnapshotName}" Padding="6,4" FontSize="10" FontFamily="Consolas"/>
+                                                    <Button Grid.Column="1" Command="{Binding SwapCompareSnapshotsCommand}" Content="{Binding RestoreCompareSwapText, FallbackValue='A ⇄ B 교대'}" Background="#334155" Foreground="White" Padding="8,4" Margin="6,0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                                    <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableSnapshots}" SelectedItem="{Binding CompareRightSnapshotName}" Padding="6,4" FontSize="10" FontFamily="Consolas"/>
+                                                    <Button Grid.Column="3" Command="{Binding CompareSnapshotsCommand}" Content="{Binding RestoreCompareButtonText, FallbackValue='트리 비교 실행'}" Background="#6d28d9" Foreground="White" Padding="10,4" Margin="6,0,0,0" FontSize="10" FontWeight="Bold" Cursor="Hand"/>
+                                                </Grid>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <CheckBox DockPanel.Dock="Right" IsChecked="{Binding CompareChangedOnly}" Content="{Binding RestoreCompareChangedOnlyText, FallbackValue='변경분만 표시'}" Foreground="{Binding ThemeTextSecondary}" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBox Text="{Binding CompareSearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="10"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding CompareSummaryText}" Foreground="#c4b5fd" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding FilteredCompareTreeRows}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Background="#0f172a" CornerRadius="4" Padding="4,3" Margin="0,1,0,0" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="128"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <DockPanel Grid.Column="0" Margin="2,0,4,0">
+                                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding LeftDisplay}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                                            <TextBlock Text="{Binding DisplayName}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                        </DockPanel>
+                                                                        <Border Grid.Column="1" Background="{Binding BadgeBackgroundHex}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Center" BorderThickness="1" BorderBrush="{Binding BadgeBorderHex}">
+                                                                            <StackPanel Orientation="Horizontal">
+                                                                                <TextBlock Text="{Binding StatusGlyph}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold" FontFamily="Consolas" Margin="0,0,3,0"/>
+                                                                                <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold" Margin="0,0,4,0"/>
+                                                                                <TextBlock Text="{Binding DeltaLabel}" Foreground="#e2e8f0" FontSize="9" FontFamily="Consolas"/>
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <DockPanel Grid.Column="2" Margin="4,0,2,0">
+                                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RightDisplay}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                                            <TextBlock Text="{Binding DisplayName}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                        </DockPanel>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Border>
+
+                                    <!-- Snapshot Retention Policy (GFS) & Safe Auto-Pruning (v2.23.4) -->
+                                    <Border Background="#0f172a" CornerRadius="8" Padding="8" Margin="0,8,0,0" BorderThickness="1" BorderBrush="#9f1239">
+                                        <Expander IsExpanded="False" Background="Transparent" Foreground="#fecdd3" BorderThickness="0">
+                                            <Expander.Header>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="🧹 " FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding RetentionTitleText, FallbackValue='스냅샷 보존 정책 (GFS) &amp; 안전 자동 정리'}" Foreground="#fecdd3" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding RetentionSubtitleText, FallbackValue=' · 드라이런 검증 후 삭제'}" Foreground="#94a3b8" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Expander.Header>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                                        <TextBlock Text="{Binding RetentionMinLatestLabelText, FallbackValue='최소 최신 보존'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionMinKeepLatest, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepDailyLabelText, FallbackValue='일간 보존 (일)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepDaily, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepWeeklyLabelText, FallbackValue='주간 보존 (주)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepWeekly, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="3" Margin="2,0,2,0">
+                                                        <TextBlock Text="{Binding RetentionKeepMonthlyLabelText, FallbackValue='월간 보존 (월)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionKeepMonthly, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4" Margin="4,0,0,0">
+                                                        <TextBlock Text="{Binding RetentionMaxSizeMbLabelText, FallbackValue='최대 용량 (MB)'}" Foreground="#94a3b8" FontSize="9" Margin="0,0,0,2"/>
+                                                        <TextBox Text="{Binding RetentionMaxTotalSizeMb, UpdateSourceTrigger=PropertyChanged}" Padding="4,2" FontSize="10" FontFamily="Consolas"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                        <Button Command="{Binding ExportRetentionCsvCommand}" Content="{Binding RetentionExportCsvText, FallbackValue='CSV 내보내기'}" Background="#1e293b" Foreground="#e2e8f0" Padding="7,3" FontSize="10" FontWeight="SemiBold" Margin="0,0,4,0" Cursor="Hand"/>
+                                                        <Button Command="{Binding ExportRetentionJsonCommand}" Content="{Binding RetentionExportJsonText, FallbackValue='JSON 내보내기'}" Background="#1e293b" Foreground="#e2e8f0" Padding="7,3" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                                    </StackPanel>
+                                                    <Button Command="{Binding PreviewRetentionCommand}" Content="{Binding RetentionPreviewButtonText, FallbackValue='드라이런 미리보기 실행'}" Background="#0284c7" Foreground="White" Padding="10,3" FontSize="10" FontWeight="Bold" HorizontalAlignment="Left" Cursor="Hand"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding RetentionStatusText}" Foreground="#fda4af" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" Background="#020617" Padding="4" Margin="0,0,0,6">
+                                                    <ItemsControl ItemsSource="{Binding RetentionDecisions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border BorderBrush="#1e293b" BorderThickness="0,0,0,1" Padding="4,3">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <Border Grid.Column="0" Background="{Binding BadgeBackgroundHex}" BorderBrush="{Binding BadgeBorderHex}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding ActionLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="9" FontWeight="Bold"/>
+                                                                        </Border>
+                                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Name}" Foreground="#e2e8f0" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                                            <TextBlock Text="{Binding ReasonsSummary}" Foreground="#64748b" FontSize="9" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                                        </StackPanel>
+                                                                        <TextBlock Grid.Column="2" Text="{Binding SizeFormatted}" Foreground="#94a3b8" FontSize="9" FontFamily="Consolas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Command="{Binding ExecuteRetentionPruneCommand}" Content="{Binding RetentionExecuteButtonText, FallbackValue='안전 정리 실행 (확인 필수)'}" Background="#be123c" Foreground="White" Padding="10,4" FontSize="10" FontWeight="Bold" Cursor="Hand"/>
+                                                    <CheckBox IsChecked="{Binding RetentionDeleteConfirmed}" Content="{Binding RetentionConfirmLabelText, FallbackValue='드라이런 결과를 확인했으며 삭제 예정 스냅샷의 영구 제거에 동의합니다.'}" Foreground="#fecdd3" FontSize="10" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Border>
+                                </StackPanel>
+                            </Expander>
+                        </Border>
+
                         <!-- Live Backup Control Banner -->
-                        <Border Grid.Row="1" Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,12" Margin="0,0,0,12" BorderThickness="1.5" BorderBrush="{Binding ThemeBorderBrush}">
+                        <Border Grid.Row="2" Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,12" Margin="0,0,0,12" BorderThickness="1.5" BorderBrush="{Binding ThemeBorderBrush}">
                             <DockPanel LastChildFill="True">
                                 <!-- Right: Large Action Buttons (Pause / Stop / Start) -->
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -946,7 +1499,7 @@
                         </Border>
 
                         <!-- Status Cards -->
-                        <Grid Grid.Row="2" Margin="0,0,0,16">
+                        <Grid Grid.Row="3" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
@@ -1011,7 +1564,7 @@
                         </Grid>
 
                         <!-- Realtime Output Console Terminal & Live HUD (v2.8.0 Option A) -->
-                        <Border Grid.Row="3" Background="#020617" CornerRadius="12" Padding="16" BorderThickness="1" BorderBrush="#1e293b" MinHeight="450">
+                        <Border Grid.Row="4" Background="#020617" CornerRadius="12" Padding="16" BorderThickness="1" BorderBrush="#1e293b" MinHeight="450">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" /> <!-- Row 0: Toolbar -->
@@ -1565,7 +2118,7 @@
                                                         <TextBlock Text="버전 정보 포함 앱 이름 자동 등록" Foreground="#a7f3d0" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.21.0')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 네트워크 통신을 위해 방화벽에 버전 정보가 명시된 앱 이름(예: 'RoboBackup Studio v2.23.4')으로 인바운드/아웃바운드 허용 규칙을 등록합니다." Foreground="#94a3b8" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                                     <TextBlock Text="등록 대상 규칙 명칭: " Foreground="#64748b" FontSize="11"/>
                                                     <TextBlock Text="{Binding FirewallRuleBaseName}" Foreground="#60a5fa" FontSize="11" FontWeight="Bold"/>
@@ -2082,6 +2635,107 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.23.4) -->
+                        <Border Background="#1e293b" CornerRadius="12" Padding="20" Margin="0,0,0,16" BorderThickness="2" BorderBrush="#0284c7">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel DockPanel.Dock="Left">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <Border Background="#0369a1" CornerRadius="4" Padding="7,2" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding RetentionSubPanelBadgeText, Mode=OneWay}" Foreground="White" FontSize="9" FontWeight="Bold"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding RetentionSubPanelTitleText, Mode=OneWay}" Foreground="#f8fafc" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding RetentionSubPanelSubtitleText, Mode=OneWay}" Foreground="#94a3b8" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                        <Button Command="{Binding ResetRetentionPolicyCommand}" Content="{Binding RetentionResetDefaultsText, Mode=OneWay}" Height="34" Padding="12,0" Margin="0,0,8,0" Background="#334155" Foreground="#e2e8f0" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand"/>
+                                        <Button Command="{Binding OpenRetentionPreviewModalCommand}" Content="{Binding RetentionModalOpenButtonText, Mode=OneWay}" Height="34" Padding="14,0" Background="#0284c7" Foreground="White" FontSize="12" FontWeight="Bold" BorderThickness="0" Cursor="Hand"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="스냅샷 보관소 경로" Foreground="#cbd5e1" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding SnapshotRepositoryPath, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#7dd3fc" FontFamily="Consolas" Padding="8,7" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                </StackPanel>
+
+                                <!-- Primary Controls: Maximum Snapshot Count & Days-to-Keep Threshold -->
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="#0f172a" BorderBrush="#312e81" BorderThickness="1" CornerRadius="10" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding RetentionMaxSnapshotsLabelText, Mode=OneWay}" Foreground="#c7d2fe" FontSize="12" FontWeight="Bold"/>
+                                            <TextBlock Text="유지 스냅샷 수가 한도를 초과하면 오래된 비보호 항목부터 정리합니다 (0 = 무제한)." Foreground="#94a3b8" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                            <TextBox Text="{Binding RetentionMaxSnapshots, UpdateSourceTrigger=PropertyChanged}" Background="#020617" Foreground="#a5b4fc" FontFamily="Consolas" FontWeight="Bold" Padding="8,6" BorderThickness="1" BorderBrush="#4338ca" FontSize="13"/>
+                                            <Slider Minimum="0" Maximum="60" Value="{Binding RetentionMaxSnapshots, Mode=TwoWay}" TickFrequency="5" IsSnapToTickEnabled="False" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Background="#0f172a" BorderBrush="#78350f" BorderThickness="1" CornerRadius="10" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding RetentionMaxAgeDaysLabelText, Mode=OneWay}" Foreground="#fde68a" FontSize="12" FontWeight="Bold"/>
+                                            <TextBlock Text="설정한 일수보다 오래된 비보호 스냅샷을 정리 대상으로 표시합니다 (0 = 무제한)." Foreground="#94a3b8" FontSize="10" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                            <TextBox Text="{Binding RetentionMaxAgeDays, UpdateSourceTrigger=PropertyChanged}" Background="#020617" Foreground="#fcd34d" FontFamily="Consolas" FontWeight="Bold" Padding="8,6" BorderThickness="1" BorderBrush="#b45309" FontSize="13"/>
+                                            <Slider Minimum="0" Maximum="365" Value="{Binding RetentionMaxAgeDays, Mode=TwoWay}" TickFrequency="7" IsSnapToTickEnabled="False" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Quick Presets Strip -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBlock Text="빠른 프리셋:" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Button Command="{Binding ApplyRetentionPresetCommand}" CommandParameter="balanced" Content="균형 (GFS)" Background="#334155" Foreground="#f8fafc" Padding="10,4" Margin="0,0,6,0" BorderThickness="0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                    <Button Command="{Binding ApplyRetentionPresetCommand}" CommandParameter="strict" Content="엄격 (10개 · 30일)" Background="#312e81" Foreground="#e0e7ff" Padding="10,4" Margin="0,0,6,0" BorderThickness="0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                    <Button Command="{Binding ApplyRetentionPresetCommand}" CommandParameter="compact" Content="절약 (5개 · 14일)" Background="#78350f" Foreground="#fef3c7" Padding="10,4" Margin="0,0,6,0" BorderThickness="0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                    <Button Command="{Binding ApplyRetentionPresetCommand}" CommandParameter="longterm" Content="장기 (30개 · 365일)" Background="#065f46" Foreground="#d1fae5" Padding="10,4" BorderThickness="0" FontSize="10" FontWeight="SemiBold" Cursor="Hand"/>
+                                </StackPanel>
+
+                                <!-- Collapsible Advanced GFS Buckets & Size Cap -->
+                                <Expander Header="{Binding RetentionSubPanelToggleAdvancedText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="11" FontWeight="SemiBold" IsExpanded="False" Margin="0,0,0,10">
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding RetentionMinLatestLabelText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding RetentionMinKeepLatest, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" FontFamily="Consolas" Padding="8,6" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding RetentionKeepDailyLabelText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding RetentionKeepDaily, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" FontFamily="Consolas" Padding="8,6" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding RetentionKeepWeeklyLabelText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding RetentionKeepWeekly, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" FontFamily="Consolas" Padding="8,6" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding RetentionKeepMonthlyLabelText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding RetentionKeepMonthly, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#f8fafc" FontFamily="Consolas" Padding="8,6" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="{Binding RetentionMaxSizeMbLabelText, Mode=OneWay}" Foreground="#cbd5e1" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding RetentionMaxTotalSizeMb, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#fbbf24" FontFamily="Consolas" Padding="8,6" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+
+                                <Border Background="#0f172a" CornerRadius="8" Padding="10,8" BorderThickness="1" BorderBrush="#334155">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding RetentionPolicySummaryLineText, Mode=OneWay}" Foreground="#e2e8f0" FontFamily="Consolas" FontSize="11" FontWeight="Bold" Margin="0,0,0,2"/>
+                                        <TextBlock Text="{Binding RetentionStatusText, Mode=OneWay}" Foreground="#7dd3fc" FontSize="11" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding RetentionProtectedNoteText, Mode=OneWay}" Foreground="#94a3b8" FontSize="10" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -2098,7 +2752,7 @@
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="🧩 엔터프라이즈 전용 코어 DLL 모듈 스위트" Foreground="#f8fafc" FontSize="16" FontWeight="Bold"/>
                                         <Border Background="#10b981" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                            <TextBlock Text="v2.21.0 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.23.4 Core &amp; Safety Suite" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="Robocopy 실행 전후의 안전성과 성능을 극대화하는 5대 고성능 순수 C# 네이티브 코어 엔진 모듈입니다. 모듈별 단계별 마법사로 안전하게 설정하세요." Foreground="#94a3b8" FontSize="12" Margin="0,4,0,0"/>
@@ -2513,7 +3167,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 순수 창작 5대 코어 DLL 아키텍처 &amp; 세부 동작 원리 명세서" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.21.0 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.23.4 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2671,7 +3325,7 @@
                     <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.21.0 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.23.4 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
 
         <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
@@ -2733,6 +3387,136 @@
                             <Button Command="{Binding ConfirmDryRunProceedCommand}" Content="⚠️ 삭제 승인 및 백업 실행" Background="#dc2626" Foreground="White" Padding="18,9" BorderThickness="0" FontWeight="Bold" Cursor="Hand"/>
                         </StackPanel>
                     </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Time Machine Snapshot Retention Policy Dry-Run Preview Modal Overlay (v2.23.4) -->
+        <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsRetentionPreviewModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
+            <Border Background="#0f172a" BorderBrush="#f59e0b" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="820" MaxHeight="700">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Left">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                                <Border Background="#d97706" CornerRadius="6" Padding="8,3" Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding RetentionModalBadgeText, Mode=OneWay}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                </Border>
+                                <TextBlock Text="{Binding RetentionModalTitleText, Mode=OneWay}" Foreground="#f8fafc" FontSize="17" FontWeight="Bold"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding RetentionModalSubtitleText, Mode=OneWay}" Foreground="#94a3b8" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding RetentionModalHeadlineText, Mode=OneWay}" Foreground="#fbbf24" FontSize="12" FontWeight="Bold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding RetentionPolicySummaryLineText, Mode=OneWay}" Foreground="#7dd3fc" FontFamily="Consolas" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding CloseRetentionPreviewModalCommand}" Content="✕" Background="#334155" Foreground="#f8fafc" Padding="10,4" BorderThickness="0" FontWeight="Bold" Cursor="Hand" VerticalAlignment="Top" HorizontalAlignment="Right"/>
+                    </DockPanel>
+
+                    <!-- Safety Block Banner when repo path invalid -->
+                    <Border Grid.Row="1" Background="#450a0a" BorderBrush="#dc2626" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10" Visibility="{Binding IsRetentionModalRepoInvalid, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Text="{Binding RetentionStatusText, Mode=OneWay}" Foreground="#fecaca" FontSize="12" FontWeight="Bold" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- KPI Cards + Filter Bar -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                        <UniformGrid Columns="4" Margin="0,0,0,10">
+                            <Border Background="#1e293b" CornerRadius="8" Padding="10" Margin="0,0,5,0" BorderThickness="1" BorderBrush="#334155">
+                                <StackPanel>
+                                    <TextBlock Text="전체 스냅샷" Foreground="#94a3b8" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RetentionTotalCountText, Mode=OneWay}" Foreground="#f8fafc" FontSize="14" FontWeight="Bold" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#3b1420" CornerRadius="8" Padding="10" Margin="3,0,3,0" BorderThickness="1" BorderBrush="#f43f5e">
+                                <StackPanel>
+                                    <TextBlock Text="영구 삭제 예정" Foreground="#fda4af" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RetentionPruneCountText, Mode=OneWay}" Foreground="#fb7185" FontSize="13" FontWeight="Bold" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#123426" CornerRadius="8" Padding="10" Margin="3,0,3,0" BorderThickness="1" BorderBrush="#10b981">
+                                <StackPanel>
+                                    <TextBlock Text="보존 유지" Foreground="#6ee7b7" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RetentionKeepCountText, Mode=OneWay}" Foreground="#34d399" FontSize="13" FontWeight="Bold" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#0c2a44" CornerRadius="8" Padding="10" Margin="5,0,0,0" BorderThickness="1" BorderBrush="#38bdf8">
+                                <StackPanel>
+                                    <TextBlock Text="보호 대상" Foreground="#7dd3fc" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding RetentionProtectedCountText, Mode=OneWay}" Foreground="#38bdf8" FontSize="14" FontWeight="Bold" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                <Button Command="{Binding SetRetentionModalFilterCommand}" CommandParameter="prune" Content="{Binding RetentionModalFilterPruneText, Mode=OneWay}" Background="#9f1239" Foreground="White" Padding="12,5" Margin="0,0,6,0" BorderThickness="0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                <Button Command="{Binding SetRetentionModalFilterCommand}" CommandParameter="keep" Content="{Binding RetentionModalFilterKeepText, Mode=OneWay}" Background="#065f46" Foreground="White" Padding="12,5" Margin="0,0,6,0" BorderThickness="0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                <Button Command="{Binding SetRetentionModalFilterCommand}" CommandParameter="protected" Content="{Binding RetentionModalFilterProtectedText, Mode=OneWay}" Background="#075985" Foreground="White" Padding="12,5" Margin="0,0,6,0" BorderThickness="0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                <Button Command="{Binding SetRetentionModalFilterCommand}" CommandParameter="all" Content="{Binding RetentionModalFilterAllText, Mode=OneWay}" Background="#334155" Foreground="White" Padding="12,5" Margin="0,0,10,0" BorderThickness="0" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Command="{Binding ExportRetentionCsvCommand}" Content="{Binding RetentionExportCsvText, Mode=OneWay}" Background="#1e293b" Foreground="#6ee7b7" Padding="10,5" Margin="0,0,6,0" BorderThickness="1" BorderBrush="#334155" FontSize="11" Cursor="Hand"/>
+                                <Button Command="{Binding ExportRetentionJsonCommand}" Content="{Binding RetentionExportJsonText, Mode=OneWay}" Background="#1e293b" Foreground="#7dd3fc" Padding="10,5" Margin="0,0,8,0" BorderThickness="1" BorderBrush="#334155" FontSize="11" Cursor="Hand"/>
+                                <TextBox Text="{Binding RetentionModalSearchQuery, UpdateSourceTrigger=PropertyChanged}" Width="190" Background="#020617" Foreground="#f8fafc" BorderBrush="#334155" BorderThickness="1" Padding="8,4" FontSize="11" ToolTip="스냅샷 이름 또는 보존 사유 검색"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- Exact Snapshot Decisions List -->
+                    <Border Grid.Row="3" Background="#020617" CornerRadius="10" Padding="8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#334155">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="280">
+                                <ItemsControl ItemsSource="{Binding FilteredRetentionModalDecisions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#0f172a" BorderBrush="#1e293b" BorderThickness="0,0,0,1" Padding="10,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Background="{Binding BadgeBackgroundHex}" BorderBrush="{Binding BadgeBorderHex}" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding ActionLabel}" Foreground="{Binding BadgeForegroundHex}" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" Foreground="#f8fafc" FontFamily="Consolas" FontSize="12" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding ReasonsDisplay}" Foreground="#94a3b8" FontSize="10"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding AgeDaysLabel}" Foreground="#7dd3fc" FontFamily="Consolas" FontSize="10" VerticalAlignment="Center" Margin="8,0"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding FileCount, StringFormat='{}{0} files'}" Foreground="#94a3b8" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="10,0"/>
+                                                    <TextBlock Grid.Column="4" Text="{Binding SizeFormatted}" Foreground="#fbbf24" FontFamily="Consolas" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" MinWidth="74" TextAlignment="Right"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Border Background="#020617" Padding="16,28" VerticalAlignment="Center" Visibility="{Binding IsRetentionModalEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding RetentionModalEmptyMessageText, Mode=OneWay}" Foreground="#94a3b8" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Confirmation Gate & Action Buttons -->
+                    <StackPanel Grid.Row="4">
+                        <CheckBox IsChecked="{Binding RetentionDeleteConfirmed, Mode=TwoWay}" Content="{Binding RetentionConfirmLabelText, Mode=OneWay}" Foreground="#fecaca" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="💡 삭제 항목이 예상과 다르면 취소 후 보존 한도(최소 최신/일간/주간/월간)를 조정하세요." Foreground="#94a3b8" FontSize="11" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Command="{Binding CloseRetentionPreviewModalCommand}" Content="{Binding RetentionModalCancelButtonText, Mode=OneWay}" Background="#334155" Foreground="#f8fafc" Padding="16,9" Margin="0,0,8,0" BorderThickness="0" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button Command="{Binding ExecuteRetentionPruneCommand}" Content="{Binding RetentionModalApplyButtonText, Mode=OneWay}" Background="#dc2626" Foreground="White" Padding="18,9" BorderThickness="0" FontWeight="Bold" Cursor="Hand"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>
@@ -3277,7 +4061,7 @@
             </Border>
         </Grid>
 
-        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.21.0) -->
+        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.23.4) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
             <Border Background="#0f172a" BorderBrush="#0284c7" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="710" MaxHeight="690">
                 <Grid>
@@ -3316,7 +4100,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersion, Mode=OneWay, FallbackValue='v2.21.0'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersionLabel, Mode=OneWay, FallbackValue='v2.23.4'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -3325,7 +4109,7 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.21.0'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.23.4'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>

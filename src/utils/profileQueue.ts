@@ -3,7 +3,7 @@ import { DEFAULT_FLAGS } from './robocopy';
 
 export const PROFILES_STORAGE_KEY = 'robobackup_profiles_v1';
 export const PROFILE_EXPORT_SCHEMA_VERSION = 1;
-export const PROFILE_EXPORT_APP_VERSION = 'v2.21.0';
+export const PROFILE_EXPORT_APP_VERSION = 'v2.23.4';
 
 export type QueueItemStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped';
 
@@ -72,6 +72,78 @@ export function sanitizeNasAuthForStorage(nasAuth?: NasAuthConfig): NasAuthConfi
   };
 }
 
+const ALLOWED_FREQUENCIES = new Set<ScheduleConfig['frequency']>([
+  'interval',
+  'daily',
+  'weekly',
+  'logon',
+  'hourly',
+]);
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function normalizeScheduleFrequency(raw?: unknown): ScheduleConfig['frequency'] {
+  if (typeof raw !== 'string') return 'daily';
+  const cleaned = stripControlChars(raw).toLowerCase() as ScheduleConfig['frequency'];
+  return ALLOWED_FREQUENCIES.has(cleaned) ? cleaned : 'daily';
+}
+
+export function normalizeDailyTime(raw?: unknown): string {
+  if (typeof raw !== 'string') return '03:00';
+  const cleaned = stripControlChars(raw);
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(cleaned) ? cleaned : '03:00';
+}
+
+function sanitizeFlags(raw?: Partial<RobocopyFlags>): RobocopyFlags {
+  const safeBase: RobocopyFlags = {
+    ...DEFAULT_FLAGS,
+    excludeFiles: [...DEFAULT_FLAGS.excludeFiles],
+    excludeDirs: [...DEFAULT_FLAGS.excludeDirs],
+  };
+  if (raw && typeof raw === 'object') {
+    for (const [key, value] of Object.entries(raw)) {
+      if (FORBIDDEN_KEYS.has(key)) continue;
+      if (key === 'excludeFiles' || key === 'excludeDirs') continue;
+      if (value !== undefined) {
+        (safeBase as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
+  }
+  const rawThreads = Number(safeBase.threads);
+  safeBase.threads = Number.isFinite(rawThreads) ? Math.min(128, Math.max(1, Math.round(rawThreads))) : 16;
+  const rawRetry = Number(safeBase.retryCount);
+  safeBase.retryCount = Number.isFinite(rawRetry) ? Math.max(0, Math.round(rawRetry)) : 2;
+  const rawWait = Number(safeBase.waitTime);
+  safeBase.waitTime = Number.isFinite(rawWait) ? Math.max(0, Math.round(rawWait)) : 3;
+  if (safeBase.ipg !== undefined) {
+    const rawIpg = Number(safeBase.ipg);
+    safeBase.ipg = Number.isFinite(rawIpg) ? Math.max(0, Math.round(rawIpg)) : 0;
+  }
+  safeBase.excludeFiles = Array.isArray(raw?.excludeFiles)
+    ? raw.excludeFiles.map((x) => stripControlChars(String(x))).filter(Boolean)
+    : [...DEFAULT_FLAGS.excludeFiles];
+  safeBase.excludeDirs = Array.isArray(raw?.excludeDirs)
+    ? raw.excludeDirs.map((x) => stripControlChars(String(x))).filter(Boolean)
+    : [...DEFAULT_FLAGS.excludeDirs];
+  safeBase.customFlags = typeof raw?.customFlags === 'string' ? stripControlChars(raw.customFlags) : '';
+  return safeBase;
+}
+
+function sanitizeSchedule(raw?: Partial<ScheduleConfig>): ScheduleConfig {
+  const rawInterval = Number(raw?.intervalMinutes);
+  return {
+    enabled: Boolean(raw?.enabled),
+    taskName: raw?.taskName ? stripControlChars(String(raw.taskName)) : undefined,
+    frequency: normalizeScheduleFrequency(raw?.frequency),
+    intervalMinutes: Number.isFinite(rawInterval) ? Math.min(10080, Math.max(1, Math.round(rawInterval))) : 60,
+    dailyTime: normalizeDailyTime(raw?.dailyTime),
+    weeklyDays: Array.isArray(raw?.weeklyDays)
+      ? raw.weeklyDays.map((d) => stripControlChars(String(d))).filter(Boolean)
+      : ['Mon', 'Wed', 'Fri'],
+    runWithHighestPrivileges: raw?.runWithHighestPrivileges !== false,
+  };
+}
+
 export function serializeJobToStoredProfile(
   job: BackupJob,
   queueEnabled: boolean = true,
@@ -83,35 +155,8 @@ export function serializeJobToStoredProfile(
     description: stripControlChars(job.description ?? ''),
     sourcePath: stripControlChars(job.sourcePath ?? ''),
     targetPath: stripControlChars(job.targetPath ?? ''),
-    flags: {
-      ...DEFAULT_FLAGS,
-      ...(job.flags ?? {}),
-      excludeFiles: Array.isArray(job.flags?.excludeFiles)
-        ? job.flags.excludeFiles.map((x) => stripControlChars(String(x))).filter(Boolean)
-        : [...DEFAULT_FLAGS.excludeFiles],
-      excludeDirs: Array.isArray(job.flags?.excludeDirs)
-        ? job.flags.excludeDirs.map((x) => stripControlChars(String(x))).filter(Boolean)
-        : [...DEFAULT_FLAGS.excludeDirs],
-    },
-    schedule: {
-      enabled: Boolean(job.schedule?.enabled),
-      taskName: job.schedule?.taskName ? stripControlChars(String(job.schedule.taskName)) : undefined,
-      frequency: ['interval', 'daily', 'weekly', 'logon', 'hourly'].includes(job.schedule?.frequency)
-        ? job.schedule.frequency
-        : 'daily',
-      intervalMinutes:
-        typeof job.schedule?.intervalMinutes === 'number' && Number.isFinite(job.schedule.intervalMinutes)
-          ? Math.max(1, Math.round(job.schedule.intervalMinutes))
-          : 60,
-      dailyTime:
-        typeof job.schedule?.dailyTime === 'string' && /^\d{2}:\d{2}$/.test(job.schedule.dailyTime)
-          ? job.schedule.dailyTime
-          : '03:00',
-      weeklyDays: Array.isArray(job.schedule?.weeklyDays)
-        ? job.schedule.weeklyDays.map((d) => stripControlChars(String(d))).filter(Boolean)
-        : ['Mon', 'Wed', 'Fri'],
-      runWithHighestPrivileges: Boolean(job.schedule?.runWithHighestPrivileges),
-    },
+    flags: sanitizeFlags(job.flags),
+    schedule: sanitizeSchedule(job.schedule),
     nasAuth: sanitizeNasAuthForStorage(job.nasAuth),
     queueEnabled,
     order,
@@ -128,19 +173,8 @@ export function hydrateStoredProfileToJob(
     description: stripControlChars(item.description ?? ''),
     sourcePath: stripControlChars(item.sourcePath ?? ''),
     targetPath: stripControlChars(item.targetPath ?? ''),
-    flags: {
-      ...DEFAULT_FLAGS,
-      ...(item.flags ?? {}),
-    },
-    schedule: {
-      enabled: Boolean(item.schedule?.enabled),
-      taskName: item.schedule?.taskName,
-      frequency: item.schedule?.frequency ?? 'daily',
-      intervalMinutes: item.schedule?.intervalMinutes ?? 60,
-      dailyTime: item.schedule?.dailyTime ?? '03:00',
-      weeklyDays: Array.isArray(item.schedule?.weeklyDays) ? item.schedule.weeklyDays : ['Mon', 'Wed', 'Fri'],
-      runWithHighestPrivileges: Boolean(item.schedule?.runWithHighestPrivileges),
-    },
+    flags: sanitizeFlags(item.flags),
+    schedule: sanitizeSchedule(item.schedule),
     nasAuth: sanitizeNasAuthForStorage(item.nasAuth),
     status: 'idle',
     totalFiles: 0,

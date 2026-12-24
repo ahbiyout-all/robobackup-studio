@@ -1,6 +1,6 @@
 # 📜 Third-Party Open Source Software Licenses & Legal Notices
 
-**RoboBackup Studio (v2.21.0)**
+**RoboBackup Studio (v2.23.4)**
 - **Lead Developer**: AhBiYout
 - **Tech Blog**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub Repository**: https://github.com/AhBiYout-all/robobackup-studio

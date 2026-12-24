@@ -26,16 +26,16 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
    - `schtasks.exe` CLI 자동 생성, 관리자 권한(`HIGHEST`), 정기 백업 & 자동정리 무인 실행
 
 6. [순수 창작 코어 DLL & 안전성 엔진 아키텍처 명세서](./CORE_DLL_ARCHITECTURE.md)
-   - RoboBackup Studio 고유의 6대 코어 모듈(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboVault`, `RoboTimeMachine`, `RoboBandwidthThrottler`) 및 안전·탐색·업데이트 엔진(`RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService`, `SelfUpdateService`) 심층 설계 명세
+   - RoboBackup Studio 고유의 6대 코어 모듈(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboVault`, `RoboTimeMachine`, `RoboBandwidthThrottler`), 안전·탐색·업데이트 엔진(`RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `NasDiscoveryService`, `SelfUpdateService`) 및 프로필·다국어·타임머신 복원/보존·알림 서비스 심층 설계 명세
 
 7. [패치 및 릴리즈 노트](./PATCH_NOTES.md)
-   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.21.0) 및 기능 변경 이력
+   - 프로젝트 버전별 업데이트 내역 (v1.0.0 ~ v2.23.4) 및 기능 변경 이력
 
 8. [오픈소스 라이선스 고지](./THIRD_PARTY_LICENSES.md)
    - MIT, Lucide Icons, OS 내장 유틸리티 및 개발자 정보
 
 9. **영문 자동 빌드 스크립트 (`build.bat`)**
-   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.21.0`)를 파싱하여 `RoboBackupStudio_v2.21.0_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.21.0_Setup.exe`) 자동 컴파일 및 패키징
+   - `docs/PATCH_NOTES.md` 내 최신 버전 태그(예: `v2.23.4`)를 파싱하여 `RoboBackupStudio_v2.23.4_Portable.exe` 및 Inno Setup 설치 파일(`RoboBackupStudio_v2.23.4_Setup.exe`) 자동 컴파일 및 패키징
 
 10. [구글 블로거 포스팅 가이드 - 작성 모드 (서식 있는 텍스트)](./GOOGLE_BLOGGER_COMPOSE_MODE.md)
     - 구글 블로거(Blogger / Blogspot) 시각적 편집기(작성 모드)에 바로 복사하여 붙여넣을 수 있는 마크다운 및 서식 문서
@@ -44,14 +44,18 @@ Windows **Robocopy** 전용 GUI 백업 관리자 및 **C# WPF (MVVM)** 프로젝
     - 구글 블로거 `< > HTML 보기` 탭에 바로 붙여넣어 사용하는 인라인 스타일 적용 완벽 호환 반응형 카드 HTML 템플릿
 
 12. [단위 테스트 시나리오 명세서](./TEST_SCENARIOS.md)
-    - 1단계 핵심 스위트(`TS-01 ~ TS-10`) 및 2단계 확장 스위트(`TS-11 ~ TS-22`) — TypeScript(`npm test`) · C# xUnit(`dotnet test`) 검증 기준
+    - 1~5단계 통합 스위트(`TS-01 ~ TS-55`) — TypeScript(`npm test`) · C# xUnit(`dotnet test`) 검증 기준
 
 ---
 
-## 🚀 프로젝트 개요 (v2.21.0)
+## 🚀 프로젝트 개요 (v2.23.4)
 - **앱 이름**: RoboBackup Studio
 - **목적**: Windows 기본 내장 백업 유틸리티인 `Robocopy.exe`를 GUI 기반으로 시각화 및 제어하고, C# WPF MVVM 생산용 코드를 즉시 제공하며, 순수 창작 코어 모듈과 안전/보안 검증 엔진으로 무중단·초고속·무결점 백업을 실현하는 고성능 백업 스튜디오.
 - **주요 기능**:
+  - **다중 백업 프로필 · 순차 실행 큐 & KO/EN 실시간 다국어 전환 (`v2.21.0~v2.22.0`)**: 작업별 독립 NAS/스케줄 프로필 관리, 오류 건너뛰기(`continue-on-error`) 순차 실행 큐, 실패·건너뜀 작업만 원클릭 큐 재시도, 비밀번호 제거 JSON 내보내기/가져오기 및 한국어/영어 헤더 즉시 전환
+  - **타임머신 스냅샷 브라우저 · `/L` 안전 복원 마법사 & 이중 스냅샷 트리 비교 (`v2.22.0~v2.22.4`)**: `yyyy-MM-dd_HHmmss` 스냅샷 탐색, 차이 하이라이트 배지/용량 변화량, 5-비트 종료코드 비트마스크 `/L` 드라이런 검증 후 복원 확정 및 `.bak_*` 자동 보존, A ⇄ B 계층형 파일 트리 좌우 나란히 비교
+  - **GFS 스냅샷 보존 정책 · 전용 설정 서브 패널 & 드라이런 미리보기 모달 (`v2.23.0~v2.23.4`)**: 최대 스냅샷 수(`maxSnapshots`)·보존 일수(`maxAgeDays`)·GFS 버킷·총 용량 기반 정리, 전용 설정 서브 패널(`localStorage` 저장·프리셋) 및 드라이런 미리보기 모달(필터/검색/빈 상태/동의 게이트), 미인식 폴더·NTFS 리파스 포인트·UNC/시스템 루트 보호, UTF-8 BOM Excel 호환 CSV(수식 인젝션 방어) & JSON 리포트 내보내기
+  - **메모리 전용 외부 웹훅 알림 (`v2.22.0`)**: Discord / Slack / Telegram / Generic HTTPS 웹훅 지원(`both` / `failure_only` / 테스트 발송), 시크릿 디스크 미저장 및 HTTPS 외 차단
   - **프로필 자동 저장 (`Auto-save settings`) & 프리셋 동기화**: `localStorage`(웹) 및 `%LocalAppData%\RoboBackupStudio\autosave_profile.json`(C# WPF, 테마·종료 플러시 포함) 기반 백업 프로필 주기적 자동 저장·복원 및 프리셋 상태 실시간 매칭
   - **초보자 백업 마법사 (Easy Backup Wizard)**: 5단계 원클릭 가이드 설정, **NAS 전용 진입 순서(① ID/PW · LAN NAS 탐색 · 사전 연결 ➔ ② NAS 대상 폴더 ➔ ③ PC 원본)**, **로컬 LAN NAS·공유폴더 자동 탐색**, **NAS 아이디/패스워드 사전 SMB 인증**(`cmdkey` / `net use`), 실제 `/L` 시뮬레이션 및 무평문 배치 스크립트(`.bat`) 내보내기
   - **안전성·보안·탐색·업데이트 코어 엔진 (`Core/`)**:

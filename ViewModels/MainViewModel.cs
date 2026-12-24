@@ -25,7 +25,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.21.0 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
+    /// RoboBackup Studio MainViewModel (v2.23.4 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public partial class MainViewModel : ViewModelBase
@@ -612,7 +612,7 @@ namespace RoboBackupStudio.ViewModels
             EasyWizardScheduleNowCommand = new RelayCommand(_ => EasyWizardApplyAndSchedule());
             EasyWizardExportBatCommand = new RelayCommand(_ => EasyWizardExportBat());
 
-            // GitHub Releases Auto-Update & Self-Update Commands (v2.16.0 ~ v2.21.0)
+            // GitHub Releases Auto-Update & Self-Update Commands (v2.16.0 ~ v2.23.4)
             CheckUpdateCommand = new RelayCommand(async _ => await CheckGitHubUpdateAsync(isSilent: false), _ => !IsCheckingUpdate);
             OpenUpdateUrlCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases" : LatestReleaseUrl));
             DownloadLatestUpdateCommand = new RelayCommand(_ => OpenUrl(string.IsNullOrWhiteSpace(LatestReleaseDownloadUrl) ? "https://github.com/AhBiYout-all/robobackup-studio/releases/latest" : LatestReleaseDownloadUrl));
@@ -649,6 +649,7 @@ namespace RoboBackupStudio.ViewModels
 
             LoadAutoSaveProfile();
             InitializeProfilesAndLanguage();
+            InitializeRestoreAndAlerts();
             InitializeThemes();
             ApplyLoadedAutoSaveTheme();
             InitializeSampleTelemetry();
@@ -2011,10 +2012,11 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.21.0";
+            return "v2.23.4";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
+        public string CurrentAppVersionLabel => CurrentAppVersion;
         public string WindowTitle => $"RoboBackup Studio {CurrentAppVersion} - High Performance Robocopy Studio";
         public string AppVersionBadgeText => $"{CurrentAppVersion} (Dual)";
 
@@ -3258,7 +3260,7 @@ namespace RoboBackupStudio.ViewModels
         // Open Web URL Command (v1.7.2)
         public ICommand OpenUrlCommand { get; }
 
-        // GitHub Releases Auto-Update & Self-Update System Commands & Properties (v2.16.0 ~ v2.21.0)
+        // GitHub Releases Auto-Update & Self-Update System Commands & Properties (v2.16.0 ~ v2.23.4)
         public event Action? RequestGracefulShutdown;
         public ICommand CheckUpdateCommand { get; }
         public ICommand OpenUpdateUrlCommand { get; }
@@ -3353,7 +3355,7 @@ namespace RoboBackupStudio.ViewModels
         private string _latestReleaseDownloadUrl = "https://github.com/AhBiYout-all/robobackup-studio/releases/latest";
         private string _updateStatusMessage = "최신 버전 확인 대기 중...";
 
-        // Self-Update Staging & Progress State (v2.21.0)
+        // Self-Update Staging & Progress State (v2.23.4)
         private SelfUpdateService.ReleaseAssetCandidate? _selectedReleaseAsset;
         private SelfUpdateService.DownloadedUpdatePackage? _stagedUpdatePackage;
         private CancellationTokenSource? _selfUpdateCts;
@@ -8094,7 +8096,7 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        #region GitHub Releases Auto-Update & Self-Update Implementation (v2.16.0 ~ v2.21.0)
+        #region GitHub Releases Auto-Update & Self-Update Implementation (v2.16.0 ~ v2.23.4)
 
         public async Task CheckGitHubUpdateAsync(bool isSilent = false)
         {

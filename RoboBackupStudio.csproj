@@ -9,9 +9,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>robocopy.ico</ApplicationIcon>
     <StartupObject>RoboBackupStudio.Program</StartupObject>
-    <Version>2.21.0</Version>
-    <AssemblyVersion>2.21.0.0</AssemblyVersion>
-    <FileVersion>2.21.0.0</FileVersion>
+    <Version>2.23.4</Version>
+    <AssemblyVersion>2.23.4.0</AssemblyVersion>
+    <FileVersion>2.23.4.0</FileVersion>
     <AssemblyTitle>RoboBackup Studio</AssemblyTitle>
     <Product>RoboBackup Studio - High Performance Robocopy GUI</Product>
     <Copyright>Copyright © 2026 AhBiYout</Copyright>

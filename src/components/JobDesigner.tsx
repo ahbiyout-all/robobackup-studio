@@ -32,6 +32,9 @@ import { buildRobocopyCommand, PRESET_PROFILES, DEFAULT_FLAGS, isUncPath, evalua
 import { NasAuthManager } from './NasAuthManager';
 import { AdvancedRobocopyMenu } from './AdvancedRobocopyMenu';
 import { ProfileQueuePanel } from './ProfileQueuePanel';
+import { WebhookNotificationCard } from './SnapshotRestoreAndWebhookPanel';
+import { TimeMachineRestoreWizard } from './TimeMachineRestoreWizard';
+import { WebhookNotificationConfig } from '../utils/webhookNotifier';
 import { AppLanguage } from '../utils/i18n';
 
 interface JobDesignerProps {
@@ -60,6 +63,8 @@ interface JobDesignerProps {
   onImportProfilesJson?: (rawJson: string, mode: 'merge' | 'replace') => void;
   onRunQueue?: () => void;
   isQueueRunning?: boolean;
+  webhookConfig?: WebhookNotificationConfig;
+  onWebhookConfigChange?: (next: WebhookNotificationConfig) => void;
 }
 
 // Predefined exclusion presets
@@ -249,6 +254,8 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   onImportProfilesJson,
   onRunQueue,
   isQueueRunning = false,
+  webhookConfig,
+  onWebhookConfigChange,
 }) => {
   const [copied, setCopied] = useState(false);
   const [dragActiveSource, setDragActiveSource] = useState(false);
@@ -504,6 +511,24 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
           onImportJson={onImportProfilesJson}
           onRunQueue={onRunQueue}
           isQueueRunning={Boolean(isQueueRunning)}
+        />
+      )}
+
+      {/* Time Machine Snapshot Browser & Safe Restore Wizard (v2.23.4) */}
+      <TimeMachineRestoreWizard
+        language={language ?? 'ko'}
+        defaultRepoPath={currentJob.targetPath || 'D:\\TimeMachine_Repo'}
+        defaultTargetPath={currentJob.sourcePath ? `${currentJob.sourcePath}_Restored` : 'D:\\Restore_Sandbox'}
+        realFiles={currentJob.realFiles}
+        contextLabel="designer"
+      />
+
+      {/* External Alert Channels (Discord/Slack/Telegram/Webhook, Memory-Only, v2.22.0) */}
+      {webhookConfig && onWebhookConfigChange && (
+        <WebhookNotificationCard
+          language={language ?? 'ko'}
+          config={webhookConfig}
+          onChange={onWebhookConfigChange}
         />
       )}
 

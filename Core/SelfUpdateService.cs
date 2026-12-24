@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 namespace RoboBackupStudio.Core
 {
     /// <summary>
-    /// [v2.20.11] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
+    /// [v2.23.4] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
     /// - 공식 GitHub HTTPS 엔드포인트 검증, 스트리밍 다운로드 + 진행률 보고
     /// - Windows PE 헤더('MZ') & SHA-256 무결성 해시 검증 및 SemVer 비교
     /// - Inno Setup 설치형(/SILENT 또는 마법사) 및 Portable 단일 EXE 자동 교체 + 롤백 복구 + 자동 재시작 지원

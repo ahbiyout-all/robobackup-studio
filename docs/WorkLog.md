@@ -4,11 +4,69 @@
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.21.0 (2026-12-18)
+- **최신 릴리즈 버전**: v2.23.4 (2026-12-24)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-24] - [v2.23.4] 자아성찰(Deep Audit) 결함 수정 · React/WPF UI 정합성 완성 & `docs/` 전면 최신화 (Dual Sync)
+- **React UI & 기능 동기화 (`RetentionPolicySubPanel.tsx`, `SnapshotRetentionPanel.tsx`, `AutoCleanup.tsx`)**: 무제한(`0`) 게이지 바 `100%` 오버라이드 UI 버그 수정(`25%`), Job Designer/Live Runner 보존 패널에 `maxSnapshots`/`maxAgeDays`·연령 배지·사유 레이블 반영 및 미사용 임포트 정리.
+- **C# WPF 모달 UX & 바인딩 수정 (`Core/RoboSnapshotRetentionService.cs`, `ViewModels/MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`)**: `ReasonsDisplay`·`AgeDaysLabel`·`IsRetentionModalEmpty`/`RetentionModalEmptyMessageText` 추가, GFS 요약 문자열 실시간 알림 및 `"무제한"`/`"Unlimited"` 다국어화 적용.
+- **회귀 테스트(`TS-55`), 스크립트 & 문서 현행화**: 복합 한도 우선순위·빈 필터·디스플레이 속성 `TS-55` 테스트 추가, `push_github.bat` 및 `docs/` 전체 문서 `v2.23.4` 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.23.3] 자동정리 탭 전용 스냅샷 보존 정책 설정 서브 패널 추가 (Dual Sync)
+- **엔진 확장 (`src/utils/snapshotRetention.ts`, `Core/RoboSnapshotRetentionService.cs`)**: `maxSnapshots`(최대 스냅샷 수), `maxAgeDays`(최대 보존 일수), `ageDays` 및 결정론적 `referenceDate` 파라미터 추가; 보호 항목(`minKeepLatest`/미인식 폴더) 절대 보존 규칙 유지.
+- **전용 서브 패널 (`RetentionPolicySubPanel.tsx`, `AutoCleanup.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`)**: 최대 스냅샷 수 & 보존 일수 슬라이더/입력/프리셋/기본값 복원/접이식 GFS 버킷, `localStorage` 자동 저장 및 실시간 영향 미리보기 연동.
+- **다국어 & 테스트(`TS-53 ~ TS-54`)**: KO/EN 키 11종 동기화, TS/C# 단위 테스트 추가 및 전체 버전 `v2.23.3` 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.23.2] 자동정리 탭 타임머신 스냅샷 보존 정책 드라이런 미리보기 모달 추가 (Dual Sync)
+- **드라이런 미리보기 모달 (`RetentionDryRunModal.tsx`, `AutoCleanup.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`)**: Auto Cleanup 탭(웹 및 WPF Tab 4)에서 보존 한도 적용 전에 영구 삭제될 오래된 스냅샷을 KPI 카드·필터(`삭제 예정`/`보존됨`/`보호됨`/`전체`)·검색·CSV/JSON 내보내기·명시적 동의 게이트와 함께 미리 확인하는 모달 구현.
+- **필터·폴더 추출 엔진 (`src/utils/snapshotRetention.ts`, `Core/RoboSnapshotRetentionService.cs`)**: `filterRetentionDecisions` / `FilterDecisions` 및 로컬 보관소 하위 폴더 자동 집계 `extractSnapshotsFromFiles` 추가.
+- **다국어(`retention.modal_*` 15종) & 단위 테스트(`TS-51 ~ TS-52`)**: React/WPF KO-EN 동기화 및 TS·C# xUnit 테스트 확장, 전체 버전 `v2.23.2` 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.23.1] 자아성찰(Deep Audit) 결함 일괄 수정 · 안전 가드레일 강화 & `docs/` 전면 최신화 (Dual Sync)
+- **날짜·정렬·UTC 정합성 (`src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineRestoreService.cs`)**: JS 달력 이월 날짜(`2026-02-31`) 역검증 차단, 유효 타임스탬프 우선 내림차순 정렬 통일, `LastWriteTimeUtc` 통일 및 `RestorePlanItem` `INotifyPropertyChanged` 구현으로 개별 선택 변경 시 `/L` 드라이런 즉시 무효화 적용.
+- **경로·리파스 포인트·Excel UTF-8 BOM (`src/utils/snapshotRetention.ts`, `Core/RoboSnapshotRetentionService.cs`, `SnapshotRetentionPanel.tsx`, `MainViewModel.RestoreAndAlerts.cs`)**: UNC 서버 루트(`\\server`) 및 Windows 보호 폴더 차단, NTFS `ReparsePoint` 순회/삭제 차단, `fileCount` 시그니처 추적 및 CSV UTF-8 BOM(JSON 비-BOM) 출력 보강.
+- **UI·다국어·상태 동기화 (`TimeMachineRestoreWizard.tsx`, `SnapshotTreeCompareView.tsx`, `Core/LocalizationService.cs`, `MainWindow.xaml`)**: 중첩 `setState` 제거, 비교 뷰 스냅샷 목록 변경 자동 보정, `retention.*` 6종 KO/EN XAML 바인딩 완성 및 `ExecuteRetentionPruneFromVmAsync` 후처리 보강.
+- **회귀 테스트(`TS-49 ~ TS-50`) & `docs/`·버전 일괄 동기화**: TS 및 C# xUnit 테스트 확장, `docs/` 전체 문서 최신화 및 `v2.23.1` 버전 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.23.0] 스냅샷 보존 정책(GFS) & 안전 자동 정리 구현 (Dual Sync)
+- **보존 정책·정리 엔진 (`src/utils/snapshotRetention.ts`, `Core/RoboSnapshotRetentionService.cs`)**: `minKeepLatest >= 1`, 일간/주간(ISO-Week)/월간 GFS 버킷, `maxTotalSizeMb` 초과 시 보호 항목 제외 오래된 순 정리, 미인식 폴더 보호, 보관소 경로 이탈/루트 차단 및 수식 인젝션 방어 CSV/JSON 리포트 내보내기 구현.
+- **UI & WPF 통합 (`SnapshotRetentionPanel.tsx`, `TimeMachineRestoreWizard.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`, `i18n.ts`, `LocalizationService.cs`)**: 작업 설정(Tab 1)과 실시간 실행(Tab 2) 마법사 내부에 통합 배치, 드라이런 미리보기+명시적 동의 게이트·설정 변경 시 자동 무효화, KO/EN 다국어 동등성 반영.
+- **단위 테스트(`TS-45 ~ TS-48`) & `v2.23.0` 버전/문서 일괄 동기화**: `tests/snapshotRetention.test.ts` 및 `tests/RoboBackupStudio.Tests/SnapshotRetentionTests.cs` 추가 및 전체 파일 `v2.23.0` 동기화 완료.
+
+### [2026-12-24] - [v2.22.4] 이중 스냅샷 파일 트리 좌우 나란히(Side-by-Side) 비교 뷰 구현 (Dual Sync)
+- **트리 비교 엔진 (`src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineRestoreService.cs`)**: `buildSnapshotTreeDiff` / `filterVisibleTreeRows` 및 C# `BuildSnapshotTreeDiff` / `CompareSnapshotFoldersAsync` 구현(폴더 상태 롤업, 용량 변화량, 경로 이탈 차단).
+- **UI & WPF 동기화 (`SnapshotTreeCompareView.tsx`, `TimeMachineRestoreWizard.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`, `i18n.ts`, `LocalizationService.cs`)**: A/B 선택·교대, 동기화된 3열 트리 그리드, 필터/검색/접기/펼치기, B 시점 즉시 복원 연계 및 WPF Tab 1/Tab 2 동시 반영.
+- **단위 테스트(`TS-43 ~ TS-44`) & `v2.22.4` 버전/문서 일괄 동기화**: TS 및 C# xUnit 테스트 확장과 전체 프로젝트 버전 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.22.3] 타임머신 스냅샷 브라우저 진입 애니메이션 & 파일 차이 하이라이트 배지 강화 (Dual Sync)
+- **애니메이션 & 모션 접근성 (`src/index.css`, `TimeMachineRestoreWizard.tsx`, `MainWindow.xaml`)**: 컴포지터 전용 진입 키프레임(`.tm-panel-enter`, `.tm-step-enter`, `.tm-card-enter`, `.tm-row-enter`, `.tm-badge-enter`, `.tm-stagger-0~7`)과 `prefers-reduced-motion` 대응, WPF `Loaded` `CubicEase` 페이드·슬라이드 트리거를 양쪽 탭에 적용.
+- **차이 하이라이트 배지 (`src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineRestoreService.cs`)**: `formatRestoreSizeDelta` / `FormatSizeDelta`, 스냅샷별 변경 요약 배지, 아이콘+텍스트 상태 배지, `.bak` 보호 표시 및 `RestorePlanItem` 색상/글리프 속성 동기화.
+- **단위 테스트(`TS-42`) & `v2.22.3` 버전/문서 일괄 동기화**: TS 및 C# xUnit 테스트 확장과 전체 프로젝트 버전 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.22.2] 안전 복원 마법사 `/L` 드라이런 검증 & 5-비트 종료코드 비트마스크 커밋 게이트 (Dual Sync)
+- **코어 엔진 (`src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineRestoreService.cs`)**: `/L` 강제 `robocopy.exe` CLI 생성, `analyzeRobocopyExitCodeBitmask` 5-비트 분해, `evaluateRestoreDryRunSimulation` / `VerifyRestoreDryRunAsync` / `CanCommitRestore` 커밋 게이트 구현.
+- **UI & WPF 동기화 (`TimeMachineRestoreWizard.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`, `i18n.ts`, `LocalizationService.cs`)**: `/L` 명령어 미리보기·복사, 시나리오 테스트, 5-비트 시각화 카드, 검증 통과 전 Commit 잠금 및 입력 변경 시 자동 무효화 적용(Tab 1 & Tab 2 동시 반영).
+- **단위 테스트(`TS-39 ~ TS-41`) & `v2.22.2` 버전/문서 동기화**: TS 및 C# xUnit 테스트 확장과 전체 프로젝트 버전 일괄 동기화 완료.
+
+### [2026-12-24] - [v2.22.1] 타임머신 스냅샷 브라우저 & 안전 복원 마법사 Job Designer / Live Runner 통합 구현 (Dual Sync)
+- **전용 마법사 UI (`src/components/TimeMachineRestoreWizard.tsx`, `src/utils/snapshotRestore.ts`)**: 3단계 스냅샷 선택→차이 비교/필터/검색/빠른 선택→안전 확인/진행률/요약 카드 구현, `realFiles` 연동 및 `onRestoreLog` 콜백 지원.
+- **양 탭 통합 배치 (`JobDesigner.tsx`, `LiveRunner.tsx`, `MainWindow.xaml` Tab 1 & Tab 2, `MainViewModel.RestoreAndAlerts.cs`)**: React 및 C# WPF 양쪽 모두 작업 설정·실시간 실행 탭에 동시 배치하고 WPF 누락 다국어 키(`Core/LocalizationService.cs`) 및 검색/빠른 선택 커맨드를 보강.
+- **단위 테스트(`TS-38`) & `v2.22.1` 버전·문서 동기화**: 필터링·선택 용량 집계 테스트 추가 및 전체 버전 동기화 완료.
+
+### [2026-12-24] - [v2.22.0] 타임머신 스냅샷 안전 복원 · 메모리 전용 외부 알림 · 실패 작업 원클릭 재실행 (Dual Sync)
+- **스냅샷 복원 엔진 (`src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineRestoreService.cs`)**: `yyyy-MM-dd_HHmmss` 타임스탬프 파싱/최신순 정렬, 경로 이탈·드라이브 루트·자기덮어쓰기 차단, `신규`/`덮어쓰기`/`동일` 차이 분석 및 선택적 `.bak_yyyyMMdd_HHmmss` 백업 생성 구현.
+- **외부 알림 엔진 (`src/utils/webhookNotifier.ts`, `Core/WebhookNotificationService.cs`)**: Discord/Slack/Telegram/Generic HTTPS 웹훅 4종, `both`(기본)/`failure_only` 정책 및 테스트 전송 지원, 메모리 전용 시크릿 관리·마스킹·비HTTPS/로컬호스트 차단 적용.
+- **UI 통합 & 재실행 (`SnapshotRestoreAndWebhookPanel.tsx`, `ProfileQueuePanel.tsx`, `JobDesigner.tsx`, `LiveRunner.tsx`, `App.tsx`, `MainViewModel.RestoreAndAlerts.cs`, `MainWindow.xaml`)**: 별도 탭 없이 작업 설정/실행 화면에 접이식 카드 및 `실패 작업만 재실행` 버튼 통합 배치, KO/EN 번역 키 동시 반영.
+- **단위 테스트(`TS-32 ~ TS-37`) & `v2.22.0` 버전/문서 일괄 동기화**: `tests/restoreWebhook.test.ts` 및 `tests/RoboBackupStudio.Tests/RestoreAndWebhookTests.cs` 추가 및 전체 파일 `v2.22.0` 동기화.
+
+### [2026-12-23] - [v2.21.1] 자아성찰(Deep Audit) · 프로필/큐/보안/다국어 결함 수정 & `docs/` 전면 최신화
+- **C# WPF 결함 수정 (`ViewModels/MainViewModel.ProfilesAndLanguage.cs`, `MainWindow.xaml`)**: 메모리 전용 `_sessionNasPasswords` 도입으로 프로필 전환 시 비밀번호 교차 누출/유실 차단, `RunProfileQueueAsync` 사전 `BackupSafetyValidator.ValidatePaths` 무인 차단 및 `SummaryReport == null` 거짓 성공 방지, `ui_prefs.json` 언어 저장·복원, `KO/EN` 활성 버튼 `DataTrigger` 표시, `QueueEnabled` `TwoWay` 바인딩 및 `Dispatcher` null 가드 보강.
+- **검증·보안 강화 (`Core/RoboProfileQueueService.cs`, `src/utils/profileQueue.ts`, `src/App.tsx`)**: `00:00~23:59` 시각 검증·빈도 허용 목록·플래그 클램핑 및 `__proto__` 등 오염 키 차단, `excludeFiles`/`excludeDirs` 비배열 방어, 웹 큐 동일/자기포함 경로 차단 추가.
+- **스크립트·다국어 정정 (`build.ps1`, `src/utils/i18n.ts`, `Core/LocalizationService.cs`, `ProfileQueuePanel.tsx`)**: `build.ps1` 구 블로그 주소(`ahbiyoutvibe.blogspot.com`) 및 구 기본 버전(`v2.21.1`) 정정, `queue.stop` 번역 키 동기화.
+- **회귀 테스트(`TS-31`) & `v2.21.1` 문서/버전 일괄 동기화**: TS(`profileQueue.i18n.test.ts`)·C# xUnit(`ProfileQueueAndLocalizationTests.cs`) 테스트 확장 및 전체 메타데이터·`docs/` 동기화.
 
 ### [2026-12-18] - [v2.21.0] 다중 백업 프로필 · 오류 건너뛰기 순차 큐 · JSON 내보내기/가져오기 · KO/EN 다국어 전환 (Dual Sync)
 - **코어 엔진 (`src/utils/profileQueue.ts`, `Core/RoboProfileQueueService.cs`)**: 프로필 추가/복제/삭제 가드/순서변경, 비밀번호 자동 제외 JSON 내보내기 및 검증 기반 병합/교체 가져오기, 작업별 NAS 인증·스케줄 독립 보관, `continue-on-error` 순차 실행 및 요약 보고서 구현.

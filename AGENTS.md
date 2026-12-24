@@ -28,5 +28,5 @@
 ## 📌 3. 개발자 및 프로젝트 정보
 
 - **개발자**: AhBiYout
-- **블로그**: ahbivibelog.blogspot.com
+- **블로그**: ahbiyoutvibe.blogspot.com
 - **프로젝트 명**: RoboBackup Studio - High Performance Robocopy GUI & C# WPF Generator

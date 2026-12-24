@@ -1,6 +1,6 @@
 # RoboBackup Studio 순수 창작 코어 DLL & 안전성·보안 엔진 아키텍처 기술 명세서
 
-> **문서 버전**: v2.21.0  
+> **문서 버전**: v2.23.4  
 > **작성자 / 총괄 개발**: AhBiYout (블로그: [ahbiyoutvibe.blogspot.com](https://ahbiyoutvibe.blogspot.com/) | GitHub: [github.com/AhBiYout-all](https://github.com/AhBiYout-all))  
 > **네임스페이스**: `RoboBackupStudio.Core`  
 > **대상 플랫폼**: Windows 10 / 11 / Windows Server 2016~2025 (x64 / ARM64, .NET 8.0 `net8.0-windows`)
@@ -27,12 +27,17 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 │    ├─ C# WPF MVVM Presentation (MainWindow.xaml / MainViewModel.cs)              │
 │    └─ React 19 TypeScript Preview Studio (CoreDllStudio.tsx / App.tsx)            │
 ├───────────────────────────────────────────────────────────────────────────────────┤
-│  [안전·탐색 및 셀프 업데이트 코어 엔진 (Safety, Discovery & Update - v2.20.0~10)] │
-│    ├─ RobocopyCommandBuilder.cs    : 중앙 명령줄 빌더, 후행 \ 보호 & 셸 이스케이프     │
-│    ├─ BackupSafetyValidator.cs     : 경로 가드레일(루트/시스템/재귀) & /L 드라이런    │
-│    ├─ RobocopyExitCodeAnalyzer.cs  : 5-비트 종료코드 분해, 음수(-1) 차단 & 권장 조치  │
-│    ├─ NasDiscoveryService.cs       : LAN SMB/445·WS-Discovery·NetShareEnum NAS 탐지 │
-│    └─ SelfUpdateService.cs         : 사용자 확인형 GitHub SHA-256·MZ 검증 셀프업데이트│
+│  [안전·탐색·업데이트 & 타임머신/큐/알림 코어 엔진 (v2.20.0~v2.23.4)]              │
+│    ├─ RobocopyCommandBuilder.cs      : 중앙 명령줄 빌더, 후행 \ 보호 & 셸 이스케이프  │
+│    ├─ BackupSafetyValidator.cs       : 경로 가드레일(루트/시스템/재귀) & /L 드라이런  │
+│    ├─ RobocopyExitCodeAnalyzer.cs    : 5-비트 종료코드 분해, 음수(-1) 차단 & 권장 조치│
+│    ├─ NasDiscoveryService.cs         : LAN SMB/445·WS-Discovery·NetShareEnum NAS 탐지│
+│    ├─ SelfUpdateService.cs           : 사용자 확인형 GitHub SHA-256·MZ 셀프업데이트  │
+│    ├─ RoboProfileQueueService.cs     : 다중 프로필·비밀번호 제외 JSON·순차 큐 실행   │
+│    ├─ LocalizationService.cs         : KO/EN 다국어 사전 및 정규화 엔진              │
+│    ├─ RoboTimeMachineRestoreService.cs: 스냅샷 복원·/L 비트마스크 게이트·A⇄B 트리 비교│
+│    ├─ RoboSnapshotRetentionService.cs: GFS 보존 정책·리파스 포인트 차단·안전 자동 정리│
+│    └─ WebhookNotificationService.cs  : 메모리 전용 시크릿 및 HTTPS 외부 웹훅 알림    │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  [6대 순수 창작 코어 DLL 엔진 (RoboBackupStudio.Core)]                               │
 │    ├─ [1] RoboDiffEngine.cs        : 초고속 파일 차이 사전 분석 & 바이트 예측 프리플라이트    │
@@ -110,7 +115,7 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 
 ---
 
-## 📌 3. 안전·보안·탐색 및 셀프 업데이트 코어 엔진 (v2.20.0~v2.21.0)
+## 📌 3. 안전·보안·탐색·업데이트 & 타임머신/큐/알림 코어 엔진 (v2.20.0~v2.23.4)
 
 1. **`RobocopyCommandBuilder.cs`**:
    - UI(`UpdateCommand`)와 실행(`RunRobocopyAsync`), 시뮬레이션(`/L`), 배치 내보내기 전체가 동일한 중앙 명령 생성 로직을 공유합니다.
@@ -122,9 +127,18 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
    - `0~7` 정상 완료와 `-1`(강제 중지/오류) 및 `8+` 오류를 5-비트 플래그(`1`, `2`, `4`, `8`, `16`)로 분해하여 `SystemTrayNotifier`와 요약 HUD 모두 일관된 진단 결과를 제공합니다(`RawExitCode` 속성 및 24시간 이상 `(int)elapsed.TotalHours` 포맷 지원).
 4. **`NasDiscoveryService.cs` (`v2.20.6~v2.20.9`)**:
    - `WNetGetConnection`(`mpr.dll`), 활성 `net use` 세션, `cmdkey /list`, WS-Discovery UDP(`239.255.255.250:3702`, `CancellationTokenSource` 타임아웃 적용), ARP + 물리/기본 게이트웨이 어댑터 우선순위 기반 상위 3개 `/24` 서브넷 TCP 포트 `445` 병렬 스캔으로 LAN 내 NAS 장비를 자동 탐지합니다. Win32 `NetShareEnum`(`netapi32.dll`, `IPC$` 사전 인증 및 `net view` 폴백 포함)으로 정확한 `\\Host\Share` 목록을 반환하며, 메인 화면과 이지 마법사 모두 **계정 입력 → 자동 탐색/연결 → NAS 대상 지정 → PC 원본 확인** 순으로 진입합니다.
-5. **`SelfUpdateService.cs` (`v2.21.0`)**:
+5. **`SelfUpdateService.cs` (`v2.20.10~v2.23.4`)**:
    - GitHub Releases `assets`에서 설치형(`SetupInstaller`) 또는 포터블(`PortableExecutable`) 바이너리를 실행 환경에 맞게 자동 선별하고 `github.com`/`githubusercontent.com` HTTPS 리다이렉트만 허용합니다.
    - 1차 사용자 확인 후 스트리밍 다운로드·Windows PE(`MZ`) 헤더·`SHA-256` 해시 검증을 완료하며, 2차 최종 사용자 확인 시 `RequestGracefulShutdown`으로 트레이 최소화 가드를 우회 종료한 뒤 `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd` 스크립트가 `/SILENT` Inno Setup 설치 또는 `.bak` 롤백 보호 포터블 교체·자동 재실행을 수행합니다.
+6. **`RoboProfileQueueService.cs` & `LocalizationService.cs` (`v2.21.0~v2.23.4`)**:
+   - 다중 백업 프로필 관리(마지막 프로필 삭제 차단, 순서 이동), 평문 NAS 비밀번호를 제외한 JSON 내보내기/검증 기반 가져오기(`00:00~23:59` 시각·범위 클램핑·오염 키 차단) 및 `continue-on-error` 순차 큐 실행 엔진을 제공합니다.
+   - `LocalizationService`는 KO/EN 전체 UI 및 Core 상태 메시지 키(`retention.*`, `restore.*`, `webhook.*`, `queue.*`)를 관리하고 `en-US`·`ko-KR` 등 로케일 코드를 안전 정규화합니다.
+7. **`RoboTimeMachineRestoreService.cs` (`v2.22.0~v2.23.4`)**:
+   - `yyyy-MM-dd_HHmmss` 스냅샷의 역검증 파싱(달력 이월 차단) 및 유효 타임스탬프 우선 정렬, `LastWriteTimeUtc` 기반 파일 차이 분석(`RestorePlanItem` `INotifyPropertyChanged`), `/L` 드라이런 + 5-비트 비트마스크 커밋 게이트(`CanCommitRestore`), 선택적 `.bak_*` 자동 보존 복원 및 계층형 이중 스냅샷 트리 비교(`BuildSnapshotTreeDiff` / `CompareSnapshotFoldersAsync`)를 수행합니다.
+8. **`RoboSnapshotRetentionService.cs` (`v2.23.0~v2.23.4`)**:
+   - `minKeepLatest >= 1`·일간/주간(ISO-Week)/월간 GFS 보존, `MaxAgeDays`(최대 보존 일수), `MaxSnapshots`(최대 스냅샷 수), `MaxTotalSizeMb`(최대 용량 예산) 복합 평가를 수행하며, `FilterDecisions` 필터·검색, 가독성 사유/연령 라벨(`ReasonsDisplay`, `AgeDaysLabel`), 미인식 폴더 보호, 드라이브 루트·경로 이탈·공유 없는 UNC 서버 루트·Windows 시스템 루트 및 NTFS `ReparsePoint` 순회/삭제 차단, 명시적 동의 확인 게이트, 수식 인젝션 방어 UTF-8 BOM CSV 및 JSON 리포트 내보내기를 제공합니다.
+9. **`WebhookNotificationService.cs` (`v2.22.0~v2.23.4`)**:
+   - Discord, Slack, Telegram, Generic HTTPS 4종 채널을 지원하며, 비HTTPS·`localhost`·자격증명 포함 URL 차단, `both`/`failure_only`/테스트 발송 정책 및 디스크에 웹훅 URL/토큰 평문을 남기지 않는 메모리 전용 시크릿 관리·마스킹을 강제합니다.
 
 ---
 
@@ -133,6 +147,6 @@ RoboBackup Studio는 Windows 표준 CLI인 `Robocopy.exe`의 막강한 전송 �
 1. **최소 외부 종속성 (BCL 중심 설계)**:
    - .NET 8.0 (`net8.0-windows`) 표준 BCL, Windows Native Win32 P/Invoke 및 공식 `System.ServiceProcess.ServiceController` 패키지만 사용하여 빌드 호환성을 보장합니다.
 2. **`build.bat` 자동 빌드 지원**:
-   - `build.bat` 실행 시 `docs/PATCH_NOTES.md` 최신 버전을 자동 파싱하여 단일 실행 파일(`publish/RoboBackupStudio_v2.21.0_Portable.exe`), 언팩 앱(`publish/app/`), Inno Setup 설치 패키지(`publish/RoboBackupStudio_v2.21.0_Setup.exe`)를 빌드합니다.
+   - `build.bat` 실행 시 `docs/PATCH_NOTES.md` 최신 버전을 자동 파싱하여 단일 실행 파일(`publish/RoboBackupStudio_v2.23.4_Portable.exe`), 언팩 앱(`publish/app/`), Inno Setup 설치 패키지(`publish/RoboBackupStudio_v2.23.4_Setup.exe`)를 빌드합니다.
 3. **최소 실행 권한**:
    - VSS 스냅샷 생성(`RoboVssProvider`), 방화벽 등록(`netsh`), 작업 스케줄러(`schtasks`) 및 NTFS 하드링크(`RoboTimeMachine`) 구동 시 관리자 권한(UAC 승인)이 권장되며 `app.manifest`에 `<requestedExecutionLevel level="requireAdministrator" />`로 선언되어 있습니다.

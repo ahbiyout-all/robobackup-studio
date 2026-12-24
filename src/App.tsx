@@ -27,6 +27,14 @@ import {
   sanitizeNasAuthForStorage,
   serializeJobToStoredProfile,
 } from './utils/profileQueue';
+import {
+  WebhookNotificationConfig,
+  createEmptyWebhookConfig,
+  getFailedProfileIds,
+  maskSecret,
+  resolveWebhookEndpoint,
+  shouldSendWebhook,
+} from './utils/webhookNotifier';
 
 const AUTO_SAVE_ENABLED_KEY = 'robobackup_autosave_enabled';
 const AUTO_SAVE_PROFILE_KEY = 'robobackup_profile_autosave';
@@ -165,7 +173,7 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
   if (!autoSaveEnabled) return fallback;
 
   try {
-    // 1. Prefer v2.21.0 multi-profile storage
+    // 1. Prefer v2.23.4 multi-profile storage
     const multiRaw = localStorage.getItem(PROFILES_STORAGE_KEY);
     if (multiRaw) {
       const parsed = JSON.parse(multiRaw);
@@ -291,6 +299,11 @@ export default function App() {
   const [queueItemResults, setQueueItemResults] = useState<QueueItemResult[]>([]);
   const [queueSummary, setQueueSummary] = useState<QueueExecutionSummary | null>(null);
   const abortQueueRef = useRef<boolean>(false);
+
+  // Memory-only external alert settings (NEVER persisted to localStorage or JSON)
+  const [webhookConfig, setWebhookConfig] = useState<WebhookNotificationConfig>(() =>
+    createEmptyWebhookConfig()
+  );
 
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(initialHydration.savedAtLabel);
   const [isAutoSaveDirty, setIsAutoSaveDirty] = useState<boolean>(false);
@@ -549,77 +562,123 @@ export default function App() {
     [profiles, language, showToast]
   );
 
-  const handleRunQueue = useCallback(async () => {
-    const queueSet = new Set(queueSelectedIds);
-    const selectedProfiles = profiles.filter((p) => queueSet.has(p.id));
-    if (selectedProfiles.length === 0) {
+  const handleRunQueue = useCallback(
+    async (overrideProfileIds?: string[]) => {
+      const targetIds = overrideProfileIds ?? queueSelectedIds;
+      const queueSet = new Set(targetIds);
+      const selectedProfiles = profiles.filter((p) => queueSet.has(p.id));
+      if (selectedProfiles.length === 0) {
+        showToast(t(language, 'profile.empty_queue_warn'));
+        return;
+      }
+
+      abortQueueRef.current = false;
+      setQueueSummary(null);
+      setIsQueueRunning(true);
+      setActiveTab('runner');
+
+      const summary = await executeSequentialQueue(
+        selectedProfiles,
+        async (profile) => {
+          setActiveProfileId(profile.id);
+          await new Promise((r) => window.setTimeout(r, 420));
+
+          // Realistic validation: empty, identical, or self-nested paths fail cleanly and skip to the next job
+          const normSrc = profile.sourcePath.trim().replace(/[\\/]+$/g, '').toLowerCase();
+          const normDst = profile.targetPath.trim().replace(/[\\/]+$/g, '').toLowerCase();
+          if (!normSrc || !normDst) {
+            return {
+              success: false,
+              exitCode: 16,
+              copiedFiles: 0,
+              errorMessage:
+                language === 'en'
+                  ? 'Source or target path is empty (skipped to next profile).'
+                  : '원본 또는 대상 경로가 비어 있습니다 (다음 프로필로 건너뜀).',
+            };
+          }
+          if (normSrc === normDst || normDst.startsWith(normSrc + '\\') || normDst.startsWith(normSrc + '/')) {
+            return {
+              success: false,
+              exitCode: 16,
+              copiedFiles: 0,
+              errorMessage:
+                language === 'en'
+                  ? 'Target path equals or is inside source path (skipped safely).'
+                  : '대상 경로가 원본과 동일하거나 하위 경로입니다 (안전 건너뜀).',
+            };
+          }
+
+          const simFiles = profile.realFiles?.length ? profile.realFiles.length : Math.max(12, Math.min(85, profile.name.length * 4));
+          const timestamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+          setProfiles((prev) =>
+            prev.map((p) =>
+              p.id === profile.id
+                ? {
+                    ...p,
+                    lastRun: new Date().toISOString(),
+                    lastRunStatus: 'success',
+                    status: 'completed',
+                    copiedFiles: simFiles,
+                    totalFiles: simFiles,
+                    progressPercent: 100,
+                    logEntries: [
+                      ...p.logEntries,
+                      {
+                        id: `q-${Date.now()}-${profile.id}`,
+                        timestamp,
+                        level: 'SUCCESS',
+                        message: `[Queue] ${profile.name}: ${profile.sourcePath} → ${profile.targetPath} (${simFiles} files, Exit 1)`,
+                      },
+                    ],
+                  }
+                : p
+            )
+          );
+          return { success: true, exitCode: 1, copiedFiles: simFiles };
+        },
+        {
+          continueOnError: true,
+          onProgress: (results) => setQueueItemResults(results),
+          shouldAbort: () => abortQueueRef.current,
+        }
+      );
+
+      setQueueSummary(summary);
+      setIsQueueRunning(false);
+
+      const alertEvent = {
+        title: summary.failed === 0 && summary.skipped === 0 ? 'Queue Completed' : 'Queue Completed with Issues',
+        success: summary.failed === 0 && summary.skipped === 0,
+        jobName: `Queue (${summary.total})`,
+        summaryText: `Total ${summary.total}, OK ${summary.succeeded}, Failed ${summary.failed}, Skipped ${summary.skipped}`,
+      };
+      const endpoint = resolveWebhookEndpoint(webhookConfig);
+      if (shouldSendWebhook(webhookConfig, alertEvent) && endpoint) {
+        const masked =
+          webhookConfig.provider === 'telegram'
+            ? maskSecret(webhookConfig.telegramBotToken)
+            : maskSecret(webhookConfig.webhookUrl);
+        showToast(
+          language === 'en'
+            ? `${t(language, 'queue.completed_toast')} (Webhook ready: ${masked})`
+            : `${t(language, 'queue.completed_toast')} (알림 채널 검증됨: ${masked})`
+        );
+      } else {
+        showToast(t(language, 'queue.completed_toast'));
+      }
+    },
+    [profiles, queueSelectedIds, language, showToast, webhookConfig]
+  );
+
+  const handleRetryFailedQueue = useCallback(() => {
+    const failedIds = getFailedProfileIds(queueItemResults);
+    if (failedIds.length === 0) {
       showToast(t(language, 'profile.empty_queue_warn'));
       return;
     }
-
-    abortQueueRef.current = false;
-    setQueueSummary(null);
-    setIsQueueRunning(true);
-    setActiveTab('runner');
-
-    const summary = await executeSequentialQueue(
-      selectedProfiles,
-      async (profile) => {
-        setActiveProfileId(profile.id);
-        await new Promise((r) => window.setTimeout(r, 420));
-
-        // Realistic validation: empty paths fail cleanly and queue skips to the next job
-        if (!profile.sourcePath.trim() || !profile.targetPath.trim()) {
-          return {
-            success: false,
-            exitCode: 16,
-            copiedFiles: 0,
-            errorMessage:
-              language === 'en'
-                ? 'Source or target path is empty (skipped to next profile).'
-                : '원본 또는 대상 경로가 비어 있습니다 (다음 프로필로 건너뜀).',
-          };
-        }
-
-        const simFiles = profile.realFiles?.length ? profile.realFiles.length : Math.max(12, Math.min(85, profile.name.length * 4));
-        const timestamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
-        setProfiles((prev) =>
-          prev.map((p) =>
-            p.id === profile.id
-              ? {
-                  ...p,
-                  lastRun: new Date().toISOString(),
-                  lastRunStatus: 'success',
-                  status: 'completed',
-                  copiedFiles: simFiles,
-                  totalFiles: simFiles,
-                  progressPercent: 100,
-                  logEntries: [
-                    ...p.logEntries,
-                    {
-                      id: `q-${Date.now()}-${profile.id}`,
-                      timestamp,
-                      level: 'SUCCESS',
-                      message: `[Queue] ${profile.name}: ${profile.sourcePath} → ${profile.targetPath} (${simFiles} files, Exit 1)`,
-                    },
-                  ],
-                }
-              : p
-          )
-        );
-        return { success: true, exitCode: 1, copiedFiles: simFiles };
-      },
-      {
-        continueOnError: true,
-        onProgress: (results) => setQueueItemResults(results),
-        shouldAbort: () => abortQueueRef.current,
-      }
-    );
-
-    setQueueSummary(summary);
-    setIsQueueRunning(false);
-    showToast(t(language, 'queue.completed_toast'));
-  }, [profiles, queueSelectedIds, language, showToast]);
+    void handleRunQueue(failedIds);
+  }, [queueItemResults, handleRunQueue, showToast]);
 
   const handleStopQueue = useCallback(() => {
     abortQueueRef.current = true;
@@ -678,8 +737,10 @@ export default function App() {
             onClearAllQueue={handleClearAllQueue}
             onExportProfilesJson={handleExportProfilesJson}
             onImportProfilesJson={handleImportProfilesJson}
-            onRunQueue={handleRunQueue}
+            onRunQueue={() => void handleRunQueue()}
             isQueueRunning={isQueueRunning}
+            webhookConfig={webhookConfig}
+            onWebhookConfigChange={setWebhookConfig}
           />
         )}
 
@@ -696,6 +757,7 @@ export default function App() {
               setQueueItemResults([]);
               setQueueSummary(null);
             }}
+            onRetryFailed={handleRetryFailedQueue}
           />
         )}
 
@@ -713,7 +775,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'cleanup' && <AutoCleanup currentJob={currentJob} />}
+        {activeTab === 'cleanup' && <AutoCleanup currentJob={currentJob} language={language} />}
 
         {activeTab === 'core_dlls' && (
           <CoreDllStudio 
@@ -762,7 +824,7 @@ export default function App() {
             </a>
           </div>
           <div className="flex items-center space-x-3 shrink-0">
-            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.21.0</span>
+            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.23.4</span>
           </div>
         </div>
       </footer>
