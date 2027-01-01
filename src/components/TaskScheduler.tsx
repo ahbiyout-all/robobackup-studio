@@ -29,7 +29,15 @@ import {
   Info
 } from 'lucide-react';
 import { BackupJob, ScheduleConfig, RegisteredTaskItem } from '../types';
-import { generateSchtasksCommand, generateTaskSchedulerXml, buildRobocopyCommand, calculateNextScheduleRun, resolveScheduleTaskName, escapeBatchEcho } from '../utils/robocopy';
+import { generateSchtasksCommand, generateTaskSchedulerXml, buildRobocopyCommand, calculateNextScheduleRun, resolveScheduleTaskName, escapeBatchEcho, escapeBatchCommandLine } from '../utils/robocopy';
+import {
+  AUTOMATION_POLICY_STORAGE_KEY,
+  GLOBAL_POLICY_CHANGED_EVENT,
+  GlobalAutomationPolicy,
+  loadGlobalAutomationPolicy,
+  resolveScheduledTaskAction,
+  saveGlobalAutomationPolicy,
+} from '../utils/operationsHub';
 
 interface TaskSchedulerProps {
   currentJob: BackupJob;
@@ -76,13 +84,14 @@ const SAMPLE_REGISTERED_TASKS: RegisteredTaskItem[] = [
 export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCurrentJob }) => {
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [copiedXml, setCopiedXml] = useState(false);
-  const [activeTab, setActiveTab] = useState<'schtasks' | 'xml' | 'bat' | 'raw_log'>('schtasks');
-  const [executionMode, setExecutionMode] = useState<'portable' | 'windows_service'>('portable');
-  const [isServiceAutoVssEnabled, setIsServiceAutoVssEnabled] = useState(false);
-  const [serviceStatus, setServiceStatus] = useState<'running' | 'stopped' | 'not_installed'>('stopped');
-  const [isFirewallRegistered, setIsFirewallRegistered] = useState(true);
-  const firewallRuleBaseName = 'RoboBackup Studio v2.23.4';
+  const [activeTab, setActiveTab] = useState<'schtasks' | 'xml' | 'bat'>('schtasks');
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
+
+  // Real-Time Folder Watch (RoboSyncWatch, v2.27.4)
+  const [watchFolderPath, setWatchFolderPath] = useState(currentJob.sourcePath || 'C:\\Users\\Public\\Documents');
+  const [watchDebounceSec, setWatchDebounceSec] = useState(5);
+  const [isWatchRunning, setIsWatchRunning] = useState(false);
+  const [watchLogs, setWatchLogs] = useState<string[]>([]);
 
   // System Tray & Background Notification States (v2.17.0)
   const [isMinimizeToTrayEnabled, setIsMinimizeToTrayEnabled] = useState(true);
@@ -90,6 +99,27 @@ export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCur
   const [isBackupTriggerNotifyEnabled, setIsBackupTriggerNotifyEnabled] = useState(true);
   const [isBackupCompleteNotifyEnabled, setIsBackupCompleteNotifyEnabled] = useState(true);
   const [isScheduledBackupNotifyEnabled, setIsScheduledBackupNotifyEnabled] = useState(true);
+  const [globalPolicy, setGlobalPolicy] = useState<GlobalAutomationPolicy>(() =>
+    loadGlobalAutomationPolicy()
+  );
+
+  useEffect(() => {
+    const syncPolicy = () => setGlobalPolicy(loadGlobalAutomationPolicy());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === AUTOMATION_POLICY_STORAGE_KEY) syncPolicy();
+    };
+    window.addEventListener(GLOBAL_POLICY_CHANGED_EVENT, syncPolicy);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(GLOBAL_POLICY_CHANGED_EVENT, syncPolicy);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const updateGlobalPolicy = (patch: Partial<GlobalAutomationPolicy>) => {
+    const saved = saveGlobalAutomationPolicy({ ...globalPolicy, ...patch });
+    setGlobalPolicy(saved);
+  };
 
   // Registered Tasks List & Selection States (Starts empty; only user registered tasks)
   const [registeredTasks, setRegisteredTasks] = useState<RegisteredTaskItem[]>(() => {
@@ -140,7 +170,20 @@ export const TaskScheduler: React.FC<TaskSchedulerProps> = ({ currentJob, setCur
     }));
   };
 
+  const taskNameForPreview = resolveScheduleTaskName(currentJob);
+  const resolvedAction = resolveScheduledTaskAction({
+    exePath: 'C:\\Program Files\\RoboBackupStudio\\RoboBackupStudio.exe',
+    exeExists: true,
+    profileName: currentJob.name || 'Default Backup',
+    fallbackBatPath: `%LOCALAPPDATA%\\RoboBackupStudio\\Tasks\\${taskNameForPreview}.bat`,
+    policy: globalPolicy,
+  });
   const schtasksCmd = generateSchtasksCommand(currentJob);
+  const cliSchtasksCmd = (() => {
+    const base = schtasksCmd;
+    const escapedTr = resolvedAction.commandLine.replace(/"/g, '\\"');
+    return base.replace(/\/tr\s+"(?:\\.|[^"])*"/i, () => `/tr "${escapedTr}"`);
+  })();
   const xmlContent = generateTaskSchedulerXml(currentJob);
   const robocopyCmd = buildRobocopyCommand(currentJob.sourcePath, currentJob.targetPath, currentJob.flags);
 
@@ -156,7 +199,7 @@ echo [INFO] Robocopy Source: ${escapeBatchEcho(currentJob.sourcePath)}
 echo [INFO] Robocopy Target: ${escapeBatchEcho(currentJob.targetPath)}
 echo.
 
-${robocopyCmd}
+${escapeBatchCommandLine(robocopyCmd)}
 
 set RC_EXIT=%ERRORLEVEL%
 echo.
@@ -170,7 +213,7 @@ exit /b %RC_EXIT%
 `;
 
   const copySchtasks = () => {
-    navigator.clipboard.writeText(schtasksCmd);
+    navigator.clipboard.writeText(cliSchtasksCmd);
     setCopiedCmd(true);
     setTimeout(() => setCopiedCmd(false), 2000);
   };
@@ -249,15 +292,15 @@ exit /b %RC_EXIT%
     }
 
     setSelectedTaskId(newTaskItem.id);
-    setStatusNotification(`Windows 작업 스케줄러에 '${taskName}' 작업이 성공적으로 등록되었습니다. 아래 목록에서 언제든 상세 내역을 확인할 수 있습니다.`);
+    setStatusNotification(`[웹 레이아웃 미리보기] '${taskName}' 항목이 화면 목록에 추가되었습니다. 실제 Windows 작업 스케줄러(schtasks.exe) 등록은 WPF 데스크탑 앱(.exe)에서 수행됩니다.`);
   };
 
-  // Run Selected Task Immediately
+  // Run Selected Task Immediately (UI Preview Demo)
   const handleRunTaskNow = (task: RegisteredTaskItem) => {
-    setStatusNotification(`작업 스케줄러 '${task.taskName}' 즉시 실행(/run) 명령을 전달했습니다. 백그라운드 프로세스로 정상 수행됩니다.`);
+    setStatusNotification(`[웹 레이아웃 미리보기] '${task.taskName}' 실행 상태 표시 데모입니다. 실제 /run 명령은 Windows WPF 앱(.exe)에서만 실행됩니다.`);
     
-    // Simulate runtime result (v2.17.8)
-    const isSuccess = Math.random() > 0.15; // 85% success rate for simulation
+    // UI preview status demo only (no real OS execution in browser)
+    const isSuccess = Math.random() > 0.15;
 
     setRegisteredTasks(prev => prev.map(t => {
       if (t.id === task.id) {
@@ -265,7 +308,7 @@ exit /b %RC_EXIT%
           ...t,
           status: 'Running',
           lastRunTime: new Date().toLocaleTimeString(),
-          lastResult: '실행 중...',
+          lastResult: '미리보기 실행 중...',
           hasError: false
         };
       }
@@ -278,7 +321,7 @@ exit /b %RC_EXIT%
           return { 
             ...t, 
             status: 'Ready',
-            lastResult: isSuccess ? '0 (성공 - 백업 정상 완료)' : '1 (오류 - 원본 폴더 접근 불가 또는 네트워크 끊김)',
+            lastResult: isSuccess ? '데모 0 (정상 완료 예시)' : '데모 1 (오류 표시 예시)',
             hasError: !isSuccess
           };
         }
@@ -286,8 +329,7 @@ exit /b %RC_EXIT%
       }));
       
       if (!isSuccess) {
-        // Notification for failure
-        setStatusNotification(`❌ 오류 발생: '${task.taskName}' 작업이 비정상 종료되었습니다. 상세 로그를 확인하십시오.`);
+        setStatusNotification(`[웹 레이아웃 미리보기] 오류 배지 표시 예시: '${task.taskName}' (실제 실행 아님)`);
       }
     }, 4000);
   };
@@ -353,254 +395,86 @@ exit /b %RC_EXIT%
         </div>
       </div>
 
-      {/* Windows Service Engine & Execution Mode Control Card (v2.0.0) */}
+      {/* Background Execution, Real-Time Folder Watch (RoboSyncWatch) & System Tray Card (v2.27.4) */}
       <div className="p-6 rounded-2xl bg-slate-900/90 border border-blue-500/40 shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div className="flex items-center space-x-3">
-            <span className="font-bold text-slate-100 flex items-center space-x-2 text-base">
-              <span className="text-blue-400">⚙️</span>
-              <span>Windows 백그라운드 서비스 엔진 &amp; 동작 모드 선택</span>
-            </span>
-            <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-              executionMode === 'windows_service' 
-                ? 'bg-blue-600/30 text-blue-400 border border-blue-500/30' 
-                : 'bg-emerald-600/30 text-emerald-400 border border-emerald-500/30'
-            }`}>
-              {executionMode === 'windows_service' ? '⚙️ Windows 서비스 모드' : '🚀 포터블 단독 모드'}
-            </span>
-          </div>
-
-          <button
-            onClick={() => {
-              const statusText = serviceStatus === 'running' ? '실행 중 (Running)' : serviceStatus === 'stopped' ? '중지됨 (Stopped)' : '미등록 (Not Installed)';
-              setStatusNotification(`Windows 서비스(RoboBackupService) 상태 확인 완료: ${statusText} (컴퓨터 재부팅 없이 즉시 등록/시작/중지가 반영됩니다.)`);
-            }}
-            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition-colors"
-          >
-            <span>🔄 서비스 상태 확인</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          
-          {/* Mode A: Portable */}
-          <div
-            onClick={() => setExecutionMode('portable')}
-            title="포터블 앱 모드: 별도 윈도우 서비스 설치 없이 GUI 앱 실행 중에 백그라운드 타이머 및 스케줄러로 작동합니다."
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              executionMode === 'portable'
-                ? 'bg-slate-800/80 border-blue-500 ring-1 ring-blue-500'
-                : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <input
-                type="radio"
-                name="execMode"
-                checked={executionMode === 'portable'}
-                onChange={() => setExecutionMode('portable')}
-                className="w-4 h-4 text-blue-600"
-              />
-              <span className="font-bold text-sm text-slate-100">🚀 포터블 앱 모드 (Portable Mode)</span>
-            </div>
-          </div>
-
-          {/* Mode B: Windows Service */}
-          <div
-            onClick={() => setExecutionMode('windows_service')}
-            title="윈도우 인스톨 서비스 모드: 윈도우 부팅 즉시 무인 백그라운드 서비스(RoboBackupService)로 가동되어 사용자 로그인 없이 백업을 자동 집행합니다."
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              executionMode === 'windows_service'
-                ? 'bg-slate-800/80 border-blue-500 ring-1 ring-blue-500'
-                : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <input
-                type="radio"
-                name="execMode"
-                checked={executionMode === 'windows_service'}
-                onChange={() => setExecutionMode('windows_service')}
-                className="w-4 h-4 text-blue-600"
-              />
-              <span className="font-bold text-sm text-blue-400">⚙️ 윈도우 인스톨 서비스 모드 (Windows Service)</span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Windows Service Control Action Bar */}
-        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center space-x-2">
-            <span className="font-bold text-slate-300">서비스 등록 상태:</span>
-            <span className={`font-bold ${
-              serviceStatus === 'running' 
-                ? 'text-emerald-400' 
-                : serviceStatus === 'stopped' 
-                ? 'text-amber-400' 
-                : 'text-slate-500'
-            }`}>
-              {serviceStatus === 'running' ? '🟢 실행 중 (Running)' : serviceStatus === 'stopped' ? '🟡 중지됨 (Stopped)' : '⚪ 미등록 (Not Installed)'}
-            </span>
-            <span className="text-slate-500 font-mono">(RoboBackupService)</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => { 
-                setServiceStatus('stopped'); 
-                setStatusNotification('RoboBackupService Windows 서비스가 성공적으로 등록 및 대기 상태로 전환되었습니다.'); 
-              }}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold transition-colors shadow-sm"
-            >
-              ⚙️ 서비스 등록
-            </button>
-            <button
-              onClick={() => { 
-                setServiceStatus('running'); 
-                setStatusNotification('RoboBackupService 무인 백그라운드 서비스가 가동 중입니다.'); 
-              }}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition-colors shadow-sm"
-            >
-              ▶️ 시작
-            </button>
-            <button
-              onClick={() => { 
-                setServiceStatus('stopped'); 
-                setStatusNotification('RoboBackupService 가 중지되었습니다.'); 
-              }}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold transition-colors shadow-sm"
-            >
-              ⏹️ 중지
-            </button>
-            <button
-              onClick={() => { 
-                setServiceStatus('not_installed'); 
-                setStatusNotification('RoboBackupService 가 시스템에서 안전하게 제거되었습니다.'); 
-              }}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition-colors shadow-sm"
-            >
-              🗑️ 삭제
-            </button>
-          </div>
-        </div>
-
-        <p className="text-[11px] text-slate-500">
-          💡 안내: 서비스 등록, 시작, 중지는 컴퓨터 재부팅 없이 즉시 적용됩니다. [🔄 서비스 상태 확인]을 누르면 실시간 상태 팝업을 확인할 수 있습니다.
-        </p>
-
-        {/* Windows Service Auto VSS Pre-flight & Cleanup Integration (v2.10.0) */}
-        <div className="p-4 rounded-xl bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950/40 border-2 border-indigo-500/50 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
-              <input
-                type="checkbox"
-                id="serviceAutoVss"
-                checked={isServiceAutoVssEnabled}
-                onChange={(e) => setIsServiceAutoVssEnabled(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700 focus:ring-blue-500 cursor-pointer"
-              />
-              <div>
-                <label htmlFor="serviceAutoVss" className="font-bold text-sm text-slate-100 flex flex-wrap items-center gap-2 cursor-pointer">
-                  <span>🛡️ Windows 서비스 실행 시 VSS 사전 스냅샷 자동 생성 (Auto VSS Pre-flight)</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                    잠긴 파일 100% 무결점 복제
-                  </span>
-                </label>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  서비스 무인 백업 집행 시 Robocopy 실행 직전 원본 볼륨의 VSS 섀도 복사본을 자동 생성(RoboVssProvider)하고, 복제 완료 후 스냅샷을 자동 정리하여 잠김 에러(File Lock)를 100% 방지합니다.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => {
-                  setStatusNotification('🧪 [VSS 사전 연동 점검 통과] 원본 드라이브(C:) 섀도 복사본 마운트 및 자동 해제 시뮬레이션 성공. 서비스 무인 가동 시 열려 있는 오피스/PST/DB 파일도 100% 무결점 복제됩니다.');
-                }}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                🧪 VSS 연동 테스트
-              </button>
-              <button
-                onClick={() => {
-                  setStatusNotification('📥 [서비스 큐 투입 완료] RoboBackup Windows 서비스 실행 큐(%ProgramData%\\RoboBackupStudio\\Queue)에 작업이 등록되었습니다. 서비스가 백그라운드에서 VSS 스냅샷을 자동 생성 후 무인 복제합니다.');
-                }}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white border border-blue-400/50 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer shadow-sm"
-              >
-                📥 서비스 큐 즉시 투입
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
-            <span className="text-slate-400">현재 적용 상태:</span>
-            <span className={`font-semibold ${isServiceAutoVssEnabled ? 'text-emerald-400' : 'text-slate-500'}`}>
-              {isServiceAutoVssEnabled ? '🟢 VSS 사전 스냅샷 + 자동 환수 파이프라인 활성화됨' : '⚪ VSS 미사용 (표준 파일 복제 모드)'}
-            </span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-400">지원 대상: Outlook(.pst), SQL(.mdf), 열린 엑셀/워드 문서, Hyper-V VHDX</span>
-          </div>
-        </div>
-
-        {/* Windows Defender Firewall Rule Integration with explicit Version Name (v2.11.1) */}
-        <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
+        <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/35 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-sm text-emerald-400 flex items-center gap-1.5">
-                  🛡️ Windows Defender 방화벽 예외 규칙 관리
+                <RefreshCw className={`w-4 h-4 text-emerald-400 ${isWatchRunning ? 'animate-spin' : ''}`} />
+                <span className="font-bold text-sm text-emerald-300">
+                  👁️ 실시간 폴더 변경 감시 &amp; 자동 동기화 (RoboSyncWatch)
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
-                  버전 정보 포함 앱 이름 자동 등록
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                  isWatchRunning
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}>
+                  {isWatchRunning ? '🟢 감시 가동 중' : '⚪ 대기 중'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
-                NAS(SMB 포트 445/139), 원격 공유 폴더 및 백그라운드 서비스의 원활한 통신을 위해 Windows 방화벽에 버전 정보가 명시된 앱 이름(<span className="text-blue-400 font-mono font-bold">"{firewallRuleBaseName}"</span>)으로 인바운드/아웃바운드 허용 규칙을 등록합니다.
+              <p className="text-xs text-slate-400 mt-1">
+                FileSystemWatcher 64KB 버퍼와 디바운스(Quiet Period) 큐로 임시파일(~$, .tmp) 노이즈를 걸러내고 변경 완료 후 안전하게 단일 Robocopy 세션을 실행합니다.
               </p>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
-                  setStatusNotification(`Windows Defender 방화벽 규칙 확인: [${firewallRuleBaseName}] 인바운드 및 아웃바운드 규칙이 ${isFirewallRegistered ? '정상 등록(허용)' : '미등록'} 상태입니다.`);
+                  const next = !isWatchRunning;
+                  setIsWatchRunning(next);
+                  const stamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+                  setWatchLogs((prev) => [
+                    `[${stamp}] ${next ? `감시 시작: ${watchFolderPath} (유예 ${watchDebounceSec}초)` : '감시 중지됨'}`,
+                    ...prev.slice(0, 19),
+                  ]);
+                  setStatusNotification(
+                    next
+                      ? `👁️ RoboSyncWatch 실시간 감시 시작 (${watchFolderPath}, 디바운스 ${watchDebounceSec}s)`
+                      : '⏹️ RoboSyncWatch 실시간 감시가 중지되었습니다.'
+                  );
                 }}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  isWatchRunning
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
               >
-                🔄 상태 확인
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFirewallRegistered(true);
-                  setStatusNotification(`🎉 Windows 방화벽에 버전 정보가 포함된 앱 규칙 [${firewallRuleBaseName}] 인바운드/아웃바운드가 등록되었습니다.`);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-950/50 transition flex items-center gap-1"
-              >
-                🛡️ 방화벽 등록
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFirewallRegistered(false);
-                  setStatusNotification(`🗑️ Windows 방화벽에서 [${firewallRuleBaseName}] 규칙이 삭제되었습니다.`);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-300 text-xs font-semibold border border-rose-800/60 transition flex items-center gap-1"
-              >
-                🗑️ 규칙 해제
+                {isWatchRunning ? '⏹️ 감시 중지' : '▶️ 실시간 감시 시작'}
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-800/80 text-[11px]">
-            <span className="text-slate-400">등록 대상 규칙 명칭:</span>
-            <span className="font-mono font-bold text-blue-400">{firewallRuleBaseName} (Inbound / Outbound)</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-400">방화벽 통과 상태:</span>
-            <span className={`font-bold ${isFirewallRegistered ? 'text-emerald-400' : 'text-slate-500'}`}>
-              {isFirewallRegistered ? `🟢 정상 등록됨 (${firewallRuleBaseName})` : '⚪ 미등록 (규칙 없음)'}
-            </span>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[11px] font-semibold text-slate-400">감시 대상 원본 폴더</label>
+              <input
+                type="text"
+                value={watchFolderPath}
+                onChange={(e) => setWatchFolderPath(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 font-mono text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-400">디바운스 유예 시간 (1~60초)</label>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={watchDebounceSec}
+                onChange={(e) => setWatchDebounceSec(Math.min(60, Math.max(1, Number(e.target.value) || 5)))}
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-xs"
+              />
+            </div>
           </div>
+
+          {watchLogs.length > 0 && (
+            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[11px] text-emerald-300 space-y-0.5 max-h-24 overflow-y-auto">
+              {watchLogs.map((log, i) => (
+                <div key={i}>{log}</div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* System Tray Background Execution & Balloon Notification Control Card (v2.17.0) */}
@@ -977,6 +851,25 @@ exit /b %RC_EXIT%
               />
             </label>
 
+            {/* Execution Engine Mode Toggle (v2.27.4) */}
+            <label className="flex items-start justify-between gap-2 p-3 rounded-xl bg-sky-950/35 border border-sky-500/35 hover:border-sky-400/60 cursor-pointer transition-colors">
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-sky-200 flex items-center space-x-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-sky-400" />
+                  <span>헤드리스 CLI 무인 모드로 등록 (기본)</span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  {resolvedAction.modeLabel} · 실행 파일 미감지 시 .bat 폴백
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={globalPolicy.useHeadlessCliDefault}
+                onChange={(e) => updateGlobalPolicy({ useHeadlessCliDefault: e.target.checked })}
+                className="mt-0.5 w-4 h-4 rounded text-sky-500 focus:ring-sky-400"
+              />
+            </label>
+
             {/* Action Register Button */}
             <button
               onClick={handleRegisterTask}
@@ -1069,11 +962,20 @@ exit /b %RC_EXIT%
 
           {activeTab === 'schtasks' ? (
             <div className="space-y-3">
-              <p className="text-xs text-slate-400">
-                윈도우 명령 프롬프트(CMD) 또는 PowerShell을 관리자 권한으로 열고 아래 명령어를 실행하면 예약 작업이 자동 등록됩니다.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p className="text-slate-400">
+                  윈도우 명령 프롬프트(CMD) 또는 PowerShell을 관리자 권한으로 열고 아래 명령어를 실행하면 예약 작업이 자동 등록됩니다.
+                </p>
+                <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300">
+                  {resolvedAction.modeLabel}
+                </span>
+              </div>
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-indigo-300 leading-relaxed overflow-x-auto select-all">
-                {schtasksCmd}
+                {cliSchtasksCmd}
+              </div>
+              <div className="text-[11px] text-slate-400 font-mono bg-slate-950/60 border border-slate-800/70 rounded-lg px-3 py-2 break-all">
+                <span className="text-sky-400 font-bold">/tr Action: </span>
+                {resolvedAction.commandLine}
               </div>
             </div>
           ) : activeTab === 'xml' ? (
@@ -1127,7 +1029,7 @@ exit /b %RC_EXIT%
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
-                setStatusNotification('Windows 작업 스케줄러(schtasks) 등록 상태를 실시간으로 새로고침했습니다.');
+                setStatusNotification('[웹 레이아웃 미리보기] 브라우저 저장 작업 목록을 새로고침했습니다. (실제 schtasks 조회는 Windows .exe에서 실행됩니다.)');
               }}
               className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors"
             >
@@ -1380,7 +1282,7 @@ exit /b %RC_EXIT%
                     <div>로그온 모드: 사용자 로그온 여부와 관계없이 실행 (대화형 비활성)</div>
                     <div>마지막 실행 시간: {selectedTask.lastRunTime}</div>
                     <div>마지막 결과: {selectedTask.lastResult}</div>
-                    <div>작성자: RoboBackup Studio (v2.23.4)</div>
+                    <div>작성자: RoboBackup Studio (v2.28.0)</div>
                     <div>작업 실행: cmd.exe /c "C:\ProgramData\RoboBackupStudio\tasks\{selectedTask.taskName}_runner.bat"</div>
                     <div>예약 유형: {selectedTask.frequency.toUpperCase()} ({selectedTask.timeInfo})</div>
                   </div>

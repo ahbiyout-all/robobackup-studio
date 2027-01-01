@@ -38,11 +38,11 @@ namespace RoboBackupStudio.Tests
                 }
             };
 
-            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.23.4");
+            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.28.0");
             Assert.DoesNotContain("PLAIN_SECRET_VALUE!", json);
 
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.23.4", doc.RootElement.GetProperty("appVersion").GetString());
+            Assert.Equal("v2.28.0", doc.RootElement.GetProperty("appVersion").GetString());
             var exportedPw = doc.RootElement.GetProperty("profiles")[0]
                 .GetProperty("nasAuth").GetProperty("password").GetString();
             Assert.Equal(string.Empty, exportedPw);
@@ -152,6 +152,8 @@ namespace RoboBackupStudio.Tests
                 LocalizationService.Translate("en", "profile.panel_title"));
             Assert.Contains("Queue", LocalizationService.Translate("en", "profile.run_queue"));
             Assert.Contains("Stop", LocalizationService.Translate("en", "queue.stop"));
+            Assert.Contains("Live Sync", LocalizationService.Translate("en", "tab.runner"));
+            Assert.Contains("Snapshots & Cleanup", LocalizationService.Translate("en", "tab.cleanup"));
         }
 
         [Fact]

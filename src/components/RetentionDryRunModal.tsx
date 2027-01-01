@@ -130,7 +130,7 @@ export const RetentionDryRunModal: React.FC<RetentionDryRunModalProps> = ({
   };
 
   const handleExportJson = () => {
-    const json = exportRetentionReportToJson(plan, 'v2.23.4');
+    const json = exportRetentionReportToJson(plan, 'v2.28.0');
     const stamp = new Date().toISOString().slice(0, 10);
     triggerDownload(`robobackup_retention_dryrun_${stamp}.json`, json, 'application/json;charset=utf-8');
     onExportLog?.(

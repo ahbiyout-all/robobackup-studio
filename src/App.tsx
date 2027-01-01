@@ -4,15 +4,18 @@ import { JobDesigner } from './components/JobDesigner';
 import { LiveRunner } from './components/LiveRunner';
 import { TaskScheduler } from './components/TaskScheduler';
 import { AutoCleanup } from './components/AutoCleanup';
-import { CoreDllStudio } from './components/CoreDllStudio';
-import { PerformanceAnalytics } from './components/PerformanceAnalytics';
 import { HelpAndLicense } from './components/HelpAndLicense';
 import { EasyBackupWizardModal } from './components/EasyBackupWizardModal';
 import { BackupJob } from './types';
 import { DEFAULT_FLAGS } from './utils/robocopy';
-import { getDefaultRunHistory } from './utils/telemetryHelper';
 import { THEMES, ThemeId } from './themes';
 import { AppLanguage, loadSavedLanguage, saveLanguagePreference, t } from './utils/i18n';
+import {
+  PostBackupIntegritySummary,
+  UiMode,
+  loadSavedUiMode,
+  saveUiModePreference,
+} from './utils/integritySummary';
 import {
   PROFILES_STORAGE_KEY,
   QueueExecutionSummary,
@@ -67,7 +70,7 @@ function createDefaultJob(): BackupJob {
     currentSpeedMbps: 0,
     progressPercent: 0,
     logEntries: [],
-    runHistory: getDefaultRunHistory(),
+    runHistory: [],
   };
 }
 
@@ -173,13 +176,13 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
   if (!autoSaveEnabled) return fallback;
 
   try {
-    // 1. Prefer v2.23.4 multi-profile storage
+    // 1. Prefer v2.28.0 multi-profile storage
     const multiRaw = localStorage.getItem(PROFILES_STORAGE_KEY);
     if (multiRaw) {
       const parsed = JSON.parse(multiRaw);
       if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
-        const hydrated: BackupJob[] = parsed.profiles.map((item: Parameters<typeof hydrateStoredProfileToJob>[0], idx: number) =>
-          hydrateStoredProfileToJob(item, idx === 0 ? getDefaultRunHistory() : [])
+        const hydrated: BackupJob[] = parsed.profiles.map((item: Parameters<typeof hydrateStoredProfileToJob>[0]) =>
+          hydrateStoredProfileToJob(item, [])
         );
         const activeId =
           typeof parsed.activeProfileId === 'string' && hydrated.some((p) => p.id === parsed.activeProfileId)
@@ -218,7 +221,7 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
             schedule: { ...defaultJob.schedule, ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}) },
             nasAuth: parsed.nasAuth && typeof parsed.nasAuth === 'object' ? parsed.nasAuth : undefined,
           },
-          getDefaultRunHistory()
+          []
         );
         const nasPeer = createSampleNasJob([hydratedJob.id]);
         let savedAtLabel: string | null = null;
@@ -253,7 +256,13 @@ export default function App() {
 
   // Persistent Auto-Save Toggle & Multi-Profile Hydration
   const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(() => loadAutoSaveSetting());
+  const [uiMode, setUiMode] = useState<UiMode>(() => loadSavedUiMode());
   const initialHydration = useMemo(() => loadInitialProfilesState(loadAutoSaveSetting()), []);
+
+  const handleUiModeChange = useCallback((nextMode: UiMode) => {
+    setUiMode(nextMode);
+    saveUiModePreference(nextMode);
+  }, []);
 
   // Multi-Theme State (4 Core Themes)
   const [currentThemeId, setCurrentThemeId] = useState<ThemeId>(() => {
@@ -707,6 +716,8 @@ export default function App() {
         onThemeChange={handleThemeChange}
         language={language}
         onLanguageChange={handleLanguageChange}
+        uiMode={uiMode}
+        onUiModeChange={handleUiModeChange}
         onOpenEasyWizard={() => setIsEasyWizardOpen(true)}
       />
 
@@ -727,6 +738,8 @@ export default function App() {
             activeProfileId={activeProfileId}
             queueSelectedIds={queueSelectedIds}
             language={language}
+            uiMode={uiMode}
+            onUiModeChange={handleUiModeChange}
             onSelectProfile={setActiveProfileId}
             onAddProfile={handleAddProfile}
             onDuplicateProfile={handleDuplicateProfile}
@@ -749,6 +762,7 @@ export default function App() {
             currentJob={currentJob}
             setCurrentJob={setCurrentJob}
             language={language}
+            uiMode={uiMode}
             isQueueRunning={isQueueRunning}
             queueItemResults={queueItemResults}
             queueSummary={queueSummary}
@@ -758,13 +772,12 @@ export default function App() {
               setQueueSummary(null);
             }}
             onRetryFailed={handleRetryFailedQueue}
-          />
-        )}
-
-        {activeTab === 'analytics' && (
-          <PerformanceAnalytics
-            currentJob={currentJob}
-            setCurrentJob={setCurrentJob}
+            onJumpToIntegrityHub={() => setActiveTab('cleanup')}
+            onIntegrityAlert={(summary: PostBackupIntegritySummary) => {
+              if (summary.needsAttention) {
+                showToast(summary.headline);
+              }
+            }}
           />
         )}
 
@@ -776,13 +789,6 @@ export default function App() {
         )}
 
         {activeTab === 'cleanup' && <AutoCleanup currentJob={currentJob} language={language} />}
-
-        {activeTab === 'core_dlls' && (
-          <CoreDllStudio 
-            currentJob={currentJob} 
-            setCurrentJob={setCurrentJob} 
-          />
-        )}
 
         {activeTab === 'help_license' && <HelpAndLicense />}
       </main>
@@ -824,7 +830,7 @@ export default function App() {
             </a>
           </div>
           <div className="flex items-center space-x-3 shrink-0">
-            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.23.4</span>
+            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.28.0</span>
           </div>
         </div>
       </footer>

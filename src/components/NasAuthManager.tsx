@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   KeyRound,
   HardDrive,
@@ -35,11 +35,11 @@ import {
   isUncPath,
   extractUncServer,
   extractUncShare,
-  buildCmdkeyAddCommand,
-  buildCmdkeyDeleteCommand,
-  buildNetUseConnectCommand,
-  buildNetUseDisconnectCommand,
-  generateNasBatchScript
+  buildCmdkeyAddWrapper,
+  validateNetworkSharePath,
+  generateNasBatchScript,
+  type CmdkeyWrapperFormat,
+  type NetworkShareValidationReport
 } from '../utils/robocopy';
 
 interface NasAuthManagerProps {
@@ -67,6 +67,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [copiedType, setCopiedType] = useState<string | null>(null);
   const [isTestingConnection, setIsTestingConnection] = useState<boolean>(false);
+  const [cmdkeyWrapperFormat, setCmdkeyWrapperFormat] = useState<CmdkeyWrapperFormat>('cli');
+  const [revealCmdkeyPassword, setRevealCmdkeyPassword] = useState<boolean>(false);
+  const [shareValidationReport, setShareValidationReport] = useState<NetworkShareValidationReport | null>(null);
   const [testResult, setTestResult] = useState<{
     status: 'success' | 'error' | 'idle';
     message: string;
@@ -106,6 +109,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     autoDisconnect: currentJob.nasAuth?.autoDisconnect || false,
   });
 
+  const prevJobIdRef = useRef<string>(currentJob.id);
+  const lastAppliedNasAuthRef = useRef<NasAuthConfig | undefined>(currentJob.nasAuth);
+
   // Save to localStorage when savedCredentials changes
   useEffect(() => {
     try {
@@ -113,17 +119,47 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     } catch { }
   }, [savedCredentials]);
 
-  // Keep server/share updated & auto-expand when UNC or NAS preset activates
+  // Synchronize nasConfig when profile switches, wizard updates currentJob.nasAuth, or UNC path changes
   useEffect(() => {
+    const serverFromPath = extractUncServer(currentJob.targetPath) || extractUncServer(currentJob.sourcePath) || '';
+    const shareFromPath =
+      extractUncShare(currentJob.targetPath) ||
+      extractUncShare(currentJob.sourcePath) ||
+      (serverFromPath ? `\\\\${serverFromPath}` : '');
+
+    const profileChanged = prevJobIdRef.current !== currentJob.id;
+    const externalNasAuthChanged = lastAppliedNasAuthRef.current !== currentJob.nasAuth;
+
+    if (profileChanged || externalNasAuthChanged) {
+      prevJobIdRef.current = currentJob.id;
+      lastAppliedNasAuthRef.current = currentJob.nasAuth;
+      setNasConfig({
+        isNasDetected: isAnyUnc || isNasPresetActive || Boolean(currentJob.nasAuth?.isNasDetected),
+        server: currentJob.nasAuth?.server || serverFromPath,
+        sharePath: currentJob.nasAuth?.sharePath || shareFromPath,
+        username: currentJob.nasAuth?.username ?? 'admin',
+        password: currentJob.nasAuth?.password ?? '',
+        authMode: currentJob.nasAuth?.authMode || 'cmdkey',
+        isConnected: Boolean(currentJob.nasAuth?.isConnected),
+        autoDisconnect: Boolean(currentJob.nasAuth?.autoDisconnect),
+      });
+      if (profileChanged) {
+        setIsExpanded(isAnyUnc || isNasPresetActive);
+        setTestResult({ status: 'idle', message: '' });
+        setShareValidationReport(null);
+      } else if (isAnyUnc || isNasPresetActive) {
+        setIsExpanded(true);
+      }
+      return;
+    }
+
     if (isAnyUnc) {
-      const server = extractUncServer(currentJob.targetPath) || extractUncServer(currentJob.sourcePath);
-      const share = extractUncShare(currentJob.targetPath) || extractUncShare(currentJob.sourcePath);
       setIsExpanded(true);
       setNasConfig(prev => ({
         ...prev,
         isNasDetected: true,
-        server: server || prev.server,
-        sharePath: share || prev.sharePath
+        server: serverFromPath || prev.server,
+        sharePath: shareFromPath || prev.sharePath
       }));
     } else {
       setNasConfig(prev => ({ ...prev, isNasDetected: isNasPresetActive }));
@@ -131,7 +167,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
         setIsExpanded(true);
       }
     }
-  }, [currentJob.targetPath, currentJob.sourcePath, isAnyUnc, isNasPresetActive]);
+  }, [currentJob.id, currentJob.nasAuth, currentJob.targetPath, currentJob.sourcePath, isAnyUnc, isNasPresetActive]);
 
   useEffect(() => {
     if (expandTrigger > 0) {
@@ -165,6 +201,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
   // Sync back to currentJob
   const updateNasConfig = (updates: Partial<NasAuthConfig>) => {
     const updated = { ...nasConfig, ...updates };
+    lastAppliedNasAuthRef.current = updated;
     setNasConfig(updated);
     setCurrentJob(prev => ({
       ...prev,
@@ -193,22 +230,23 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     setTimeout(() => setActionNotice(null), 3000);
   };
 
-  const setSampleNasPath = () => {
-    setCurrentJob(prev => ({
-      ...prev,
-      targetPath: '\\\\192.168.0.100\\'
-    }));
-    updateNasConfig({
-      server: '192.168.0.100',
-      sharePath: '\\\\192.168.0.100\\'
-    });
-  };
-
   // Register current credentials to list
   const handleSaveCredentialToList = () => {
-    if (!nasConfig.server || !nasConfig.username) {
+    const srv = (nasConfig.server || '').trim();
+    const usr = (nasConfig.username || '').trim();
+    if (!srv || !usr) {
       setActionNotice('⚠️ 서버 IP와 계정명을 입력해주세요.');
       setTimeout(() => setActionNotice(null), 3000);
+      return;
+    }
+    const validation = validateNetworkSharePath(
+      nasConfig.authMode === 'cmdkey' ? `\\\\${srv}\\Share` : (nasConfig.sharePath || `\\\\${srv}\\Share`),
+      { serverOverride: srv, username: usr, hasPassword: Boolean(nasConfig.password) }
+    );
+    if (validation.hasErrors) {
+      const firstErr = validation.steps.find((s) => s.status === 'fail');
+      setActionNotice(`⚠️ 등록 차단: ${firstErr?.detail || validation.summaryText}`);
+      setTimeout(() => setActionNotice(null), 4000);
       return;
     }
 
@@ -285,31 +323,41 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
 
   const handleTestConnection = () => {
     setIsTestingConnection(true);
-    setTestResult({ status: 'idle', message: '네트워크 연결 및 권한 검증 중...' });
+    setTestResult({ status: 'idle', message: '공유 경로 구문 · 보안 · 계정 충돌 자동 검증 중...' });
 
     setTimeout(() => {
+      const targetShare = (nasConfig.sharePath || (nasConfig.server ? `\\\\${nasConfig.server}` : '')).trim();
+      const report = validateNetworkSharePath(targetShare, {
+        serverOverride: nasConfig.server,
+        username: nasConfig.username,
+        hasPassword: Boolean(nasConfig.password),
+        existingTargets: savedCredentials.map((c) => ({ target: c.target, username: c.username })),
+      });
+
+      setShareValidationReport(report);
       setIsTestingConnection(false);
-      if (nasConfig.server && nasConfig.username) {
-        setTestResult({
-          status: 'success',
-          message: `🟢 NAS [${nasConfig.server}] 인증 및 쓰기 권한 테스트 성공!`,
-          details: [
-            `✅ SMB 3.1.1 프로토콜 연결 수립 성공 (${nasConfig.sharePath})`,
-            `✅ 계정 자격 증명 인증 완료 (${nasConfig.username})`,
-            `✅ 임시 테스트 파일 (.robo_probe_test) 쓰기 및 삭제 검증 성공`,
-            `💡 권장 옵션(/FFT, /ZB)이 활성화되어 안정적인 백업이 가능합니다.`
-          ]
-        });
-        updateNasConfig({ isConnected: true, lastTestedStatus: 'success' });
-      } else {
+
+      const stepLines = report.steps.map(
+        (s) => `${s.status === 'pass' ? '✅' : s.status === 'warn' ? '⚠️' : s.status === 'fail' ? '❌' : 'ℹ️'} [${s.label}] ${s.detail}`
+      );
+      stepLines.push('ℹ️ 참고: 실제 TCP 445 · Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.');
+
+      if (report.hasErrors) {
         setTestResult({
           status: 'error',
-          message: '❌ NAS 서버 주소 또는 계정 정보가 누락되었습니다.',
-          details: ['서버 IP/호스트명과 계정 아이디를 입력해주세요.']
+          message: `❌ ${report.summaryText}`,
+          details: stepLines,
         });
         updateNasConfig({ isConnected: false, lastTestedStatus: 'failed' });
+      } else {
+        setTestResult({
+          status: 'success',
+          message: report.hasWarnings ? `⚠️ ${report.summaryText}` : `🟢 ${report.summaryText}`,
+          details: stepLines,
+        });
+        updateNasConfig({ isConnected: !report.hasWarnings, lastTestedStatus: 'success' });
       }
-    }, 900);
+    }, 250);
   };
 
   // Discover NAS hosts & shared folders from saved credentials, active job paths & standard NAS profiles
@@ -435,10 +483,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     setTimeout(() => setActionNotice(null), 3000);
   };
 
-  const cmdkeyAddCmd = buildCmdkeyAddCommand(nasConfig.server, nasConfig.username, nasConfig.password);
-  const cmdkeyDelCmd = buildCmdkeyDeleteCommand(nasConfig.server);
-  const netUseConnCmd = buildNetUseConnectCommand(nasConfig.sharePath, nasConfig.username, nasConfig.password);
-  const netUseDisconnCmd = buildNetUseDisconnectCommand(nasConfig.sharePath);
+  const cmdkeyWrapper = buildCmdkeyAddWrapper(
+    nasConfig.server,
+    nasConfig.username,
+    nasConfig.password,
+    { revealPassword: revealCmdkeyPassword, format: cmdkeyWrapperFormat }
+  );
   const batchScript = generateNasBatchScript(currentJob, nasConfig);
 
   return (
@@ -619,23 +669,25 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 value={nasConfig.server}
                 onChange={(e) => {
                   const newServer = e.target.value.trim();
+                  if (!newServer) {
+                    updateNasConfig({ server: '' });
+                    return;
+                  }
+
                   let newShare = nasConfig.sharePath;
                   if (newShare.startsWith('\\\\')) {
-                    const parts = newShare.replace(/^[\\/]+/, '').split(/[\\/]/);
-                    if (parts.length > 1) {
-                      newShare = `\\\\${newServer || '192.168.0.100'}\\${parts[1]}`;
-                    } else {
-                      newShare = `\\\\${newServer || '192.168.0.100'}`;
-                    }
+                    const parts = newShare.replace(/^[\\/]+/, '').split(/[\\/]/).filter(Boolean);
+                    const sub = parts.slice(1).join('\\');
+                    newShare = sub ? `\\\\${newServer}\\${sub}` : `\\\\${newServer}`;
                   } else {
-                    newShare = `\\\\${newServer || '192.168.0.100'}`;
+                    newShare = `\\\\${newServer}`;
                   }
                   updateNasConfig({ server: newServer, sharePath: newShare });
 
                   if (currentJob.targetPath.startsWith('\\\\')) {
-                    const destParts = currentJob.targetPath.replace(/^[\\/]+/, '').split(/[\\/]/);
+                    const destParts = currentJob.targetPath.replace(/^[\\/]+/, '').split(/[\\/]/).filter(Boolean);
                     const sub = destParts.slice(1).join('\\');
-                    let target = sub ? `\\\\${newServer || '192.168.0.100'}\\${sub}` : `\\\\${newServer || '192.168.0.100'}`;
+                    let target = sub ? `\\\\${newServer}\\${sub}` : `\\\\${newServer}`;
                     if (target.startsWith('\\\\') && !target.endsWith('\\')) target += '\\';
                     setCurrentJob(prev => ({
                       ...prev,
@@ -922,8 +974,136 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             )}
           </div>
 
-          {/* Diagnostic & Connection Testing Result Panel */}
-          {testResult.message && (
+          {/* Secure Windows Credential Manager (cmdkey /add) Wrapper Preview (v2.27.4) */}
+          <div className="bg-slate-950/90 rounded-xl border border-indigo-500/40 p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 flex-wrap">
+                <ShieldCheck className="w-4 h-4 text-indigo-400" />
+                <h4 className="text-xs font-bold text-indigo-200">
+                  보안 Windows 자격 증명 관리자 (cmdkey /add) 래퍼 미리보기
+                </h4>
+                <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 text-[10px] font-semibold">
+                  평문 미저장 기본값
+                </span>
+              </div>
+
+              <div className="flex items-center flex-wrap gap-1.5">
+                {(['cli', 'batch', 'powershell'] as CmdkeyWrapperFormat[]).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setCmdkeyWrapperFormat(fmt)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      cmdkeyWrapperFormat === fmt
+                        ? 'bg-indigo-600 text-white border-indigo-400'
+                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    }`}
+                  >
+                    {fmt === 'cli' ? 'CLI' : fmt === 'batch' ? 'CMD 래퍼' : 'PowerShell'}
+                  </button>
+                ))}
+                {cmdkeyWrapperFormat === 'cli' && (
+                  <button
+                    type="button"
+                    onClick={() => setRevealCmdkeyPassword((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                  >
+                    {revealCmdkeyPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{revealCmdkeyPassword ? '마스킹' : '원본 보기'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleCopy(cmdkeyWrapper.safeCopyText, 'cmdkey_wrapper')}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center space-x-1 transition-colors"
+                  title="평문 비밀번호를 제외하고 대화형(/pass) 또는 안전 래퍼만 복사합니다."
+                >
+                  {copiedType === 'cmdkey_wrapper' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>안전 복사</span>
+                </button>
+              </div>
+            </div>
+
+            <pre className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-48 leading-relaxed">
+              {cmdkeyWrapper.previewText}
+            </pre>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+              <span className="text-sky-300 flex items-center space-x-1.5">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>{cmdkeyWrapper.riskWarning}</span>
+              </span>
+              <div className="flex items-center space-x-2 shrink-0">
+                <code className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                  {cmdkeyWrapper.deleteCommand}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(cmdkeyWrapper.deleteCommand, 'cmdkey_delete')}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-red-900/40 text-red-300 border border-red-500/30 text-[10px] font-semibold transition-colors"
+                >
+                  {copiedType === 'cmdkey_delete' ? '복사됨' : '삭제 명령 복사'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Automated Network Share Path Validation Checklist (v2.27.4) */}
+          {shareValidationReport && (
+            <div className={`p-4 rounded-xl border text-xs space-y-2.5 ${
+              shareValidationReport.hasErrors
+                ? 'bg-red-950/35 border-red-500/40 text-red-200'
+                : shareValidationReport.hasWarnings
+                ? 'bg-amber-950/30 border-amber-500/40 text-amber-100'
+                : 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+            }`}>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="font-bold flex items-center space-x-2">
+                  {shareValidationReport.hasErrors ? (
+                    <AlertTriangle className="w-4 h-4 text-red-400" />
+                  ) : (
+                    <CheckCircle2 className={`w-4 h-4 ${shareValidationReport.hasWarnings ? 'text-amber-400' : 'text-emerald-400'}`} />
+                  )}
+                  <span>네트워크 공유 경로 자동 검증 결과: {shareValidationReport.summaryText}</span>
+                </div>
+                {shareValidationReport.normalizedSharePath && (
+                  <code className="text-[10px] font-mono bg-slate-950/80 px-2 py-0.5 rounded border border-slate-700 text-slate-200">
+                    {shareValidationReport.normalizedSharePath}
+                  </code>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                {shareValidationReport.steps.map((step) => (
+                  <div
+                    key={step.key}
+                    className={`flex items-start space-x-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                      step.status === 'pass'
+                        ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-100'
+                        : step.status === 'warn'
+                        ? 'bg-amber-950/50 border-amber-700/50 text-amber-100'
+                        : step.status === 'fail'
+                        ? 'bg-red-950/50 border-red-700/50 text-red-100'
+                        : 'bg-slate-900/70 border-slate-700/60 text-slate-200'
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-950/80 shrink-0 uppercase">
+                      {step.status}
+                    </span>
+                    <span className="font-bold shrink-0">{step.label}:</span>
+                    <span className="text-slate-200">{step.detail}</span>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-[10px] text-slate-300/90 pt-1">
+                실시간 TCP 445 포트 · ICMP Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.
+              </p>
+            </div>
+          )}
+
+          {/* Diagnostic & Connection Testing Result Panel (legacy fallback only if no structured report) */}
+          {testResult.message && !shareValidationReport && (
             <div className={`p-4 rounded-xl border text-xs space-y-1.5 ${
               testResult.status === 'success'
                 ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'

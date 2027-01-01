@@ -12,7 +12,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// [v2.23.4] MainViewModel 확장 - 타임머신 스냅샷 브라우저 & 안전 복원 마법사,
+    /// [v2.26.0] MainViewModel 확장 - 타임머신 스냅샷 브라우저 & 안전 복원 마법사,
     /// 메모리 전용 외부 알림(Discord/Slack/Telegram/Generic HTTPS Webhook), 실패 작업 원클릭 큐 재실행
     /// </summary>
     public partial class MainViewModel
@@ -35,7 +35,7 @@ namespace RoboBackupStudio.ViewModels
         private bool _compareChangedOnly;
         private string _compareSummaryText = "두 스냅샷(A, B)을 선택하고 [트리 비교 실행]을 클릭하세요.";
 
-        // GFS Snapshot Retention Policy & Safe Auto-Pruning state (v2.23.4)
+        // GFS Snapshot Retention Policy & Safe Auto-Pruning state (v2.26.0)
         private int _retentionMinKeepLatest = 2;
         private int _retentionKeepDaily = 7;
         private int _retentionKeepWeekly = 4;
@@ -538,6 +538,7 @@ namespace RoboBackupStudio.ViewModels
             NotifyRetentionModalStats();
             if (hadPreview)
                 RetentionStatusText = "보존 정책 또는 보관소 경로가 변경되었습니다. [드라이런 미리보기]를 다시 실행하세요.";
+            PersistGlobalPolicySafe();
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -704,7 +705,7 @@ namespace RoboBackupStudio.ViewModels
 
                 string content = format == "csv"
                     ? RoboSnapshotRetentionService.ExportReportToCsv(_lastRetentionPreview)
-                    : RoboSnapshotRetentionService.ExportReportToJson(_lastRetentionPreview, "v2.23.4");
+                    : RoboSnapshotRetentionService.ExportReportToJson(_lastRetentionPreview, "v2.28.0");
                 var encoding = format == "csv"
                     ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)
                     : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

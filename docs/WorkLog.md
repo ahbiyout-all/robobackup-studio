@@ -1,14 +1,54 @@
 # RoboBackup Studio 개발 및 유지보수 작업 로그 (WorkLog.md)
 
-- **프로젝트 명**: RoboBackup Studio - High Performance Robocopy GUI & C# WPF Generator
+- **프로젝트 명**: RoboBackup Studio - Windows C# WPF Robocopy Desktop App & Layout Preview
 - **개발자**: AhBiYout
 - **블로그**: https://ahbiyoutvibe.blogspot.com/
 - **GitHub**: https://github.com/AhBiYout-all/robobackup-studio
-- **최신 릴리즈 버전**: v2.23.4 (2026-12-24)
+- **최신 릴리즈 버전**: v2.26.0 (2026-12-31)
 
 ---
 
 ## 📌 주요 릴리즈 및 개발 작업 히스토리
+
+### [2026-12-31] - [v2.26.0] 무인 자동화 신뢰성 · 헤드리스 CLI 스케줄러 기본화 · 자동 검증/재시도 · Tab 4 통합 개편 (Dual Sync)
+- **신규 C# Core 2종**: `GlobalAutomationPolicyService.cs`(`automation_policy_v1.json` 원자적 저장/락/손상 백업/GFS 변환), `FailedFileRetryService.cs`(경로이탈/제어문자/`ReparsePoint` 차단, 타깃 `robocopy.exe` 재시도, 60초 타임아웃/병렬 드레인, 사후 SHA-256 재검증).
+- **CLI 기본 등록 & 자동 복구 연동**: `RoboHeadlessCliRunner.BuildScheduledTaskAction()`(헤드리스 CLI 기본 + `.bat` 폴백), `ExecuteSingleProfile()` 전역 정책 연동(자동 검증/재시도/GFS `--prune`), `MainViewModel.cs` `RunRobocopyAsync()` 디스패처 외부 `RunPostBackupVerifyAndRetryAsync()` 안전 실행, `RegisterTaskAsync()` 폴백 `.bat` 동시 생성.
+- **Tab 4 정돈 & React 버그 수정**: `MainWindow.xaml` 5-탭 유지(`🕰️ 타임머신 & 자동정리`), 레거시 PowerShell 자동정리 접이식 수납, `OperationsHubPanel.tsx` `targetPath`/`sourcePath` 버그 수정 및 전역 정책/타깃 재시도 UI 추가, `TaskScheduler.tsx` CLI 기본 토글 추가, `TS-63~66` 및 `V226AutomationTests.cs` 추가.
+
+### [2026-12-30] - [v2.25.0] 운영 안정화 허브 · 헤드리스 CLI · DPAPI · CI & 심층 점검 수정 (Dual Sync)
+- **신규 C# Core 6종**: `DpapiSecretStore.cs`(무의존성 `crypt32.dll` P/Invoke + 원자적 저장), `BackupHistoryService.cs`(락/원자적 저장/손상 백업/CSV 수식 방어), `DiskSpaceAndLogService.cs`(`DriveInfo` + 활성 로그 보호 로테이션), `BackupIntegrityService.cs`(파일·디렉터리 `ReparsePoint` 차단 SHA-256 + 실패 파일 추출), `RoboTimeMachineSnapshotCreator.cs`, `RoboHeadlessCliRunner.cs`(프로필 ID 접미사 로그 + `--prune` 안전 안내).
+- **통합·자원 안전화**: `Program.cs` CLI 라우팅, `MainViewModel.V225Features.cs` 분리, `MainViewModel.cs` `RunRobocopyAsync()`에 디스크 여유 공간 점검·옵트인 스냅샷 생성(실패 시 `autoVss` 해제 가드 포함)·실제 실행 이력 자동 기록 연동, `RobocopyCommandBuilder.BuildArguments`에 `overrideDestinationPath` 추가.
+- **UI · CI · 테스트 · 문서**: `MainWindow.xaml` 5-탭 유지(DPAPI/CLI/운영 허브), `src/utils/operationsHub.ts` + `src/components/OperationsHubPanel.tsx`, `.github/workflows/windows-ci.yml`, `tests/operationsHub.test.ts`(`TS-59~62`) + `V225OperationsTests.cs`, 전 문서·버전 `v2.25.0` 동기화 완료.
+
+### [2026-12-30] - [v2.24.5] VSS · NAS 탐색 · 스케줄러 즉시 실행 타임아웃·종료코드 완성 (Dual Sync)
+- **`Core/RoboVssProvider.cs`**: `vssadmin`/`Win32_ShadowCopy` stdout·stderr 병렬 드레인 + 30초 타임아웃 및 `Kill()` 추가.
+- **`Core/NasDiscoveryService.cs`**: `net view`/`net use`/`cmdkey /list`/`arp -a` 비동기 드레인 + 타임아웃 `Kill()` 가드 적용.
+- **`ViewModels/MainViewModel.cs`**: `RunTaskNowAsync` (`schtasks /run`) stdout/stderr 리다이렉션, 5초 타임아웃 및 `ExitCode == 0` 검증 추가. 전 파일 `v2.24.5` 동기화 완료.
+
+### [2026-12-30] - [v2.24.4] 네트워크 세션 안전 해제 · `schtasks`/자격 증명 검증 & 웹 프리뷰 정리 (Dual Sync)
+- **NAS 해제/삭제 안전화 (`ViewModels/MainViewModel.cs`)**: `DisconnectNetUseAsync` `net use *` 경고 확인 게이트 및 `ExitCode`/타임아웃 검증 추가, `DeleteSpecificCredentialCommand` `catch { }` 제거 및 보안 가드·`ExitCode`/타임아웃 보고 적용.
+- **간편 마법사 NAS & `schtasks` 보강 (`ViewModels/MainViewModel.cs`)**: `AuthenticateSmbShareAsync` 보안 검증·타임아웃 `Kill()` 추가, 스케줄러 등록 `StandardError` 비동기 드레인 + 7초 타임아웃 및 `DeleteTaskAsync` `ExitCode` 검증 적용.
+- **웹 프리뷰 정리 (`src/components/TaskScheduler.tsx`)**: 등록·즉시 실행 알림을 `[웹 레이아웃 미리보기]` 데모 문구로 명확화하고 전 파일 `v2.24.4` 동기화 완료.
+
+### [2026-12-30] - [v2.24.3] 비밀번호 전체 마스킹 · `cmdkey`/`net use` 오류·타임아웃 검증 & 웹 프리뷰 정리 (Dual Sync)
+- **WPF 비밀번호 마스킹 (`MainWindow.xaml`, `MainWindow.xaml.cs`, `ViewModels/MainViewModel.cs`)**: `EasyWizardNasPasswordBox` `<PasswordBox>` 교체·양방향 동기화 및 탐색 팝업 `nasPassBox` `PasswordBox` 교체 완료.
+- **오류/타임아웃/진단 (`ViewModels/MainViewModel.cs`)**: `DeleteNasCredentialAsync` `ExitCode == 0` 검증, `SaveNasCredentialAsync`/`DeleteNasCredentialAsync`/`ConnectNetUseAsync` `WaitForExit` 타임아웃 가드 추가, `TestNasConnectionAsync` UNC 단독 입력 허용.
+- **이벤트 중복 방지 & 웹 프리뷰 (`MainWindow.xaml.cs`, `EasyBackupWizardModal.tsx`)**: `Loaded` 재진입 시 `RequestScrollToBottom`/`PropertyChanged` `-=` 후 `+=`, 고아 파일 `RecommendationGuide.tsx` 삭제, 웹 마법사 4단계 샘플 안내 명확화 및 전 파일 `v2.24.3` 동기화 완료.
+
+### [2026-12-30] - [v2.24.2] 정밀 점검 오류 일괄 수정 · 5-탭 WPF 정합성 완성 & 보안 강화 (Dual Sync)
+- **WPF 데드 바인딩 64건 제거 (`MainWindow.xaml`)**: 폐기된 Analytics 탭, Core DLL Studio 탭/위자드 모달, `ShowExternalConsole`, Windows 서비스/방화벽 카드를 제거하고 5개 활성 탭·Auto VSS 프리플라이트 카드·5대 코어 엔진 도움말 카드로 현행화. `SelectedTabIndex = 2`가 `⏰ 백업 스케줄러`로 정확히 이동하도록 수정.
+- **설치/자격 증명 보안 (`installer.iss`, `MainWindow.xaml.cs`, `src/utils/robocopy.ts`)**: `installer.iss`의 폐기된 `serviceinstall`/`firewallrule` 제거(언인스톨 레거시 서비스 정리만 유지), WPF `NasPassword` `<PasswordBox>` 마스킹 양방향 동기화, React `generateNasBatchScript()` `net_use` 모드 `*` 강제 마스킹 적용.
+- **진단 중복 제거·테스트·버전 동기화**: `TestNasConnectionAsync()` 단일 진단(`ValidateNasSharePathAsync`) 통합, `NasAuthManager.tsx` 미사용 코드 정리, `tests/nasAuth.test.ts` 배치 마스킹 검증 추가 및 전 파일 `v2.24.2` 동기화 완료.
+
+### [2026-12-30] - [v2.24.1] NAS 보안 `cmdkey /add` 래퍼 미리보기 & 공유 경로 자동 검증 테스트 (Dual Sync)
+- **핵심 엔진 (`Core/NasAuthHelper.cs`, `src/utils/robocopy.ts`)**: `CLI`/`CMD`/`PowerShell` 보안 `cmdkey /add` 래퍼 생성기(기본 마스킹, 안전 복사 시 평문 제외, `ZeroFreeBSTR`·`Read-Host -AsSecureString` 대화형 입력) 및 8단계 정적 UNC 경로/특수문자/경로이탈(`..`)/1219 충돌 검증 + WPF 실시간 TCP 445·Ping·접근·선택형 쓰기 프로브 구현.
+- **UI 동기화 (`ViewModels/MainViewModel.NasAuthValidation.cs`, `MainWindow.xaml`, `src/components/NasAuthManager.tsx`)**: NAS 관리 패널에 보안 래퍼 미리보기/마스킹 토글/삭제 명령 복사 카드와 공유 경로 자동 검증 체크리스트 추가, `SaveNasCredentialAsync`·`DeleteNasCredentialAsync` 사전 보안 검증 가드 적용, React 웹 프리뷰 가짜 성공 메시지 제거.
+- **테스트 & 버전 동기화**: `tests/nasAuth.test.ts` 및 `tests/RoboBackupStudio.Tests/NasAuthValidationTests.cs`(`TS-56 ~ TS-57`) 추가, `installer.iss`(기존 `v2.23.4` 보정)·`.csproj`·스크립트·`README.md`·`docs/` `v2.24.1` 일괄 동기화 완료.
+
+### [2026-12-30] - [v2.24.0] 5-탭 통합 워크플로우 개편 · 저가치/미동작 모듈 제거 & WPF 주력 최적화 (Dual Sync)
+- **저가치·미동작 모듈 정리 (`Core/`, `Services/`, `Program.cs`, `src/`, `installer.iss`)**: C# 백엔드(`RoboBackupWindowsService`, `RoboBandwidthThrottler`, `RoboVault`, `RoboTimeMachine`, `--service`, `ShowExternalConsole`), React 프리뷰(`PerformanceAnalytics`, `CsharpStudio`, `CoreDllStudio`, `CoreDllWizardModal`, `CSHARP_MVVM_TEMPLATES`), 설치 스크립트(`serviceinstall`, `firewallrule`) 제거 및 `MainViewModel.cs` `App.LogAppEvent` 호출 수정.
+- **5-탭 통합 UI & 코어 배치 재정비 (`MainWindow.xaml`, `MainViewModel*.cs`, `App.tsx`, `Navbar.tsx`)**: Tab 1에 Pre-flight Diff & Auto VSS 프리플라이트 추가, Tab 2 라이브 동기화 집중, Tab 3에 `RoboSyncWatch` 실시간 감시 통합, Tab 4에 타임머신 복원/비교 + GFS 보존 + 자동 정리 단일 통합, Tab 5에 5대 활성 코어 엔진 카드 현행화.
+- **테스트·메타데이터·문서 일괄 동기화**: TS(`tests/*.test.ts`) 및 C# xUnit(`tests/RoboBackupStudio.Tests/*.cs`) `v2.24.0` 5-탭 검증 갱신, `.csproj`·`package.json`·`build.bat`·`build.ps1`·`push_github.bat`·`installer.iss`·`README.md`·`docs/` 전체 `v2.24.0` 최신화 완료.
 
 ### [2026-12-24] - [v2.23.4] 자아성찰(Deep Audit) 결함 수정 · React/WPF UI 정합성 완성 & `docs/` 전면 최신화 (Dual Sync)
 - **React UI & 기능 동기화 (`RetentionPolicySubPanel.tsx`, `SnapshotRetentionPanel.tsx`, `AutoCleanup.tsx`)**: 무제한(`0`) 게이지 바 `100%` 오버라이드 UI 버그 수정(`25%`), Job Designer/Live Runner 보존 패널에 `maxSnapshots`/`maxAgeDays`·연령 배지·사유 레이블 반영 및 미사용 임포트 정리.

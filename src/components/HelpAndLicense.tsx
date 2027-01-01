@@ -34,16 +34,16 @@ export const HelpAndLicense: React.FC = () => {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const coreDllSpecMarkdown = `# RoboBackup Studio 순수 창작 5대 코어 DLL 아키텍처 및 세부 동작 원리 기술 명세서
+  const coreDllSpecMarkdown = `# RoboBackup Studio 5대 활성 코어 엔진 아키텍처 및 세부 동작 원리 기술 명세서 (v2.28.0)
 - 개발자: AhBiYout (공식 블로그: https://ahbiyoutvibe.blogspot.com/ | GitHub: https://github.com/AhBiYout-all/robobackup-studio)
-- 네임스페이스: RoboBackupStudio.Core (.NET 8 / .NET 4.8 듀얼 런타임 지원)
+- 네임스페이스: RoboBackupStudio.Core (.NET 8 Windows WPF)
 
 [1] RoboDiffEngine.cs (사전 차이 분석 & 바이트 예측 프리플라이트)
 - 원본/대상 폴더를 고속 병렬 스캔하여 New/Modified/Identical/Extra 상태 분류
 - FAT/NTFS 2초 시간 오차 보정으로 불필요한 재전송 원천 차단
 - Robocopy 실행 전 전송 필요 총 바이트수를 1~2초 만에 확정 산출
 
-[2] RoboVssProvider.cs (VSS 섀도 볼륨 스냅샷 프로바이더)
+[2] RoboVssProvider.cs (VSS 섀도 볼륨 스냅샷 프리플라이트 프로바이더)
 - vssadmin 백그라운드 관리 프로세스를 제어하여 \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopyX 가상 볼륨 자동 생성
 - 열려 있는 엑셀, Outlook PST, SQL Server MDF/LDF, Hyper-V VHDX 독점 잠금 파일 100% 무중단 일관성 복제
 - 백업 종료 후 IDisposable 스냅샷 자원 자동 환수
@@ -51,17 +51,17 @@ export const HelpAndLicense: React.FC = () => {
 [3] RoboSyncWatch.cs (스마트 디바운스 실시간 동기화 감시)
 - FileSystemWatcher 64KB 내부 버퍼 및 대량 쓰기 버스트 완충 큐 탑재
 - Office 임시 파일(~$), .tmp, .crdownload 등 실시간 노이즈 자동 필터링
-- 파일 쓰기 완료 후(Quiet Period 5초) 안전한 배치 단일 백그라운드 Robocopy 세션 트리거
+- 파일 쓰기 완료 후(Quiet Period 1~60초) 안전한 단일 백그라운드 Robocopy 세션 트리거
 
-[4] RoboVault.cs (DPAPI 기반 제로-로그인 NAS 보안 볼트)
-- Windows Credential Manager 네이티브 Win32 P/Invoke (Advapi32.dll: CredReadW, CredWriteW, CredDeleteW, CredFree)
-- 스크립트나 배치 파일 내 비밀번호 평문(Plaintext) 노출 제로(0)
-- Array.Clear(ZeroMemory)로 메모리 덤프 취약점 원천 방어
+[4] RoboTimeMachineRestoreService.cs (스냅샷 복원 마법사 & A⇄B 트리 비교 · /L 드라이런 게이트)
+- 날짜별 스냅샷 폴더와 대상 경로를 대조하여 New/Overwrite/Identical 상태 분석
+- 이중 스냅샷 사이드 바이 사이드(A ⇄ B) 파일 트리 차이 비교
+- 선택 복원 실행 전 Robocopy /L 드라이런 비트마스크 검증 게이트(Exit 0~7) 강제 및 .bak 보존 옵션 지원
 
-[5] RoboTimeMachine.cs (NTFS 스마트 하드링크 & 타임머신 버전 보관소)
-- Win32 CreateHardLinkW API P/Invoke 연동
-- 직전 스냅샷과 동일한 파일은 0바이트 NTFS 하드링크로 연결하여 스토리지 80~95% 절감
-- 타임스탬프별 완전 독립 디렉터리 구조로 복원 도구 없이 탐색기에서 즉시 파일 열람 가능`;
+[5] RoboSnapshotRetentionService.cs (GFS 스냅샷 보존 정책 & 안전 자동 정리)
+- 최소 최신 보존 · 일간/주간/월간(GFS) 버킷 · 최대 스냅샷 수 · 최대 보존 일수 · 총 용량 한도 결합 평가
+- 미인식 사용자 수동 폴더 및 보호 스냅샷 자동 보호
+- 드라이런 미리보기(Dry-Run Preview) 및 CSV/JSON 감사 리포트 내보내기 지원`;
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -79,11 +79,11 @@ export const HelpAndLicense: React.FC = () => {
             <div className="flex items-center space-x-2">
               <h2 className="text-xl font-bold text-white">도움말 및 오픈소스 라이선스 고지</h2>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono">
-                v2.23.4
+                v2.28.0
               </span>
             </div>
             <p className="text-sm text-slate-300 mt-1">
-              RoboBackup Studio의 5대 순수 창작 코어 DLL 기술 명세서, 상세 사용 가이드 및 오픈소스 라이선스 고지 안내입니다.
+              RoboBackup Studio의 5대 활성 코어 엔진 아키텍처, 상세 사용 가이드 및 오픈소스 라이선스 고지 안내입니다.
             </p>
           </div>
         </div>
@@ -311,13 +311,13 @@ export const HelpAndLicense: React.FC = () => {
                 </div>
                 <div>
                   <div className="flex items-center space-x-2">
-                    <h3 className="text-lg font-bold text-white">순수 창작 5대 코어 DLL 아키텍처 및 세부 동작 원리</h3>
+                    <h3 className="text-lg font-bold text-white">5대 활성 코어 엔진 아키텍처 및 세부 동작 원리</h3>
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">
-                      v2.23.4
+                      v2.28.0
                     </span>
                   </div>
                   <p className="text-xs text-purple-300/80 mt-0.5">
-                    Windows OS 커널 네이티브 API (Win32 P/Invoke, VSS, DPAPI, NTFS) 100% 자체 창작 엔진
+                    Windows OS 네이티브 API(VSS, FileSystemWatcher, Robocopy /L 게이트) &amp; 자체 창작 복원/보존 엔진
                   </p>
                 </div>
               </div>
@@ -470,7 +470,7 @@ export const HelpAndLicense: React.FC = () => {
               </div>
             </div>
 
-            {/* 4. RoboVault */}
+            {/* 4. RoboTimeMachineRestoreService */}
             <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2.5">
@@ -478,42 +478,42 @@ export const HelpAndLicense: React.FC = () => {
                     4
                   </div>
                   <div>
-                    <h4 className="text-base font-bold text-white">RoboVault.cs (DPAPI 기반 제로-로그인 NAS 보안 볼트)</h4>
-                    <span className="text-xs text-amber-400 font-mono">RoboBackupStudio.Core.RoboVault</span>
+                    <h4 className="text-base font-bold text-white">RoboTimeMachineRestoreService.cs (스냅샷 복원 &amp; 이중 트리 비교)</h4>
+                    <span className="text-xs text-amber-400 font-mono">RoboBackupStudio.Core.RoboTimeMachineRestoreService</span>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 text-xs font-semibold">
-                  보안 감사 통과
+                  /L 드라이런 게이트
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                스케줄러나 배치 스크립트에 NAS 비밀번호를 평문(Plaintext)으로 노출하지 않고, Windows 운영체제의 Data Protection API(DPAPI) 및 Credential Manager와 결합하여 자격 증명을 안전하게 격리 보관합니다.
+                타임머신 스냅샷 보관소 스캔, A ⇄ B 이중 스냅샷 트리 비교, 덮어쓰기 전 <code className="text-amber-300">.bak</code> 백업 및 Robocopy <code className="text-amber-300">/L</code> 사전 검증(Exit 0~7) 통과 시에만 선택 복원을 허용합니다.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                  <div className="font-bold text-amber-300">⚙️ 동작 원리 및 보안 메커니즘</div>
+                  <div className="font-bold text-amber-300">⚙️ 안전 복원 파이프라인</div>
                   <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                    <li><code className="text-slate-200">Advapi32.dll (CredWriteW, CredReadW, CredFree)</code> Win32 P/Invoke</li>
-                    <li><code className="text-slate-200">Array.Clear(ZeroMemory)</code>로 메모리 덤프 공격 취약점 즉시 소거</li>
-                    <li>UNC 공유 경로(<code className="text-slate-200">\\192.168.1.100\Backup</code>) 정규화 지원</li>
+                    <li>경로 탈출(<code className="text-slate-200">..</code>), 드라이브 루트 및 스냅샷 자기 덮어쓰기 원천 차단</li>
+                    <li>두 스냅샷 간 Added / Removed / Modified 파일 트리 실시간 대조</li>
+                    <li>복원 확정 전 <code className="text-slate-200">/L</code> 시뮬레이션 비트마스크 검사 필수</li>
                   </ul>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
                   <div className="font-bold text-amber-300">📄 주요 메서드</div>
                   <div className="font-mono text-[11px] text-slate-300">
-                    bool SaveCredential(target, userName, password)
+                    CompareSnapshots(leftFiles, rightFiles)
                   </div>
                   <div className="font-mono text-[11px] text-slate-300">
-                    bool TryGetCredential(target, out user, out pass)
+                    EvaluateDryRunSimulation(repo, target, selected)
                   </div>
                   <div className="font-mono text-[11px] text-slate-300">
-                    bool DeleteCredential(target)
+                    ExecuteRestoreAsync(items, backupBeforeOverwrite)
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* 5. RoboTimeMachine */}
+            {/* 5. RoboSnapshotRetentionService */}
             <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2.5">
@@ -521,33 +521,36 @@ export const HelpAndLicense: React.FC = () => {
                     5
                   </div>
                   <div>
-                    <h4 className="text-base font-bold text-white">RoboTimeMachine.cs (NTFS 스마트 하드링크 타임머신 보관소)</h4>
-                    <span className="text-xs text-rose-400 font-mono">RoboBackupStudio.Core.RoboTimeMachine</span>
+                    <h4 className="text-base font-bold text-white">RoboSnapshotRetentionService.cs (GFS 스냅샷 보존 정책 &amp; 안전 정리)</h4>
+                    <span className="text-xs text-rose-400 font-mono">RoboBackupStudio.Core.RoboSnapshotRetentionService</span>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 text-xs font-semibold">
-                  디스크 90% 절약
+                  드라이런 &amp; 리포트
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Win32 <code className="text-rose-300">CreateHardLinkW</code> 네이티브 API를 바인딩하여, 직전 백업본과 동일한 파일은 추가 물리 용량을 1바이트도 소모하지 않는 NTFS 하드링크로 연결하고 변경된 파일만 실물 복사하여 디스크 공간을 80~95% 절약합니다.
+                최소 최신 보호 개수, GFS(일간/주간/월간) 버킷, 최대 스냅샷 수, 최대 보존 일수 및 용량 상한을 평가하여 삭제 대상만 정확히 미리보고 사용자 확인 후 안전 정리합니다.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                  <div className="font-bold text-rose-300">⚙️ 동작 원리 및 복원 편의성</div>
+                  <div className="font-bold text-rose-300">⚙️ 보호 및 감사 기능</div>
                   <ul className="list-disc list-inside text-slate-400 space-y-0.5">
-                    <li>타임스탬프별 독립 폴더 생성 (<code className="text-slate-200">2026-09-05_040000</code>)</li>
-                    <li>동일 파일 크기/수정시간 매칭 시 0바이트 NTFS MFT 링크 생성</li>
-                    <li>복원 시 전용 툴 필요 없이 탐색기에서 원하는 날짜 폴더를 즉시 복사 가능</li>
+                    <li>최신 N개 및 미인식 수동 보관 폴더(<code className="text-slate-200">unrecognized_name</code>) 자동 보호</li>
+                    <li>실행 전 드라이런 미리보기 모달 및 동의 체크 게이트</li>
+                    <li>CSV(수식 인젝션 방어) / JSON 보존 감사 리포트 내보내기</li>
                   </ul>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                  <div className="font-bold text-rose-300">📄 주요 메서드 및 반환 모델</div>
+                  <div className="font-bold text-rose-300">📄 주요 메서드</div>
                   <div className="font-mono text-[11px] text-slate-300">
-                    Task&lt;SnapshotResult&gt; CreateTimeMachineSnapshotAsync(...)
+                    EvaluateRetentionPlan(repoPath, snapshots, policy)
                   </div>
-                  <div className="text-slate-400 text-[11px]">
-                    반환: VirtualSizeBytes, ActualPhysicalBytes, SpaceSavedPercent, HardLinkedFilesCount
+                  <div className="font-mono text-[11px] text-slate-300">
+                    ExecutePruneAsync(plan, userConfirmed)
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-300">
+                    ExportReportToCsv / ExportReportToJson
                   </div>
                 </div>
               </div>
@@ -567,7 +570,7 @@ export const HelpAndLicense: React.FC = () => {
                 <h3>제3자 오픈소스 소프트웨어 라이선스 고지 (Third-Party Licenses)</h3>
               </div>
               <button
-                onClick={() => handleCopy(`RoboBackup Studio (v2.23.4)\nMIT License Copyright (c) 2026 AhBiYout`, 'full_lic')}
+                onClick={() => handleCopy(`RoboBackup Studio (v2.28.0)\nMIT License Copyright (c) 2026 AhBiYout`, 'full_lic')}
                 className="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 hover:text-white text-xs font-semibold border border-indigo-500/30 flex items-center space-x-1.5 transition-colors"
               >
                 {copiedKey === 'full_lic' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}

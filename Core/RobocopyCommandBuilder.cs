@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace RoboBackupStudio.Core
@@ -60,6 +61,7 @@ namespace RoboBackupStudio.Core
             public int WaitTime { get; init; } = 5;
             public string ExcludedFiles { get; init; } = string.Empty;
             public string ExcludedDirs { get; init; } = string.Empty;
+            public string CustomFlags { get; init; } = string.Empty;
             public bool IsListOnly { get; init; }
             public bool IsTee { get; init; }
         }
@@ -108,13 +110,13 @@ namespace RoboBackupStudio.Core
             if (isDirectory)
             {
                 // 드라이브 루트 외의 디렉터리 끝 백슬래시 제거 (\" 이스케이프 파괴 방지)
-                if (!(clean.Length == 3 && char.IsLetter(clean[0]) && clean[1] == ':'))
+                if (!(clean.Length == 3 && char.IsLetter(clean[0]) && clean[1] == ':' && (clean[2] == '\\' || clean[2] == '/')))
                 {
                     clean = clean.TrimEnd('\\', '/');
                 }
                 else
                 {
-                    clean = $"{clean[0]}:\\\\";
+                    return $"\"{clean[0]}:\\\\\"";
                 }
             }
 
@@ -123,6 +125,19 @@ namespace RoboBackupStudio.Core
 
             bool needsQuotes = clean.Any(c => char.IsWhiteSpace(c) || c == '&' || c == '|' || c == '^' || c == '<' || c == '>' || c == '(' || c == ')' || c == '%');
             return needsQuotes ? $"\"{clean}\"" : clean;
+        }
+
+        /// <summary>
+        /// CustomFlags 문자열에 따옴표 밖의 /MIR 또는 /PURGE(또는 -MIR/-PURGE) 스위치가 포함되어 있는지 검사합니다.
+        /// /XF·/XD 인자 내부 문자열 오탐을 방지합니다.
+        /// </summary>
+        public static bool ContainsMirrorOrPurgeFlag(string? customFlags)
+        {
+            if (string.IsNullOrWhiteSpace(customFlags))
+                return false;
+
+            string withoutQuoted = Regex.Replace(customFlags, "\"[^\"]*\"", " ");
+            return Regex.IsMatch(withoutQuoted, @"(?:^|\s)[/-](?:MIR|PURGE)(?=\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
 
         /// <summary>
@@ -138,14 +153,15 @@ namespace RoboBackupStudio.Core
         /// <summary>
         /// robocopy.exe ProcessStartInfo.Arguments에 직접 전달할 안전한 인수 문자열을 조립합니다.
         /// </summary>
-        public static string BuildArguments(RobocopyCommandOptions options, string? overrideSourcePath = null)
+        public static string BuildArguments(RobocopyCommandOptions options, string? overrideSourcePath = null, string? overrideDestinationPath = null)
         {
             var sb = new StringBuilder();
             string srcPath = string.IsNullOrWhiteSpace(overrideSourcePath) ? options.SourcePath : overrideSourcePath;
+            string dstPath = string.IsNullOrWhiteSpace(overrideDestinationPath) ? options.DestinationPath : overrideDestinationPath;
 
             sb.Append(FormatRobocopyPath(srcPath, @"C:\SourcePath"));
             sb.Append(' ');
-            sb.Append(FormatRobocopyPath(options.DestinationPath, @"D:\BackupPath"));
+            sb.Append(FormatRobocopyPath(dstPath, @"D:\BackupPath"));
 
             if (options.IsMir) sb.Append(" /MIR");
             else if (options.IsE) sb.Append(" /E");
@@ -180,7 +196,7 @@ namespace RoboBackupStudio.Core
 
             if (options.IsExcludeNewer) sb.Append(" /XN");
             if (options.IsExcludeChanged) sb.Append(" /XC");
-            if (options.IsExcludeSame) sb.Append(" /XU");
+            // [Fix v2.27.10] /XU 스위치는 Windows robocopy.exe에 존재하지 않음(ExitCode 16 유발). 동일 파일은 기본으로 건너뜀.
             if (options.IsExcludeExtra) sb.Append(" /XX");
             if (options.IsExcludeLonely) sb.Append(" /XL");
 
@@ -239,6 +255,19 @@ namespace RoboBackupStudio.Core
                 sb.Append(" /TEE");
             }
 
+            if (!string.IsNullOrWhiteSpace(options.CustomFlags))
+            {
+                string safeCustom = options.CustomFlags
+                    .Replace("\r", string.Empty)
+                    .Replace("\n", string.Empty)
+                    .Replace("\0", string.Empty)
+                    .Trim();
+                if (!string.IsNullOrEmpty(safeCustom))
+                {
+                    sb.Append(' ').Append(safeCustom);
+                }
+            }
+
             if (options.IsListOnly)
             {
                 sb.Append(" /L");
@@ -266,13 +295,19 @@ namespace RoboBackupStudio.Core
         }
 
         /// <summary>
-        /// 배치 파일 내 set "VAR=VALUE" 또는 명령 인자 내부의 % 변수 확장을 차단합니다.
+        /// 배치 파일 내 set "VAR=VALUE" 또는 명령 인자 내부의 % 변수 확장(및 지연 확장 활성 시 ! 확장)을 차단합니다.
         /// </summary>
-        public static string EscapeBatchCommandLine(string? commandLine)
+        public static string EscapeBatchCommandLine(string? commandLine, bool escapeDelayedExpansion = false)
         {
             if (string.IsNullOrEmpty(commandLine)) return string.Empty;
             // 배치 파일에서는 리터럴 % 문자가 환경 변수로 오인식되므로 %%로 이스케이프
-            return commandLine.Replace("\r", "").Replace("\n", "").Replace("%", "%%");
+            string escaped = commandLine.Replace("\r", "").Replace("\n", "").Replace("%", "%%");
+            if (escapeDelayedExpansion)
+            {
+                // setlocal enabledelayedexpansion 환경에서 경로/패턴의 ! 손실 및 변수 확장 차단
+                escaped = escaped.Replace("!", "^!");
+            }
+            return escaped;
         }
 
         /// <summary>
@@ -310,11 +345,75 @@ namespace RoboBackupStudio.Core
             }
         }
 
+        /// <summary>
+        /// [v2.27.4] 쉼표/세미콜론 목록 및 따옴표 포함 공백 구분(/XF, /XD 기본 프로필 형식) 패턴을 안전하게 분리합니다.
+        /// </summary>
+        public static List<string> SplitFilterPatterns(string? raw)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(raw)) return result;
+
+            bool hasDelimiter = raw.IndexOf(',') >= 0 || raw.IndexOf(';') >= 0;
+            if (hasDelimiter)
+            {
+                foreach (var part in raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var trimmed = part.Trim().Trim('"');
+                    if (!string.IsNullOrEmpty(trimmed)) result.Add(trimmed);
+                }
+                return result;
+            }
+
+            var current = new StringBuilder();
+            bool inQuotes = false;
+            foreach (char ch in raw)
+            {
+                if (ch == '"')
+                {
+                    inQuotes = !inQuotes;
+                    continue;
+                }
+                if (char.IsWhiteSpace(ch) && !inQuotes)
+                {
+                    var token = current.ToString().Trim();
+                    if (!string.IsNullOrEmpty(token)) result.Add(token);
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(ch);
+                }
+            }
+            var tail = current.ToString().Trim();
+            if (!string.IsNullOrEmpty(tail)) result.Add(tail);
+            return result;
+        }
+
+        /// <summary>
+        /// [v2.27.4] 프로필 JSON 저장 시 43개 전체 Robocopy 옵션을 무손실 직렬화/역직렬화합니다.
+        /// </summary>
+        public static string SerializeOptions(RobocopyCommandOptions options)
+        {
+            if (options == null) return string.Empty;
+            return JsonSerializer.Serialize(options);
+        }
+
+        public static RobocopyCommandOptions? DeserializeOptions(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                return JsonSerializer.Deserialize<RobocopyCommandOptions>(json);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static IEnumerable<string> SplitPatterns(string raw)
         {
-            return raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-                      .Select(x => x.Trim())
-                      .Where(x => !string.IsNullOrEmpty(x));
+            return SplitFilterPatterns(raw);
         }
 
         private static string SanitizePathToken(string? input)

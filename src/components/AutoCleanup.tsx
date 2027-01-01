@@ -28,7 +28,15 @@ import {
 } from 'lucide-react';
 import { BackupJob, RegisteredCleanupTaskItem } from '../types';
 import { escapeXml } from '../utils/robocopy';
-import { escapePowerShellSingleQuoted, isDangerousCleanupPath } from '../utils/cleanup';
+import {
+  buildCleanupPowerShellBody,
+  buildCleanupPowerShellFilter,
+  buildCleanupSchtasksAction,
+  buildCleanupTaskTriggersXml,
+  encodePowerShellEncodedCommand,
+  escapePowerShellSingleQuoted,
+  isDangerousCleanupPath,
+} from '../utils/cleanup';
 import { AppLanguage, t } from '../utils/i18n';
 import { formatRestoreBytes } from '../utils/snapshotRestore';
 import {
@@ -43,6 +51,16 @@ import {
 } from '../utils/snapshotRetention';
 import { RetentionDryRunModal } from './RetentionDryRunModal';
 import { RetentionPolicySubPanel } from './RetentionPolicySubPanel';
+import { TimeMachineRestoreWizard } from './TimeMachineRestoreWizard';
+import { OperationsHubPanel } from './OperationsHubPanel';
+import {
+  AUTOMATION_POLICY_STORAGE_KEY,
+  GLOBAL_POLICY_CHANGED_EVENT,
+  GlobalAutomationPolicy,
+  loadGlobalAutomationPolicy,
+  saveGlobalAutomationPolicy,
+  toRetentionPolicyFromGlobal,
+} from '../utils/operationsHub';
 
 const RETENTION_POLICY_STORAGE_KEY = 'robobackup_retention_policy_v1';
 
@@ -92,7 +110,7 @@ const SAMPLE_CLEANUP_TASKS: RegisteredCleanupTaskItem[] = [
     lastRunTime: '지난 주 일요일 04:30:08',
     lastResult: '0 (성공 - 4.2 GB 공간 확보됨)',
     runWithHighestPrivileges: true,
-    powershellCommand: `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$maxBytes=50GB; $files=Get-ChildItem -Path 'E:\\BackupStore\\ArchiveSnapshots' -Recurse -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item $f.FullName -Force; $acc+=$f.Length } }"`,
+    powershellCommand: `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$maxBytes=50GB; $files=Get-ChildItem -Path 'E:\\BackupStore\\ArchiveSnapshots' -Recurse -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item $f.FullName -Force; if($?){ $acc+=$f.Length } } }"`,
     createdAt: '2026-09-02 14:00',
   }
 ];
@@ -107,24 +125,74 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
   const [includeSubdirs, setIncludeSubdirs] = useState(true);
   const [filePattern, setFilePattern] = useState('*.*');
 
-  // Time Machine Snapshot Retention Policy & Dry-Run Preview Modal States (v2.23.4)
-  const [retentionRepoPath, setRetentionRepoPath] = useState(currentJob?.targetPath || 'D:\\TimeMachine_Repo');
-  const [retentionPolicy, setRetentionPolicy] = useState<RetentionPolicy>(() => {
+  // Shared Global Automation & Retention Policy (v2.27.4)
+  const [globalPolicy, setGlobalPolicy] = useState<GlobalAutomationPolicy>(() => {
+    const loaded = loadGlobalAutomationPolicy();
     try {
-      const saved = localStorage.getItem(RETENTION_POLICY_STORAGE_KEY);
-      if (saved) {
-        return normalizeRetentionPolicy(JSON.parse(saved) as Partial<RetentionPolicy>);
+      const legacy = localStorage.getItem(RETENTION_POLICY_STORAGE_KEY);
+      if (!loaded.updatedAtUtc && legacy) {
+        const lp = normalizeRetentionPolicy(JSON.parse(legacy) as Partial<RetentionPolicy>);
+        return {
+          ...loaded,
+          retentionMinKeepLatest: lp.minKeepLatest,
+          retentionKeepDaily: lp.keepDaily,
+          retentionKeepWeekly: lp.keepWeekly,
+          retentionKeepMonthly: lp.keepMonthly,
+          retentionMaxSnapshots: lp.maxSnapshots,
+          retentionMaxAgeDays: lp.maxAgeDays,
+          retentionMaxTotalSizeMb: lp.maxTotalSizeMb,
+        };
       }
     } catch {
       // ignore storage errors
     }
-    return DEFAULT_RETENTION_POLICY;
+    return loaded;
   });
+
+  // Time Machine Snapshot Retention Policy & Dry-Run Preview Modal States (v2.27.4)
+  const [retentionRepoPath, setRetentionRepoPath] = useState(currentJob?.targetPath || 'D:\\TimeMachine_Repo');
+  const retentionPolicy = useMemo<RetentionPolicy>(
+    () => toRetentionPolicyFromGlobal(globalPolicy),
+    [globalPolicy]
+  );
+
+  const handleGlobalPolicyChange = (next: GlobalAutomationPolicy) => {
+    const saved = saveGlobalAutomationPolicy(next);
+    setGlobalPolicy(saved);
+  };
+
+  const setRetentionPolicy = (next: RetentionPolicy) => {
+    const n = normalizeRetentionPolicy(next);
+    handleGlobalPolicyChange({
+      ...globalPolicy,
+      retentionMinKeepLatest: n.minKeepLatest,
+      retentionKeepDaily: n.keepDaily,
+      retentionKeepWeekly: n.keepWeekly,
+      retentionKeepMonthly: n.keepMonthly,
+      retentionMaxSnapshots: n.maxSnapshots,
+      retentionMaxAgeDays: n.maxAgeDays,
+      retentionMaxTotalSizeMb: n.maxTotalSizeMb,
+    });
+  };
+
   const [snapshotCandidates, setSnapshotCandidates] = useState<SnapshotRetentionInput[]>(DEFAULT_TIME_MACHINE_SNAPSHOTS);
   const [isSampleSnapshots, setIsSampleSnapshots] = useState(true);
   const [retentionDryRunPlan, setRetentionDryRunPlan] = useState<RetentionPlanSummary | null>(null);
   const [isRetentionModalOpen, setIsRetentionModalOpen] = useState(false);
   const retentionRepoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const syncPolicy = () => setGlobalPolicy(loadGlobalAutomationPolicy());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === AUTOMATION_POLICY_STORAGE_KEY) syncPolicy();
+    };
+    window.addEventListener(GLOBAL_POLICY_CHANGED_EVENT, syncPolicy);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(GLOBAL_POLICY_CHANGED_EVENT, syncPolicy);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -447,37 +515,24 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
     }, 1000);
   };
 
-  const buildPowerShellCleanupCommandBody = () => {
-    const safeFolder = escapePowerShellSingleQuoted(cleanupFolder.trim());
-    const safeLogPath = escapePowerShellSingleQuoted(cleanupLogFilePath.trim());
-    const safePattern = escapePowerShellSingleQuoted(filePattern.trim());
-    const safeDays = Math.max(0, Number.isFinite(cleanupDays) ? Math.floor(cleanupDays) : 30);
-    const safeSizeGb = Math.max(1, Number.isFinite(cleanupSizeGb) ? Math.floor(cleanupSizeGb) : 50);
+  const buildPowerShellCleanupCommandBody = () =>
+    buildCleanupPowerShellBody({
+      folderPath: cleanupFolder,
+      cleanupType,
+      cleanupDays,
+      cleanupSizeGb,
+      filePattern,
+      includeSubdirs,
+      enableAutoLogging,
+      logFilePath: cleanupLogFilePath,
+    });
 
-    const logPipe =
-      enableAutoLogging && safeLogPath
-        ? ` | Out-File -FilePath '${safeLogPath}' -Append -Encoding utf8`
-        : '';
-
-    const patternFilter = safePattern && safePattern !== '*.*' ? ` -Filter '${safePattern}'` : '';
-    const recurseOpt = includeSubdirs ? ' -Recurse' : '';
-
-    if (cleanupType === 'days') {
-      return `Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | Remove-Item -Force${logPipe}`;
-    }
-    if (cleanupType === 'size') {
-      return `$maxBytes=${safeSizeGb}GB; $files=Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item -LiteralPath $f.FullName -Force${logPipe}; $acc+=$f.Length } }`;
-    }
-    return `$days=${safeDays}; $maxBytes=${safeSizeGb}GB; Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$days) } | Remove-Item -Force${logPipe}; $files=Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime; $total=($files | Measure-Object -Property Length -Sum).Sum; if($total -gt $maxBytes){ $purge=$total-$maxBytes; $acc=0; foreach($f in $files){ if($acc -ge $purge){break}; Remove-Item -LiteralPath $f.FullName -Force${logPipe}; $acc+=$f.Length } }`;
-  };
-
-  // Generate PowerShell Cleanup One-Liner Script
+  // Generate schtasks command calling a UTF-8 BOM .ps1 file (avoids Windows 261-char /TR limit)
   const generateCleanupScript = () => {
     const formattedDate = scheduleStartDate.replace(/-/g, '/');
     const timeStr = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
     const effectiveTaskName = (cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup').replace(/"/g, '');
-    const psBody = buildPowerShellCleanupCommandBody();
-    const psAction = `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${psBody}"`;
+    const psAction = buildCleanupSchtasksAction(effectiveTaskName);
 
     let scheduleArg = `/sc ${scheduleFreq}`;
     if (scheduleFreq === 'WEEKLY') {
@@ -508,8 +563,18 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
     }
     const effectiveTaskName = cleanupTaskName.trim() || 'RoboBackupStudio_AutoCleanup';
     const psBody = buildPowerShellCleanupCommandBody();
-    const psArguments = `-NoProfile -ExecutionPolicy Bypass -Command "${psBody}"`;
-    const xml = `<?xml version="1.0" encoding="UTF-16"?>
+    const encodedPsBody = encodePowerShellEncodedCommand(psBody);
+    const psArguments = `-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedPsBody}`;
+    const triggersXml = buildCleanupTaskTriggersXml({
+      scheduleFreq,
+      scheduleStartDate,
+      scheduleHour,
+      scheduleMinute,
+      scheduleDayOfWeek,
+      scheduleDayOfMonth,
+      scheduleIntervalHours,
+    });
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Date>${new Date().toISOString()}</Date>
@@ -517,10 +582,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
     <Description>Auto Cleanup Scheduled Task for ${escapeXml(cleanupFolder)}</Description>
   </RegistrationInfo>
   <Triggers>
-    <CalendarTrigger>
-      <StartBoundary>${scheduleStartDate}T${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}:00</StartBoundary>
-      <Enabled>true</Enabled>
-    </CalendarTrigger>
+${triggersXml}
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -555,10 +617,10 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
     }
 
     const safeFolder = escapePowerShellSingleQuoted(cleanupFolder.trim());
-    const safePattern = escapePowerShellSingleQuoted(filePattern.trim());
+    const safeLogPath = escapePowerShellSingleQuoted(cleanupLogFilePath.trim());
     const safeDays = Math.max(0, Number.isFinite(cleanupDays) ? Math.floor(cleanupDays) : 30);
     const safeSizeGb = Math.max(1, Number.isFinite(cleanupSizeGb) ? Math.floor(cleanupSizeGb) : 50);
-    const patternFilter = safePattern && safePattern !== '*.*' ? ` -Filter '${safePattern}'` : '';
+    const { filterArg: patternFilter, wherePipe: multiPatternPipe } = buildCleanupPowerShellFilter(filePattern);
     const recurseOpt = includeSubdirs ? ' -Recurse' : '';
 
     const ruleLabel = cleanupType === 'days' 
@@ -567,13 +629,18 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
       ? `최대 ${safeSizeGb}GB 초과분 정리` 
       : `${safeDays}일 초과 + 최대 ${safeSizeGb}GB 모두 적용`;
 
-    const psCoreBody = cleanupType === 'days'
-      ? `Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n}\n`
-      : cleanupType === 'size'
-      ? `$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`
-      : `# 1. 기간 기준 정리\nGet-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n}\n# 2. 용량 한도 체크 및 정리\n$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 추가 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        $acc += $f.Length\n    }\n}\n`;
+    const logHelper =
+      enableAutoLogging && safeLogPath
+        ? `$logPath = '${safeLogPath}'\n$logDir = Split-Path -Parent $logPath\nif ($logDir -and -not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }\nfunction Write-CleanupLog([string]$msg) { Add-Content -LiteralPath $logPath -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" -Encoding UTF8 }\n`
+        : `function Write-CleanupLog([string]$msg) { }\n`;
 
-    const script = `# ==========================================================\n# RoboBackup Studio - 자동정리 무인 PowerShell 스크립트\n# 대상 폴더: ${cleanupFolder.replace(/[\r\n]+/g, ' ')}\n# 조건: ${ruleLabel}\n# ==========================================================\n\nWrite-Host "[RoboBackup Studio] 오래된 백업 파일 정리 시작..." -ForegroundColor Cyan\n\n${psCoreBody}\nWrite-Host "[RoboBackup Studio] 정리 완료!" -ForegroundColor Green\n`;
+    const psCoreBody = cleanupType === 'days'
+      ? `${logHelper}Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File${multiPatternPipe} | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n    if ($?) { Write-CleanupLog "[DELETED] $($_.FullName)" }\n}\n`
+      : cleanupType === 'size'
+      ? `${logHelper}$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File${multiPatternPipe} | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        if ($?) { Write-CleanupLog "[DELETED] $($f.FullName)"; $acc += $f.Length }\n    }\n}\n`
+      : `${logHelper}# 1. 기간 기준 정리\nGet-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File${multiPatternPipe} | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-${safeDays}) } | ForEach-Object {\n    Write-Host "기간 만료 삭제: $($_.FullName)" -ForegroundColor Yellow\n    Remove-Item -LiteralPath $_.FullName -Force\n    if ($?) { Write-CleanupLog "[DELETED] $($_.FullName)" }\n}\n# 2. 용량 한도 체크 및 정리\n$maxBytes = ${safeSizeGb} * 1024 * 1024 * 1024\n$files = Get-ChildItem -LiteralPath '${safeFolder}'${patternFilter}${recurseOpt} -File${multiPatternPipe} | Sort-Object LastWriteTime\n$total = ($files | Measure-Object -Property Length -Sum).Sum\nif ($total -gt $maxBytes) {\n    $purge = $total - $maxBytes\n    $acc = 0\n    foreach ($f in $files) {\n        if ($acc -ge $purge) { break }\n        Write-Host "용량 초과 추가 삭제: $($f.FullName)" -ForegroundColor Yellow\n        Remove-Item -LiteralPath $f.FullName -Force\n        if ($?) { Write-CleanupLog "[DELETED] $($f.FullName)"; $acc += $f.Length }\n    }\n}\n`;
+
+    const script = `\uFEFF# ==========================================================\n# RoboBackup Studio - 자동정리 무인 PowerShell 스크립트\n# 대상 폴더: ${cleanupFolder.replace(/[\r\n]+/g, ' ')}\n# 조건: ${ruleLabel}\n# ==========================================================\n\nWrite-Host "[RoboBackup Studio] 오래된 백업 파일 정리 시작..." -ForegroundColor Cyan\n\n${psCoreBody}\nWrite-Host "[RoboBackup Studio] 정리 완료!" -ForegroundColor Green\n`;
 
     const blob = new Blob([script], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -698,42 +765,24 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
         onChange={handleFolderSelect}
       />
 
-      {/* Overview Card */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 shadow-xl">
+      {/* Unified Overview Banner (v2.27.4) */}
+      <div className="p-6 rounded-2xl bg-slate-900 border border-sky-500/40 space-y-3 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-              <Trash2 className="w-6 h-6" />
+            <div className="p-2.5 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-400">
+              <Clock className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-                <span>오래된 백업 파일 자동 정리 &amp; 정기 스케줄러</span>
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
-                  Master-Detail Inspector
+              <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
+                <span>타임머신 통합 허브 · 운영/자동 복구 · 파일 자동정리</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono">
+                  v2.28.0
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                보존 기간이 만료되거나 디스크 용량을 초과한 백업본을 선별 탐색하고, Windows 작업 스케줄러로 무인 자동 정리를 예약합니다.
+                스냅샷 복원/비교·공유 전역 GFS 보존 정책과 자동 SHA-256 검증/재시도 허브를 상단에 통합하고, 기존 PowerShell 파일 자동정리 도구는 하단 접이식 섹션에 정돈했습니다.
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-1.5 border border-slate-700 transition-colors shadow-sm cursor-pointer"
-              title="로컬 PC의 실제 폴더를 열어 파일 목록을 즉시 분석합니다."
-            >
-              <Upload className="w-3.5 h-3.5 text-blue-400" />
-              <span>📂 실제 폴더 불러오기</span>
-            </button>
-            <button
-              onClick={handleScan}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center space-x-1.5 transition-colors shadow-sm cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>정리 조건 스캔</span>
-            </button>
           </div>
         </div>
 
@@ -744,7 +793,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{statusNotification}</span>
             </div>
-            <button 
+            <button
               onClick={() => setStatusNotification(null)}
               className="text-slate-400 hover:text-white text-xs font-bold px-2 py-0.5"
             >
@@ -753,6 +802,16 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
           </div>
         )}
       </div>
+
+      {/* Time Machine Snapshot Browser, /L Dry-Run Safe Restore & Dual Tree Compare (v2.24.0) */}
+      <TimeMachineRestoreWizard
+        language={language}
+        defaultRepoPath={retentionRepoPath}
+        defaultTargetPath={currentJob?.sourcePath ? `${currentJob.sourcePath}_Restored` : 'D:\\Restore_Sandbox'}
+        realFiles={currentJob?.realFiles}
+        contextLabel="cleanup"
+        defaultExpanded={true}
+      />
 
       {/* Hidden Snapshot Repo Directory Input */}
       <input
@@ -766,7 +825,7 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
         onChange={handleSnapshotRepoSelect}
       />
 
-      {/* Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.23.4) */}
+      {/* Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.28.0) */}
       <RetentionPolicySubPanel
         language={language}
         repoPath={retentionRepoPath}
@@ -779,6 +838,59 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
         onOpenDryRunModal={handleOpenRetentionDryRunModal}
         onResetDefaults={handleResetRetentionDefaults}
       />
+
+      {/* Operations & Auto-Recovery Hub (v2.28.0, synced with GlobalAutomationPolicy) */}
+      <OperationsHubPanel
+        currentJob={currentJob}
+        language={language}
+        globalPolicy={globalPolicy}
+        onGlobalPolicyChange={handleGlobalPolicyChange}
+      />
+
+      {/* Collapsible Legacy PowerShell File Cleanup & Cleanup Scheduler (v2.28.0) */}
+      <details className="rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4 group">
+        <summary className="cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400">
+              <Trash2 className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-amber-300">
+                기존 오래된 파일 자동 정리 &amp; 정기 정리 스케줄러 (레거시 파워셸 방식)
+              </div>
+              <p className="text-[11px] text-slate-400">
+                클릭하여 기간/용량 기준 수동 파일 스캔 및 PowerShell 정리 스케줄러 패널을 펼칩니다.
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 group-open:hidden">
+            펼치기 ▾
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-[11px] font-semibold text-amber-300 hidden group-open:inline">
+            접기 ▴
+          </span>
+        </summary>
+
+        <div className="mt-5 space-y-6">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-1.5 border border-slate-700 transition-colors shadow-sm cursor-pointer"
+              title="로컬 PC의 실제 폴더를 열어 파일 목록을 즉시 분석합니다."
+            >
+              <Upload className="w-3.5 h-3.5 text-blue-400" />
+              <span>📂 실제 폴더 불러오기</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleScan}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center space-x-1.5 transition-colors shadow-sm cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>정리 조건 스캔</span>
+            </button>
+          </div>
 
       {/* Main Grid: Left Controls Form & Right Preview/Action */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1566,6 +1678,8 @@ export const AutoCleanup: React.FC<AutoCleanupProps> = ({ currentJob, language: 
         </div>
 
       </div>
+        </div>
+      </details>
 
       <RetentionDryRunModal
         isOpen={isRetentionModalOpen}

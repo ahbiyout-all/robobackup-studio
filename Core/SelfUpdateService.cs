@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 namespace RoboBackupStudio.Core
 {
     /// <summary>
-    /// [v2.23.4] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
+    /// [v2.24.0] GitHub Releases 기반 사용자 확인형 셀프 업데이트(Self-Update) 엔진
     /// - 공식 GitHub HTTPS 엔드포인트 검증, 스트리밍 다운로드 + 진행률 보고
     /// - Windows PE 헤더('MZ') & SHA-256 무결성 해시 검증 및 SemVer 비교
     /// - Inno Setup 설치형(/SILENT 또는 마법사) 및 Portable 단일 EXE 자동 교체 + 롤백 복구 + 자동 재시작 지원
@@ -133,9 +133,12 @@ namespace RoboBackupStudio.Core
 
         public static int CompareVersions(string? v1, string? v2)
         {
-            static (int[] Nums, string Pre) SplitVersion(string? raw)
+            static (int[] Nums, string[] PreIds) SplitVersion(string? raw)
             {
                 string clean = (raw ?? string.Empty).Trim().TrimStart('v', 'V');
+                int plusIdx = clean.IndexOf('+');
+                if (plusIdx >= 0) clean = clean[..plusIdx];
+
                 int dashIdx = clean.IndexOf('-');
                 string core = dashIdx >= 0 ? clean[..dashIdx] : clean;
                 string pre = dashIdx >= 0 ? clean[(dashIdx + 1)..].ToLowerInvariant() : string.Empty;
@@ -144,8 +147,31 @@ namespace RoboBackupStudio.Core
                     .Split('.', StringSplitOptions.RemoveEmptyEntries)
                     .Select(seg => int.TryParse(seg, out int val) && val >= 0 ? val : 0)
                     .ToArray();
+                var preIds = string.IsNullOrEmpty(pre)
+                    ? Array.Empty<string>()
+                    : pre.Split('.', StringSplitOptions.RemoveEmptyEntries);
 
-                return (nums, pre);
+                return (nums, preIds);
+            }
+
+            static int ComparePrerelease(string[] a, string[] b)
+            {
+                if (a.Length == 0 && b.Length == 0) return 0;
+                if (a.Length == 0) return 1;
+                if (b.Length == 0) return -1;
+
+                int minLen = Math.Min(a.Length, b.Length);
+                for (int i = 0; i < minLen; i++)
+                {
+                    if (string.Equals(a[i], b[i], StringComparison.Ordinal)) continue;
+                    bool aNum = int.TryParse(a[i], out int av);
+                    bool bNum = int.TryParse(b[i], out int bv);
+                    if (aNum && bNum) return av.CompareTo(bv);
+                    if (aNum) return -1;
+                    if (bNum) return 1;
+                    return string.Compare(a[i], b[i], StringComparison.Ordinal);
+                }
+                return a.Length.CompareTo(b.Length);
             }
 
             var p1 = SplitVersion(v1);
@@ -160,9 +186,7 @@ namespace RoboBackupStudio.Core
                 if (n1 < n2) return -1;
             }
 
-            if (string.IsNullOrEmpty(p1.Pre) && !string.IsNullOrEmpty(p2.Pre)) return 1;
-            if (!string.IsNullOrEmpty(p1.Pre) && string.IsNullOrEmpty(p2.Pre)) return -1;
-            return string.Compare(p1.Pre, p2.Pre, StringComparison.Ordinal);
+            return ComparePrerelease(p1.PreIds, p2.PreIds);
         }
 
         public static bool ValidatePeHeaderAndSize(
@@ -329,9 +353,11 @@ namespace RoboBackupStudio.Core
 
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-            await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            try
             {
+                await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+
                 byte[] buffer = new byte[81920];
                 DateTime lastReport = DateTime.MinValue;
                 int bytesRead;
@@ -362,6 +388,11 @@ namespace RoboBackupStudio.Core
                 }
 
                 await fileStream.FlushAsync(cancellationToken);
+            }
+            catch
+            {
+                TryDeleteFile(partPath);
+                throw;
             }
 
             // 파일 크기 및 Windows PE('MZ') 헤더 무결성 검사 (공통 검증기 재사용)
@@ -443,7 +474,7 @@ namespace RoboBackupStudio.Core
                 sb.AppendLine("REM Wait up to 30s until old RoboBackupStudio.exe exits cleanly");
                 sb.AppendLine("set /a WAIT_COUNT=0");
                 sb.AppendLine(":WAIT_EXIT");
-                sb.AppendLine($"tasklist /FI \"PID eq {currentPid}\" /NH 2>nul | find \"{currentPid}\" >nul");
+                sb.AppendLine($"tasklist /FI \"PID eq {currentPid}\" /FO CSV /NH 2>nul | findstr /R /C:\"^\\\"[^\\\"]*\\\",\\\"{currentPid}\\\",\" >nul");
                 sb.AppendLine("if %errorlevel% neq 0 goto :PROCESS_EXITED");
                 sb.AppendLine("set /a WAIT_COUNT+=1");
                 sb.AppendLine("if %WAIT_COUNT% geq 30 goto :PROCESS_EXITED");
@@ -455,14 +486,6 @@ namespace RoboBackupStudio.Core
 
                 if (package.Asset.PackageType == UpdatePackageType.SetupInstaller)
                 {
-                    sb.AppendLine("REM Stop background RoboBackupService if running to avoid locked binaries");
-                    sb.AppendLine("sc query RoboBackupService 2>nul | find \"RUNNING\" >nul");
-                    sb.AppendLine("if %errorlevel% equ 0 (");
-                    sb.AppendLine($"    echo [%DATE% %TIME%] Stopping RoboBackupService... >> \"{RobocopyCommandBuilder.EscapeBatchCommandLine(cleanLogPath)}\"");
-                    sb.AppendLine("    sc stop RoboBackupService >nul 2>&1");
-                    sb.AppendLine("    timeout /t 2 /nobreak >nul");
-                    sb.AppendLine(")");
-                    sb.AppendLine();
 
                     if (silentInstallerMode)
                     {
@@ -476,10 +499,10 @@ namespace RoboBackupStudio.Core
                         sb.AppendLine($"echo [%DATE% %TIME%] Setup exit code: %SETUP_EXIT% >> \"{RobocopyCommandBuilder.EscapeBatchCommandLine(cleanLogPath)}\"");
                         sb.AppendLine("if %SETUP_EXIT% equ 0 (");
                         sb.AppendLine("    timeout /t 1 /nobreak >nul");
-                        sb.AppendLine($"    if exist \"{RobocopyCommandBuilder.EscapeBatchCommandLine(pfInstallExe)}\" (");
-                        sb.AppendLine($"        start \"\" \"{RobocopyCommandBuilder.EscapeBatchCommandLine(pfInstallExe)}\"");
-                        sb.AppendLine($"    ) else if exist \"{RobocopyCommandBuilder.EscapeBatchCommandLine(cleanCurrentExe)}\" (");
+                        sb.AppendLine($"    if exist \"{RobocopyCommandBuilder.EscapeBatchCommandLine(cleanCurrentExe)}\" (");
                         sb.AppendLine($"        start \"\" \"{RobocopyCommandBuilder.EscapeBatchCommandLine(cleanCurrentExe)}\"");
+                        sb.AppendLine($"    ) else if exist \"{RobocopyCommandBuilder.EscapeBatchCommandLine(pfInstallExe)}\" (");
+                        sb.AppendLine($"        start \"\" \"{RobocopyCommandBuilder.EscapeBatchCommandLine(pfInstallExe)}\"");
                         sb.AppendLine("    )");
                         sb.AppendLine(") else (");
                         sb.AppendLine("    REM Fall back to interactive Setup wizard if silent install returned error");

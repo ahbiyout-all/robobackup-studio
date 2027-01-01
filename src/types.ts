@@ -75,7 +75,7 @@ export interface RobocopyFlags {
   excludeOlder?: boolean; // /XO
   excludeNewer?: boolean; // /XN
   excludeChanged?: boolean; // /XC
-  excludeSame?: boolean; // /XU
+  excludeSame?: boolean; // Deprecated: Windows robocopy.exe에는 /XU 스위치가 없으며 동일 파일은 기본 건너뜀
   excludeExtra?: boolean; // /XX
   excludeLonely?: boolean; // /XL
 
@@ -135,6 +135,7 @@ export interface BackupJob {
   schedule: ScheduleConfig;
   nasAuth?: NasAuthConfig;
   status: BackupStatus;
+  autoVerifyAfterBackup?: boolean;
   lastRun?: string;
   lastRunStatus?: 'success' | 'failed' | 'partial';
   totalFiles: number;
@@ -192,14 +193,6 @@ export interface PresetProfile {
   flags: Partial<RobocopyFlags>;
 }
 
-export interface CsharpSnippet {
-  id: string;
-  title: string;
-  filename: string;
-  language: string;
-  description: string;
-  code: string;
-}
 
 export interface RegisteredTaskItem {
   id: string;

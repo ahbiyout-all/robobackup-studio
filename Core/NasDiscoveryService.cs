@@ -458,7 +458,11 @@ namespace RoboBackupStudio.Core
 
                 using var p = Process.Start(psi);
                 if (p == null) return -1;
-                p.WaitForExit(7000);
+                if (!p.WaitForExit(7000))
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                    return -1;
+                }
                 return p.ExitCode;
             }
 
@@ -478,7 +482,10 @@ namespace RoboBackupStudio.Core
                     delPsi.ArgumentList.Add("/delete");
                     delPsi.ArgumentList.Add("/y");
                     using var dp = Process.Start(delPsi);
-                    dp?.WaitForExit(3000);
+                    if (dp != null && !dp.WaitForExit(3000))
+                    {
+                        try { dp.Kill(entireProcessTree: true); } catch { }
+                    }
 
                     RunNetUseConnect();
                 }
@@ -504,8 +511,13 @@ namespace RoboBackupStudio.Core
 
                 using var p = Process.Start(psi);
                 if (p == null) return list;
-                string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(5000);
+                var outTask = Task.Run(() => p.StandardOutput.ReadToEnd());
+                if (!p.WaitForExit(5000))
+                {
+                    try { p.Kill(); } catch { }
+                    return list;
+                }
+                string output = outTask.GetAwaiter().GetResult();
 
                 if (p.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
                     return list;
@@ -617,8 +629,13 @@ namespace RoboBackupStudio.Core
 
                 using var proc = Process.Start(psi);
                 if (proc == null) return;
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(3500);
+                var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                if (!proc.WaitForExit(3500))
+                {
+                    try { proc.Kill(); } catch { }
+                    return;
+                }
+                string output = outTask.GetAwaiter().GetResult();
 
                 foreach (Match m in Regex.Matches(output, @"\\\\([^\s\\]+)\\([^\s\\]+)"))
                 {
@@ -673,8 +690,13 @@ namespace RoboBackupStudio.Core
 
                 using var proc = Process.Start(psi);
                 if (proc == null) return;
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(3500);
+                var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                if (!proc.WaitForExit(3500))
+                {
+                    try { proc.Kill(); } catch { }
+                    return;
+                }
+                string output = outTask.GetAwaiter().GetResult();
 
                 foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -779,8 +801,13 @@ namespace RoboBackupStudio.Core
 
                 using var proc = Process.Start(psi);
                 if (proc == null) return ips;
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(3000);
+                var outTask = Task.Run(() => proc.StandardOutput.ReadToEnd());
+                if (!proc.WaitForExit(3000))
+                {
+                    try { proc.Kill(); } catch { }
+                    return ips;
+                }
+                string output = outTask.GetAwaiter().GetResult();
 
                 foreach (Match m in Regex.Matches(output, @"\b((?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3})\b"))
                 {

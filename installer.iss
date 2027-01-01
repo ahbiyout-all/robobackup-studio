@@ -6,7 +6,7 @@
 ; ====================================================================
 
 #define MyAppName "RoboBackup Studio"
-#define MyAppVersion "v2.23.4"
+#define MyAppVersion "v2.28.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "RoboBackupStudio.exe"
@@ -42,8 +42,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "serviceinstall"; Description: "Windows 서비스로 자동 등록하여 부팅 시 백그라운드 무인 백업 실행 (권장)"; GroupDescription: "동작 모드 및 서비스 설정:"
-Name: "firewallrule"; Description: "Windows Defender 방화벽에 버전 정보 포함 예외 규칙({#MyAppName} {#MyAppVersion}) 자동 등록 (권장)"; GroupDescription: "네트워크 및 방화벽 보안 설정:"
 
 [Files]
 ; Install all application binaries and dependencies unpacked in {app} (폴더 풀림 설치)
@@ -58,20 +56,10 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-; Auto-Register Windows Service if task selected (Valid Windows SCM sc.exe syntax with properly escaped quotes)
-Filename: "{sys}\sc.exe"; Parameters: "create RoboBackupService binPath= ""\""{app}\{#MyAppExeName}\"" --service"" start= auto DisplayName= ""RoboBackup Studio Automation Service"""; Tasks: serviceinstall; Flags: runhidden
-Filename: "{sys}\sc.exe"; Parameters: "description RoboBackupService ""RoboBackup Studio High Performance Robocopy Background Service"""; Tasks: serviceinstall; Flags: runhidden
-Filename: "{sys}\sc.exe"; Parameters: "start RoboBackupService"; Tasks: serviceinstall; Flags: runhidden
-; Auto-Register Windows Defender Firewall Rules with explicit Version Info in Rule Name (Inbound & Outbound)
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} {#MyAppVersion} (Inbound)"" dir=in action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} {#MyAppVersion} High-Speed Robocopy Network Inbound Access"""; Tasks: firewallrule; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} {#MyAppVersion} (Outbound)"" dir=out action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} {#MyAppVersion} High-Speed Robocopy Network Outbound Access"""; Tasks: firewallrule; Flags: runhidden
 ; Launch GUI App with Administrator privileges (runascurrentuser prevents Error 740 elevation failure)
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
+; Cleanup legacy v2.23.x Windows Service registrations if upgrading from an older version
 Filename: "{sys}\sc.exe"; Parameters: "stop RoboBackupService"; Flags: runhidden; RunOnceId: "StopRoboBackupService"
 Filename: "{sys}\sc.exe"; Parameters: "delete RoboBackupService"; Flags: runhidden; RunOnceId: "DeleteRoboBackupService"
-; Remove Windows Defender Firewall Rules on Uninstall
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} {#MyAppVersion} (Inbound)"""; Flags: runhidden; RunOnceId: "DelFirewallIn"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} {#MyAppVersion} (Outbound)"""; Flags: runhidden; RunOnceId: "DelFirewallOut"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} {#MyAppVersion}"""; Flags: runhidden; RunOnceId: "DelFirewallCommon"

@@ -31,15 +31,14 @@ export interface RestoreValidationResult {
 
 export function parseSnapshotFolderTimestamp(folderName: string): Date | null {
   const cleaned = folderName.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(cleaned);
+  const match = /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{4})(\d{2})(\d{2}))_(\d{2})(\d{2})(\d{2})(?:_\d{2})?$/.exec(cleaned);
   if (!match) return null;
-  const [, y, m, d, hh, mm, ss] = match;
-  const year = Number(y);
-  const month = Number(m);
-  const day = Number(d);
-  const hour = Number(hh);
-  const minute = Number(mm);
-  const second = Number(ss);
+  const year = Number(match[1] ?? match[4]);
+  const month = Number(match[2] ?? match[5]);
+  const day = Number(match[3] ?? match[6]);
+  const hour = Number(match[7]);
+  const minute = Number(match[8]);
+  const second = Number(match[9]);
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
     return null;
   }

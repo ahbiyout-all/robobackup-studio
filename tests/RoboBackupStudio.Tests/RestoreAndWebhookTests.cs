@@ -122,7 +122,7 @@ namespace RoboBackupStudio.Tests
             cfg.Provider = "generic";
             var json = WebhookNotificationService.BuildPayloadJson(cfg, failEv);
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.23.4", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal("v2.28.0", doc.RootElement.GetProperty("version").GetString());
             Assert.Equal("FAILED", doc.RootElement.GetProperty("status").GetString());
         }
 
@@ -186,10 +186,8 @@ namespace RoboBackupStudio.Tests
                 new[] { @"Docs\My Report.pdf", @"..\escape.txt", @"clean.txt" });
 
             Assert.StartsWith("robocopy.exe ", cmd);
-            Assert.Contains("\"D:\\Time Machine\\2026-12-24_030000\"", cmd);
-            Assert.Contains("\"E:\\\\\"", cmd);
-            Assert.Contains("\"Docs\\My Report.pdf\"", cmd);
-            Assert.Contains("clean.txt", cmd);
+            Assert.Contains("\"D:\\Time Machine\\2026-12-24_030000\\Docs\" \"E:\\Docs\" \"My Report.pdf\"", cmd);
+            Assert.Contains("\"D:\\Time Machine\\2026-12-24_030000\" \"E:\\\\\" clean.txt", cmd);
             Assert.Contains(" /L ", cmd);
             Assert.DoesNotContain("escape.txt", cmd);
         }

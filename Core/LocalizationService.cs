@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RoboBackupStudio.Core
 {
     /// <summary>
-    /// [v2.23.4] 한국어/영어(KO/EN) 다국어 전환 서비스
+    /// [v2.24.0] 한국어/영어(KO/EN) 다국어 전환 서비스
     /// React 프리뷰(src/utils/i18n.ts)와 동일한 키 체계를 공유합니다.
     /// </summary>
     public static class LocalizationService
@@ -19,11 +19,9 @@ namespace RoboBackupStudio.Core
             new Dictionary<string, (string Ko, string En)>(StringComparer.OrdinalIgnoreCase)
             {
                 ["tab.designer"] = ("🎯 백업 프로필 설계", "🎯 Job Designer"),
-                ["tab.runner"] = ("⚡ 실시간 실행 & 로그", "⚡ Live Runner & Logs"),
-                ["tab.analytics"] = ("📈 성능 분석 (Analytics)", "📈 Analytics"),
+                ["tab.runner"] = ("⚡ 라이브 동기화", "⚡ Live Sync"),
                 ["tab.scheduler"] = ("⏰ 백업 스케줄러", "⏰ Scheduler"),
-                ["tab.cleanup"] = ("🧹 오래된 파일 자동정리", "🧹 Auto Cleanup"),
-                ["tab.core_dlls"] = ("🧩 코어 DLL 스튜디오", "🧩 Core DLL Studio"),
+                ["tab.cleanup"] = ("🕰️ 스냅샷 복원 & 자동정리", "🕰️ Snapshots & Cleanup"),
                 ["tab.help"] = ("📜 도움말 & 라이선스", "📜 Help & License"),
                 ["header.subtitle"] = ("초고속 파일 백업 & 동기화 관리 시스템", "High-Speed File Backup & Sync Studio"),
                 ["header.easy_wizard"] = ("✨ 초보자 마법사", "✨ Easy Wizard"),

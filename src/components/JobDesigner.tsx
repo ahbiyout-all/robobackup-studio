@@ -33,9 +33,9 @@ import { NasAuthManager } from './NasAuthManager';
 import { AdvancedRobocopyMenu } from './AdvancedRobocopyMenu';
 import { ProfileQueuePanel } from './ProfileQueuePanel';
 import { WebhookNotificationCard } from './SnapshotRestoreAndWebhookPanel';
-import { TimeMachineRestoreWizard } from './TimeMachineRestoreWizard';
 import { WebhookNotificationConfig } from '../utils/webhookNotifier';
-import { AppLanguage } from '../utils/i18n';
+import { AppLanguage, t } from '../utils/i18n';
+import { UiMode } from '../utils/integritySummary';
 
 interface JobDesignerProps {
   currentJob: BackupJob;
@@ -51,6 +51,8 @@ interface JobDesignerProps {
   activeProfileId?: string;
   queueSelectedIds?: string[];
   language?: AppLanguage;
+  uiMode?: UiMode;
+  onUiModeChange?: (mode: UiMode) => void;
   onSelectProfile?: (id: string) => void;
   onAddProfile?: () => void;
   onDuplicateProfile?: (id: string) => void;
@@ -242,6 +244,8 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   activeProfileId,
   queueSelectedIds,
   language = 'ko',
+  uiMode = 'simple',
+  onUiModeChange,
   onSelectProfile,
   onAddProfile,
   onDuplicateProfile,
@@ -267,6 +271,8 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   );
   
   // Collapsible view toggles for cleaner UI
+  const lang: AppLanguage = language === 'en' ? 'en' : 'ko';
+  const isExpertMode = uiMode === 'expert';
   const [showAdvancedPresets, setShowAdvancedPresets] = useState<boolean>(false);
   const [showAdvancedOptions, setShowAdvancedOptions] = useState<boolean>(false);
   
@@ -282,6 +288,24 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
   };
 
   const [nasExpandTrigger, setNasExpandTrigger] = useState<number>(0);
+  const [autoVssPreflight, setAutoVssPreflight] = useState<boolean>(false);
+  const [preflightReportText, setPreflightReportText] = useState<string | null>(null);
+
+  const handleRunPreflightDiff = () => {
+    const files = currentJob.realFiles || [];
+    if (files.length === 0) {
+      setPreflightReportText(
+        `[Pre-flight] ${currentJob.sourcePath || '(미지정)'} → ${currentJob.targetPath || '(미지정)'} · 스캔 대기 중 (실제 폴더 스캔 시 /XF·/XD 필터 예상 전송량 산출) · VSS: ${autoVssPreflight ? '활성(잠긴 파일 무중단)' : '표준'}`
+      );
+      return;
+    }
+    const evalRes = evaluateFileExclusions(files, currentJob.flags);
+    const incMb = (evalRes.includedBytes / (1024 * 1024)).toFixed(2);
+    const excMb = (evalRes.excludedBytes / (1024 * 1024)).toFixed(2);
+    setPreflightReportText(
+      `[Pre-flight 완료] 전송 대상 ${evalRes.includedFiles.length}개 (${incMb} MB) · 제외 ${evalRes.excludedFiles.length}개 (${excMb} MB) · Auto VSS: ${autoVssPreflight ? '활성' : '비활성'}`
+    );
+  };
 
   const applyPreset = (preset: PresetProfile) => {
     setSelectedMasterPresetId(null);
@@ -514,15 +538,6 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         />
       )}
 
-      {/* Time Machine Snapshot Browser & Safe Restore Wizard (v2.23.4) */}
-      <TimeMachineRestoreWizard
-        language={language ?? 'ko'}
-        defaultRepoPath={currentJob.targetPath || 'D:\\TimeMachine_Repo'}
-        defaultTargetPath={currentJob.sourcePath ? `${currentJob.sourcePath}_Restored` : 'D:\\Restore_Sandbox'}
-        realFiles={currentJob.realFiles}
-        contextLabel="designer"
-      />
-
       {/* External Alert Channels (Discord/Slack/Telegram/Webhook, Memory-Only, v2.22.0) */}
       {webhookConfig && onWebhookConfigChange && (
         <WebhookNotificationCard
@@ -530,6 +545,28 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
           config={webhookConfig}
           onChange={onWebhookConfigChange}
         />
+      )}
+
+      {/* Simple Mode Notice Banner (v2.28.0 Progressive Disclosure) */}
+      {!isExpertMode && (
+        <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center space-x-2.5 text-xs text-emerald-100">
+            <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              <strong className="text-emerald-300">{t(lang, 'ui_mode.simple_banner_title')}</strong>
+              <span className="text-emerald-100/80 ml-1.5">{t(lang, 'ui_mode.simple_banner_desc')}</span>
+            </span>
+          </div>
+          {onUiModeChange && (
+            <button
+              type="button"
+              onClick={() => onUiModeChange('expert')}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+            >
+              {t(lang, 'ui_mode.switch_to_expert')}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Persistent Auto-Save Settings & Active Profile Header */}
@@ -603,19 +640,21 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
             <span className="text-[11px] text-slate-400 hidden md:inline">| 원클릭으로 최적 플래그가 자동 적용됩니다</span>
           </div>
           
-          {/* Toggle for Advanced Master Presets (Requirement 3) */}
-          <button
-            type="button"
-            onClick={() => setShowAdvancedPresets(!showAdvancedPresets)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all border ${
-              showAdvancedPresets
-                ? 'bg-purple-950/80 text-purple-200 border-purple-500 shadow-md shadow-purple-900/30'
-                : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border-purple-900/50 hover:border-purple-500'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-            <span>고급 최적 조합 프리셋 {showAdvancedPresets ? '접기 ▲' : '더보기 ▼'}</span>
-          </button>
+          {/* Toggle for Advanced Master Presets (Expert Mode) */}
+          {isExpertMode && (
+            <button
+              type="button"
+              onClick={() => setShowAdvancedPresets(!showAdvancedPresets)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all border ${
+                showAdvancedPresets
+                  ? 'bg-purple-950/80 text-purple-200 border-purple-500 shadow-md shadow-purple-900/30'
+                  : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border-purple-900/50 hover:border-purple-500'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+              <span>고급 최적 조합 프리셋 {showAdvancedPresets ? '접기 ▲' : '더보기 ▼'}</span>
+            </button>
+          )}
         </div>
 
         {/* 1. Core Standard Presets (Always visible, clean and high contrast) */}
@@ -694,7 +733,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         </div>
 
         {/* 2. Collapsible Advanced Master Combinations (Requirement 3: Moved here from Advanced menu) */}
-        {showAdvancedPresets && (
+        {isExpertMode && showAdvancedPresets && (
           <div className="mt-4 pt-4 border-t border-purple-900/40 space-y-2.5 animate-fadeIn">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-purple-300 flex items-center space-x-1.5">
@@ -1157,19 +1196,37 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
             <p className="text-xs text-slate-400 mt-0.5">자주 사용하는 복사 모드, 병렬 스레드 및 제외 필터를 빠르게 지정합니다.</p>
           </div>
 
-          {/* Collapsible Toggle for Advanced Options (Requirement 2) */}
-          <button
-            type="button"
-            onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all border shrink-0 ${
-              showAdvancedOptions
-                ? 'bg-blue-950/80 text-blue-200 border-blue-500 shadow-md shadow-blue-900/30'
-                : 'bg-slate-800 hover:bg-slate-700 text-blue-300 border-blue-900/50 hover:border-blue-500'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5 text-blue-400" />
-            <span>고급 옵션 상세 설정 (ACL/필터/대역폭) {showAdvancedOptions ? '접기 ▲' : '클릭하여 펼치기 ▼'}</span>
-          </button>
+          {/* Auto-verify toggle + Collapsible Toggle for Advanced Options (Expert Mode) */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <label className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-xs font-semibold text-emerald-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={currentJob.autoVerifyAfterBackup !== false}
+                onChange={(e) =>
+                  setCurrentJob((prev) => ({
+                    ...prev,
+                    autoVerifyAfterBackup: e.target.checked,
+                  }))
+                }
+                className="w-3.5 h-3.5 rounded text-emerald-500 bg-slate-900 border-slate-700 cursor-pointer"
+              />
+              <span>{t(lang, 'ui_mode.auto_verify_label')}</span>
+            </label>
+            {isExpertMode && (
+              <button
+                type="button"
+                onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all border shrink-0 ${
+                  showAdvancedOptions
+                    ? 'bg-blue-950/80 text-blue-200 border-blue-500 shadow-md shadow-blue-900/30'
+                    : 'bg-slate-800 hover:bg-slate-700 text-blue-300 border-blue-900/50 hover:border-blue-500'
+                }`}
+              >
+                <Sliders className="w-3.5 h-3.5 text-blue-400" />
+                <span>고급 옵션 상세 설정 (ACL/필터/대역폭) {showAdvancedOptions ? '접기 ▲' : '클릭하여 펼치기 ▼'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 3-Column Core Grid */}
@@ -1455,7 +1512,7 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         </div>
 
         {/* 4. Collapsible Advanced Options Detail Hub (Requirement 2: Click to view under basic options) */}
-        {showAdvancedOptions && (
+        {isExpertMode && showAdvancedOptions && (
           <div className="pt-3 border-t border-slate-800/80 animate-fadeIn">
             <AdvancedRobocopyMenu
               flags={currentJob.flags}
@@ -1466,25 +1523,66 @@ export const JobDesigner: React.FC<JobDesignerProps> = ({
         )}
       </div>
 
-      {/* Robocopy Live Command Output Bar */}
-      <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 text-slate-100 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
-            <FileCode className="w-4 h-4 text-emerald-400" />
-            <span>실시간 생성된 Robocopy 명령어</span>
-          </span>
-          <button
-            onClick={handleCopyCommand}
-            className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-            <span>{copied ? '복사됨!' : '명령어 복사'}</span>
-          </button>
+      {/* Pre-flight Diff & Auto VSS Preflight Card (Expert Mode) */}
+      {isExpertMode && (
+        <div className="p-4 rounded-2xl bg-slate-900/80 border border-indigo-500/35 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <input
+                type="checkbox"
+                id="designerAutoVss"
+                checked={autoVssPreflight}
+                onChange={(e) => setAutoVssPreflight(e.target.checked)}
+                className="mt-1 w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 cursor-pointer"
+              />
+              <div>
+                <label htmlFor="designerAutoVss" className="text-xs font-bold text-slate-100 flex flex-wrap items-center gap-2 cursor-pointer">
+                  <ShieldCheck className="w-4 h-4 text-indigo-400" />
+                  <span>사전 차이 분석(RoboDiffEngine) &amp; Auto VSS 스냅샷 프리플라이트</span>
+                </label>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  백업 시작 전 전송 바이트를 추정하고, 활성화 시 잠긴 파일(PST/SQL/Excel)을 위한 VSS 섀도 복사본을 자동 준비합니다.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRunPreflightDiff}
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center space-x-1.5 transition-colors shrink-0 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Pre-flight Diff 실행</span>
+            </button>
+          </div>
+          {preflightReportText && (
+            <div className="p-2.5 rounded-xl bg-slate-950 border border-indigo-500/30 text-xs font-mono text-indigo-200">
+              {preflightReportText}
+            </div>
+          )}
         </div>
-        <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80 font-mono text-sm text-emerald-400 overflow-x-auto select-all">
-          {command}
+      )}
+
+      {/* Robocopy Live Command Output Bar (Expert Mode) */}
+      {isExpertMode && (
+        <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 text-slate-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center space-x-2">
+              <FileCode className="w-4 h-4 text-emerald-400" />
+              <span>실시간 생성된 Robocopy 명령어</span>
+            </span>
+            <button
+              onClick={handleCopyCommand}
+              className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+              <span>{copied ? '복사됨!' : '명령어 복사'}</span>
+            </button>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80 font-mono text-sm text-emerald-400 overflow-x-auto select-all">
+            {command}
+          </div>
         </div>
-      </div>
+      )}
 
     </div>
   );

@@ -153,14 +153,14 @@
 <div class="rb-container">
     <!-- Header -->
     <div class="rb-header">
-        <span class="rb-version-badge">v2.23.4 STABLE</span>
+        <span class="rb-version-badge">v2.26.0 STABLE</span>
         <h1>RoboBackup Studio</h1>
-        <p>Windows 최강 성능 Robocopy GUI & C# WPF 자동 생성 솔루션</p>
+        <p>Windows 최강 성능 C# WPF Robocopy GUI &amp; 타임머신 스냅샷 스튜디오</p>
     </div>
 
     <div class="rb-content">
         <!-- Body Intro -->
-        <p>복잡한 Robocopy 명령어를 단 한 번의 클릭으로! 전문가급 백업 인프라를 구축하고 실제 작동하는 C# WPF 소스 코드까지 얻을 수 있는 유일한 도구, <strong>RoboBackup Studio</strong>를 소개합니다.</p>
+        <p>복잡한 Robocopy 명령어를 직관적인 <strong>5-탭 통합 워크플로우</strong>로! 전문가급 백업, VSS 잠금 파일 스냅샷, 실시간 감시 및 타임머신 복원·보존 정책을 한곳에서 제어하는 Windows C# WPF 데스크탑 앱, <strong>RoboBackup Studio</strong>를 소개합니다.</p>
         
         <div class="rb-feature-grid">
             <div class="rb-feature-card">
@@ -168,32 +168,34 @@
                 Windows 네이티브 Robocopy 엔진을 사용하여 멀티스레드 기반의 가장 빠른 복사 속도를 보장합니다.
             </div>
             <div class="rb-feature-card">
-                <strong>📈 성능 분석 센터 (Recharts)</strong>
-                전송 속도(Mbps) 및 처리 파일 수의 시계열 추이를 차트로 정밀 시각화하고 과거 세션을 비교합니다.
+                <strong>🧩 Pre-flight Diff &amp; Auto VSS</strong>
+                Tab 1에서 실행 전 파일/용량 차이 사전 분석과 잠긴 파일(PST/SQL/Office) VSS 스냅샷 자동 연동을 지원합니다.
             </div>
             <div class="rb-feature-card">
-                <strong>🛠️ C# 소스 생성기</strong>
-                설정한 모든 옵션과 UI 로직을 실제 Visual Studio에서 빌드 가능한 C# WPF MVVM 코드로 내보냅니다.
+                <strong>🕰️ 스냅샷 복원 &amp; A⇄B 트리 비교</strong>
+                Tab 4에서 타임머신 스냅샷 브라우저, /L 드라이런 안전 복원 마법사 및 좌우 나란히 파일 트리 비교를 제공합니다.
             </div>
             <div class="rb-feature-card">
-                <strong>🛡️ 무인 자동화 시스템</strong>
-                Windows 작업 스케줄러와 연동하여 백그라운드 무인 백업 및 오래된 파일 자동 정리를 수행합니다.
+                <strong>🛡️ 스케줄러 &amp; RoboSyncWatch</strong>
+                Tab 3에서 Windows 작업 스케줄러(schtasks) 무인 예약 백업과 디바운스 기반 실시간 폴더 감시를 통합 제어합니다.
             </div>
             <div class="rb-feature-card">
-                <strong>🔔 실시간 지능형 알림</strong>
-                트레이 백그라운드 구동 지원 및 작업 실패 시 즉시 원격/로컬 알림을 통해 데이터 안전을 지킵니다.
+                <strong>🔔 메모리 전용 웹훅 &amp; 트레이 알림</strong>
+                시스템 트레이 백그라운드 구동 및 Discord/Slack/Telegram HTTPS 알림으로 데이터 안전을 지킵니다.
             </div>
             <div class="rb-feature-card">
-                <strong>📑 텔레메트리 리포트</strong>
-                백업 상세 분석 텍스트 리포트(.txt) 및 CSV/JSON 텔레메트리 데이터를 원클릭으로 다운로드합니다.
+                <strong>🧹 GFS 보존 정책 &amp; 드라이런 모달</strong>
+                최대 개수·보존 일수·GFS 규칙 드라이런 프리뷰와 수식 인젝션 방어 UTF-8 BOM CSV/JSON 리포트를 지원합니다.
             </div>
         </div>
 
         <!-- Recent Updates -->
-        <h2 class="rb-section-title">📢 최신 업데이트 (v2.23.4)</h2>
+        <h2 class="rb-section-title">📢 최신 업데이트 (v2.26.0)</h2>
         <div class="rb-update-box">
             <ul style="margin: 0; padding-left: 20px;">
-                <li><strong>🔍 자아성찰(Deep Audit) 결함 수정 &amp; React/WPF 정합성 완성(v2.23.4):</strong> 보존 정책 무제한 게이지 바 오버라이드 버그 수정, 작업 설정·실행 탭에도 <code>maxSnapshots</code>/<code>maxAgeDays</code> 입력 및 연령 배지 동기화, WPF 드라이런 모달 가독 사유(<code>ReasonsDisplay</code>)·연령(<code>AgeDaysLabel</code>)·빈 상태 안내 및 복합 한도 회귀 테스트(<code>TS-55</code>)를 반영했습니다.</li>
+                <li><strong>🚀 운영 안정화 허브 · 헤드리스 CLI · DPAPI &amp; Windows CI(v2.26.0):</strong> 스냅샷 폴더 자동 생성(옵트인), 앱 자체 무인 CLI(<code>--run-profile</code>/<code>--run-queue</code>/<code>--snapshot</code>/<code>--verify-hash</code>/<code>--prune</code>), 무의존성 DPAPI(<code>crypt32.dll</code>) 웹훅 저장소, <code>DriveInfo</code> 여유 공간 점검·로그 로테이션, SHA-256 무결성 검증·실패 파일 추출, 영구 실행 이력(<code>history_v1.json</code>, CSV) 및 GitHub Actions Windows CI를 추가했습니다.</li>
+                <li><strong>🧭 5-탭 아키텍처 통합 · 비실용 모듈 정리 &amp; WPF 주력 최적화(v2.24.0):</strong> 중복·비실용 모듈(Windows 서비스·방화벽·웹 코드생성기/차트 등)을 정리해 경량화하고, Tab 1(Pre-flight Diff + Auto VSS), Tab 3(<code>RoboSyncWatch</code> 실시간 감시), Tab 4(스냅샷 복원/비교 + GFS 보존 + 자동정리) 및 Tab 5(5대 활성 코어 엔진)로 직관적인 5-탭 구조를 완성했습니다.</li>
+                <li><strong>🔍 자아성찰(Deep Audit) 결함 수정 &amp; React/WPF 정합성 완성(v2.23.4):</strong> 보존 정책 무제한 게이지 바 버그 수정, WPF 드라이런 모달 가독 사유(<code>ReasonsDisplay</code>)·연령(<code>AgeDaysLabel</code>)·빈 상태 안내 및 복합 한도 회귀 테스트(<code>TS-55</code>)를 반영했습니다.</li>
                 <li><strong>🎛️ 전용 보존 정책 서브 패널 &amp; 드라이런 미리보기 모달(v2.23.2~v2.23.3):</strong> 자동정리(Auto Cleanup) 탭에서 최대 스냅샷 수·보존 일수 임계값과 프리셋을 설정하고, 영구 삭제 전 삭제 예정 스냅샷·회수 용량·보호 대상을 KPI 카드·필터·검색·CSV/JSON 내보내기와 함께 사전 검증하는 드라이런 모달을 제공합니다.</li>
                 <li><strong>🧹 GFS 스냅샷 보존 정책 &amp; 안전 자동 정리(v2.23.0~v2.23.1):</strong> 일간/주간/월간 GFS 규칙과 최대 용량 한도로 정리하며 달력 이월 날짜, 공유 폴더 없는 UNC 서버 루트, Windows 보호 폴더 및 NTFS <code>ReparsePoint</code>를 차단하고 UTF-8 BOM CSV/JSON 리포트를 지원합니다.</li>
                 <li><strong>🕰️ 타임머신 안전 복원 마법사 &amp; A ⇄ B 트리 비교(v2.22.0~v2.22.4):</strong> <code>/L</code> 드라이런 + 5-비트 종료코드 비트마스크 승인 게이트, 차이 하이라이트 배지/진입 애니메이션, <code>.bak_*</code> 자동 보존 복원 및 좌우 나란히(Side-by-Side) 파일 트리 비교를 지원합니다.</li>
@@ -216,8 +218,8 @@
         <h2 class="rb-section-title">📊 버전 정보</h2>
         <table class="rb-info-table">
             <tr><th>제품명</th><td>RoboBackup Studio</td></tr>
-            <tr><th>현재 버전</th><td>v2.23.4 Stable</td></tr>
-            <tr><th>출시일</th><td>2026-12-24</td></tr>
+            <tr><th>현재 버전</th><td>v2.26.0 Stable</td></tr>
+            <tr><th>출시일</th><td>2026-12-30</td></tr>
             <tr><th>개발자</th><td>AhBiYout</td></tr>
         </table>
 
@@ -240,6 +242,8 @@
         <!-- Full Update History -->
         <h2 class="rb-section-title">📜 전체 업데이트 기록 (주요 기능)</h2>
         <div class="rb-history-list">
+            <div class="rb-history-item"><span class="rb-history-tag">v2.26.0</span> 운영 안정화 허브(스냅샷 생성·디스크/로그 점검·SHA-256 검증·실행 이력/CSV), 헤드리스 CLI, DPAPI 보안 저장소 &amp; Windows CI</div>
+            <div class="rb-history-item"><span class="rb-history-tag">v2.24.0</span> 5-탭 아키텍처 통합(Tab 1 Diff+VSS · Tab 3 RoboSyncWatch · Tab 4 스냅샷 복원/비교+GFS 보존+자동정리), 저가치·미동작 모듈 제거 및 WPF 주력 최적화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.23.4</span> 자아성찰(Deep Audit) 서브 패널 게이지·WPF 모달 가독 사유/연령/빈 상태·maxSnapshots/maxAgeDays 양 탭 동기화, TS-55 회귀 테스트 &amp; docs 전면 최신화</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.23.3</span> 자동정리 탭 전용 스냅샷 보존 정책 설정 서브 패널(최대 스냅샷 수·보존 일수·프리셋·접이식 GFS) 및 단위 테스트(TS-53~TS-54) 구현</div>
             <div class="rb-history-item"><span class="rb-history-tag">v2.23.2</span> 자동정리 탭 타임머신 스냅샷 보존 정책 드라이런 미리보기 모달(KPI·필터·검색·CSV/JSON·동의 게이트) 및 단위 테스트(TS-51~TS-52) 구현</div>

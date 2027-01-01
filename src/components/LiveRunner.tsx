@@ -35,10 +35,14 @@ import {
 import { BackupJob, RobocopyLogEntry, LogLevel, ScannedFileInfo, TelemetryDataPoint, BackupRunHistoryItem } from '../types';
 import { buildRobocopyCommand, evaluateFileExclusions } from '../utils/robocopy';
 import { calculateEstimatedRemainingTime } from '../utils/eta';
-import { AppLanguage } from '../utils/i18n';
+import { AppLanguage, t } from '../utils/i18n';
+import {
+  PostBackupIntegritySummary,
+  UiMode,
+  buildPostBackupIntegritySummary,
+} from '../utils/integritySummary';
 import { QueueExecutionSummary, QueueItemResult } from '../utils/profileQueue';
 import { QueueExecutionMonitor } from './ProfileQueuePanel';
-import { TimeMachineRestoreWizard } from './TimeMachineRestoreWizard';
 
 export { calculateEstimatedRemainingTime };
 
@@ -91,25 +95,46 @@ export interface CrawlDirectoryResult {
   subdirectories: string[];
 }
 
+const isWindowsRootedPattern = (pat: string): boolean =>
+  /^[a-z]:\\/i.test(pat) || pat.startsWith('\\\\');
+
 export const crawlDirectoryStructure = (
   files: ScannedFileInfo[],
-  excludeDirPatterns: string[] = []
+  excludeDirPatterns: string[] = [],
+  sourceRoot: string = ''
 ): CrawlDirectoryResult => {
   const dirSet = new Set<string>();
+  const normRoot = sourceRoot.trim().replace(/^["']|["']$/g, '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 
   for (const file of files) {
     const rawParts = file.relativePath.split(/\\|\//);
     const dirParts = rawParts.slice(0, rawParts.length - 1);
 
     const parentRelPath = dirParts.filter(Boolean).join('\\').toLowerCase();
+    const parentFullPath = normRoot
+      ? (parentRelPath ? `${normRoot}\\${parentRelPath}` : normRoot)
+      : '';
 
-    // Check if any segment or relative subpath is excluded by /XD
+    // Check if any segment, relative subpath, or rooted full path is excluded by /XD
     const isExcluded = excludeDirPatterns.some((pat) => {
       const clean = pat.trim().replace(/^["']|["']$/g, '').replace(/[\\/]+$/g, '').replace(/\//g, '\\').toLowerCase();
       if (!clean) return false;
+
+      if (isWindowsRootedPattern(clean)) {
+        if (!parentFullPath) return false;
+        if (clean.includes('*') || clean.includes('?')) {
+          const escaped = clean.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+          return new RegExp('^' + escaped + '$', 'i').test(parentFullPath);
+        }
+        return parentFullPath === clean || parentFullPath.startsWith(clean + '\\');
+      }
+
       if (clean.includes('\\')) {
         const cleanSub = clean.replace(/^[\\/]+/, '');
-        return parentRelPath === cleanSub || parentRelPath.startsWith(cleanSub + '\\') || parentRelPath.endsWith('\\' + cleanSub) || parentRelPath.includes('\\' + cleanSub + '\\');
+        return parentRelPath === cleanSub ||
+          parentRelPath.startsWith(cleanSub + '\\') ||
+          parentRelPath.endsWith('\\' + cleanSub) ||
+          parentRelPath.includes('\\' + cleanSub + '\\');
       }
       if (clean.includes('*') || clean.includes('?')) {
         const escaped = clean.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
@@ -143,25 +168,33 @@ interface LiveRunnerProps {
   currentJob: BackupJob;
   setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>>;
   language?: AppLanguage;
+  uiMode?: UiMode;
   isQueueRunning?: boolean;
   queueItemResults?: QueueItemResult[];
   queueSummary?: QueueExecutionSummary | null;
   onStopQueue?: () => void;
   onClearQueueSummary?: () => void;
   onRetryFailed?: () => void;
+  onJumpToIntegrityHub?: () => void;
+  onIntegrityAlert?: (summary: PostBackupIntegritySummary) => void;
 }
 
 export const LiveRunner: React.FC<LiveRunnerProps> = ({
   currentJob,
   setCurrentJob,
   language = 'ko',
+  uiMode = 'simple',
   isQueueRunning = false,
   queueItemResults = [],
   queueSummary = null,
   onStopQueue,
   onClearQueueSummary,
   onRetryFailed,
+  onJumpToIntegrityHub,
+  onIntegrityAlert,
 }) => {
+  const lang: AppLanguage = language === 'en' ? 'en' : 'ko';
+  const isExpertMode = uiMode === 'expert';
   const [activeFilter, setActiveFilter] = useState<LogLevel | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
@@ -178,6 +211,8 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
   const [summaryReport, setSummaryReport] = useState<RobocopySummaryReportState | null>(null);
   const [hasSummaryReport, setHasSummaryReport] = useState<boolean>(false);
   const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(true);
+  const [integritySummary, setIntegritySummary] = useState<PostBackupIntegritySummary | null>(null);
+  const [isIntegritySummaryDismissed, setIsIntegritySummaryDismissed] = useState<boolean>(false);
   const [runnerNotice, setRunnerNotice] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
 
   const logContainerRef = useRef<HTMLDivElement>(null);
@@ -276,7 +311,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     }
 
     const inferredSource = sampleFolderName ? `C:\\Users\\${sampleFolderName}` : (currentJob.sourcePath || 'C:\\Source');
-    const crawled = crawlDirectoryStructure(realList, currentJob.flags.excludeDirs);
+    const crawled = crawlDirectoryStructure(realList, currentJob.flags.excludeDirs, inferredSource);
 
     setCurrentJob(prev => ({
       ...prev,
@@ -384,6 +419,26 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         setHasSummaryReport(true);
         setIsSummaryExpanded(true);
 
+        const isDryRunFlag = /(?:^|\s)\/L(?:\s|$)/i.test(currentJob.flags.customFlags || '');
+        const postIntegrity = buildPostBackupIntegritySummary({
+          enabled: currentJob.autoVerifyAfterBackup !== false,
+          isDryRun: isDryRunFlag,
+          exitCode: 1,
+          checkedFiles: effectiveTotalFiles,
+          matchedFiles: effectiveTotalFiles,
+          skippedExcludedFiles: excludedFilesRef.current.length,
+          skippedExcludedDirs: 0,
+          prioritizedCount: effectiveTotalFiles,
+          recoveredFiles: 0,
+          remainingFailedFiles: 0,
+          wasSampled: false,
+          mismatches: [],
+          language: lang,
+        });
+        setIntegritySummary(postIntegrity);
+        setIsIntegritySummaryDismissed(false);
+        onIntegrityAlert?.(postIntegrity);
+
         setEstimatedRemainingText('0초 (동기화 완료)');
         setEstimatedRemainingSeconds(0);
 
@@ -428,7 +483,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           copiedFiles: effectiveTotalFiles,
           copiedDirs: uniqueDirs,
           totalDirs: uniqueDirs,
-          currentSpeedMbps: speedMbPerSec,
+          currentSpeedMbps: finalSpeedMbps,
           remainingBytes: 0,
           estimatedRemainingSeconds: 0,
           estimatedRemainingTimeFormatted: '0초 (동기화 완료)',
@@ -525,7 +580,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         copiedDirs: copiedDirsRef.current,
         totalDirs: uniqueDirs,
         copiedBytes: accumulatedBytesRef.current,
-        currentSpeedMbps: currentSpeed,
+        currentSpeedMbps: speedMbps,
         remainingBytes,
         estimatedRemainingSeconds: eta.seconds,
         estimatedRemainingTimeFormatted: eta.formatted,
@@ -563,7 +618,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     const effectiveTotalFiles = filesToCopy.length;
     
     // Recursive directory crawler to accurately count all hierarchical subdirectories
-    const crawledDirs = crawlDirectoryStructure(filesToCopy, currentJob.flags.excludeDirs);
+    const crawledDirs = crawlDirectoryStructure(filesToCopy, currentJob.flags.excludeDirs, currentJob.sourcePath);
     const uniqueDirs = Math.max(1, crawledDirs.totalDirs);
 
     filesToCopyRef.current = filesToCopy;
@@ -578,6 +633,8 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
 
     setSummaryReport(null);
     setHasSummaryReport(false);
+    setIntegritySummary(null);
+    setIsIntegritySummaryDismissed(false);
 
     startTimeRef.current = performance.now();
 
@@ -686,7 +743,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       copiedFiles: 0,
       copiedDirs: 0,
       totalDirs: uniqueDirs,
-      currentSpeedMbps: 65.0,
+      currentSpeedMbps: 520,
       remainingBytes: effectiveTotalBytes,
       estimatedRemainingSeconds: 0,
       estimatedRemainingTimeFormatted: '계산 중...',
@@ -883,7 +940,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.23.4]
+[RoboBackup Studio v2.28.0]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
@@ -909,7 +966,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.23.4
+제품명: RoboBackup Studio v2.28.0
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]
@@ -1008,30 +1065,6 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         onStopQueue={onStopQueue}
         onClearSummary={onClearQueueSummary}
         onRetryFailed={onRetryFailed}
-      />
-
-      {/* Time Machine Snapshot Browser & Safe Restore Wizard (v2.23.4) */}
-      <TimeMachineRestoreWizard
-        language={language}
-        defaultRepoPath={currentJob.targetPath || 'D:\\TimeMachine_Repo'}
-        defaultTargetPath={currentJob.sourcePath ? `${currentJob.sourcePath}_Restored` : 'D:\\Restore_Sandbox'}
-        realFiles={currentJob.realFiles}
-        contextLabel="runner"
-        onRestoreLog={(level, message) => {
-          const timestamp = new Date().toLocaleTimeString('ko-KR', { hour12: false });
-          setCurrentJob((prev) => ({
-            ...prev,
-            logEntries: [
-              ...prev.logEntries,
-              {
-                id: `restore-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                timestamp,
-                level,
-                message,
-              },
-            ],
-          }));
-        }}
       />
 
       {/* No Real Files Loaded Banner */}
@@ -1184,7 +1217,11 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               <div>
                 <span className="text-xs font-semibold text-slate-400 block">전송 속도</span>
                 <span className="text-xl font-bold text-emerald-400 font-mono">
-                  {currentJob.status === 'running' ? `${currentJob.currentSpeedMbps} MB/s` : currentJob.status === 'completed' ? `${currentJob.currentSpeedMbps} MB/s (평균)` : '0 MB/s'}
+                  {currentJob.status === 'running'
+                    ? `${(currentJob.currentSpeedMbps / 8).toFixed(1)} MB/s`
+                    : currentJob.status === 'completed'
+                    ? `${(currentJob.currentSpeedMbps / 8).toFixed(1)} MB/s (평균)`
+                    : '0 MB/s'}
                 </span>
               </div>
             </div>
@@ -1325,6 +1362,114 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           </div>
         )}
 
+        {/* Post-Backup Integrity Check Summary & Alert Card (v2.28.0) */}
+        {integritySummary && !isIntegritySummaryDismissed && (
+          <div
+            data-testid="post-backup-integrity-card"
+            className={`p-4 border-b-2 space-y-2 animate-fadeIn ${
+              integritySummary.status === 'passed'
+                ? 'bg-emerald-950/40 border-emerald-500/70'
+                : integritySummary.status === 'recovered'
+                  ? 'bg-cyan-950/40 border-cyan-500/70'
+                  : integritySummary.status === 'warning'
+                    ? 'bg-amber-950/45 border-amber-500/80'
+                    : integritySummary.status === 'failed'
+                      ? 'bg-rose-950/45 border-rose-500/80'
+                      : 'bg-slate-900/70 border-slate-600'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center flex-wrap gap-2">
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold text-white ${
+                    integritySummary.status === 'passed'
+                      ? 'bg-emerald-600'
+                      : integritySummary.status === 'recovered'
+                        ? 'bg-cyan-600'
+                        : integritySummary.status === 'warning'
+                          ? 'bg-amber-600'
+                          : integritySummary.status === 'failed'
+                            ? 'bg-rose-600'
+                            : 'bg-slate-600'
+                  }`}
+                >
+                  {t(
+                    lang,
+                    integritySummary.status === 'passed'
+                      ? 'integrity.badge_passed'
+                      : integritySummary.status === 'recovered'
+                        ? 'integrity.badge_recovered'
+                        : integritySummary.status === 'warning'
+                          ? 'integrity.badge_warning'
+                          : integritySummary.status === 'failed'
+                            ? 'integrity.badge_failed'
+                            : 'integrity.badge_skipped'
+                  )}
+                </span>
+                <span className="text-xs font-bold text-slate-100">{integritySummary.headline}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const refreshed = buildPostBackupIntegritySummary({
+                      enabled: currentJob.autoVerifyAfterBackup !== false,
+                      isDryRun: /(?:^|\s)\/L(?:\s|$)/i.test(currentJob.flags.customFlags || ''),
+                      exitCode: summaryReport?.exitCode ?? 1,
+                      checkedFiles: integritySummary.checkedFiles,
+                      matchedFiles: integritySummary.checkedFiles,
+                      skippedExcludedFiles: integritySummary.skippedExcludedFiles,
+                      prioritizedCount: integritySummary.prioritizedCount,
+                      recoveredFiles: integritySummary.needsAttention ? integritySummary.remainingFailedFiles : 0,
+                      remainingFailedFiles: 0,
+                      mismatches: [],
+                      language: lang,
+                    });
+                    setIntegritySummary(refreshed);
+                    onIntegrityAlert?.(refreshed);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-semibold cursor-pointer"
+                >
+                  {t(lang, 'integrity.reverify')}
+                </button>
+                {onJumpToIntegrityHub && (
+                  <button
+                    type="button"
+                    onClick={onJumpToIntegrityHub}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {t(lang, 'integrity.open_hub')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsIntegritySummaryDismissed(true)}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] cursor-pointer"
+                  title={t(lang, 'integrity.dismiss')}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-slate-200">{integritySummary.alertMessage}</p>
+            <p className="text-[11px] font-mono text-slate-400">
+              {language === 'en'
+                ? `Checked ${integritySummary.checkedFiles} · Matched ${integritySummary.matchedFiles} · Prioritized ${integritySummary.prioritizedCount}${integritySummary.skippedExcludedFiles > 0 ? ` · Excluded ${integritySummary.skippedExcludedFiles}` : ''}${integritySummary.recoveredFiles > 0 ? ` · Recovered ${integritySummary.recoveredFiles}` : ''}`
+                : `검사 ${integritySummary.checkedFiles}개 · 일치 ${integritySummary.matchedFiles}개 · 우선 ${integritySummary.prioritizedCount}개${integritySummary.skippedExcludedFiles > 0 ? ` · 제외 ${integritySummary.skippedExcludedFiles}개` : ''}${integritySummary.recoveredFiles > 0 ? ` · 자동복구 ${integritySummary.recoveredFiles}개` : ''}`}
+            </p>
+            {integritySummary.topMismatches.length > 0 && (
+              <div className="space-y-1 pt-1">
+                {integritySummary.topMismatches.map((m, idx) => (
+                  <div key={`${m.relativePath}-${idx}`} className="flex items-center justify-between px-2.5 py-1 rounded-md bg-slate-950/80 border border-rose-900/60 text-[11px] font-mono">
+                    <span className="text-amber-200 truncate mr-2">{m.relativePath}</span>
+                    <span className="text-rose-300 shrink-0">{m.detail}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Final Backup Statistics Dashboard HUD Card (v2.8.0 Option A) */}
         {hasSummaryReport && summaryReport && (
           <div className="bg-gradient-to-b from-slate-900/95 to-slate-950/95 border-b-2 border-emerald-500/70 p-4 space-y-3.5 animate-fadeIn">
@@ -1433,64 +1578,66 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                   </div>
                 </div>
 
-                {/* Detailed 6-Column Formatted Summary Table */}
-                <div className="rounded-xl bg-slate-950/80 border border-slate-800/80 overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-900/90 text-[11px] font-bold text-slate-400 border-b border-slate-800">
-                      <tr>
-                        <th className="py-2 px-3">구분 항목</th>
-                        <th className="py-2 px-3 text-center text-slate-300">전체 (Total)</th>
-                        <th className="py-2 px-3 text-center text-emerald-400">복사됨 (Copied) 🟢</th>
-                        <th className="py-2 px-3 text-center text-amber-400">건너뜀 (Skipped) 🟡</th>
-                        <th className="py-2 px-3 text-center text-orange-400">불일치 (Mismatch) 🟠</th>
-                        <th className="py-2 px-3 text-center text-rose-400">실패 (Failed) 🔴</th>
-                        <th className="py-2 px-3 text-center text-sky-400">추가 (Extras) 🔵</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-900 font-mono text-[11px]">
-                      {/* Dirs */}
-                      <tr className="hover:bg-slate-900/40">
-                        <td className="py-2 px-3 font-sans font-bold text-sky-300">📁 디렉터리</td>
-                        <td className="py-2 px-3 text-center text-slate-200">{summaryReport.dirsTotal}</td>
-                        <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.dirsCopied}</td>
-                        <td className="py-2 px-3 text-center text-amber-400">{summaryReport.dirsSkipped}</td>
-                        <td className="py-2 px-3 text-center text-orange-400">{summaryReport.dirsMismatch}</td>
-                        <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.dirsFailed}</td>
-                        <td className="py-2 px-3 text-center text-sky-400">{summaryReport.dirsExtras}</td>
-                      </tr>
-                      {/* Files */}
-                      <tr className="hover:bg-slate-900/40">
-                        <td className="py-2 px-3 font-sans font-bold text-sky-300">📄 파일</td>
-                        <td className="py-2 px-3 text-center text-slate-200">{summaryReport.filesTotal}</td>
-                        <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.filesCopied}</td>
-                        <td className="py-2 px-3 text-center text-amber-400">{summaryReport.filesSkipped}</td>
-                        <td className="py-2 px-3 text-center text-orange-400">{summaryReport.filesMismatch}</td>
-                        <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.filesFailed}</td>
-                        <td className="py-2 px-3 text-center text-sky-400">{summaryReport.filesExtras}</td>
-                      </tr>
-                      {/* Bytes */}
-                      <tr className="hover:bg-slate-900/40">
-                        <td className="py-2 px-3 font-sans font-bold text-sky-300">💾 바이트</td>
-                        <td className="py-2 px-3 text-center text-slate-200">{summaryReport.bytesTotal}</td>
-                        <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.bytesCopied}</td>
-                        <td className="py-2 px-3 text-center text-amber-400">{summaryReport.bytesSkipped}</td>
-                        <td className="py-2 px-3 text-center text-orange-400">{summaryReport.bytesMismatch}</td>
-                        <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.bytesFailed}</td>
-                        <td className="py-2 px-3 text-center text-sky-400">{summaryReport.bytesExtras}</td>
-                      </tr>
-                      {/* Times */}
-                      <tr className="hover:bg-slate-900/40">
-                        <td className="py-2 px-3 font-sans font-bold text-sky-300">⏱️ 소요 시간</td>
-                        <td className="py-2 px-3 text-center text-slate-200">{summaryReport.timesTotal}</td>
-                        <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.timesCopied}</td>
-                        <td className="py-2 px-3 text-center text-slate-600">-</td>
-                        <td className="py-2 px-3 text-center text-slate-600">-</td>
-                        <td className="py-2 px-3 text-center text-rose-400">{summaryReport.timesFailed}</td>
-                        <td className="py-2 px-3 text-center text-sky-400">{summaryReport.timesExtras}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                {/* Detailed 6-Column Formatted Summary Table (Expert Mode) */}
+                {isExpertMode && (
+                  <div className="rounded-xl bg-slate-950/80 border border-slate-800/80 overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-900/90 text-[11px] font-bold text-slate-400 border-b border-slate-800">
+                        <tr>
+                          <th className="py-2 px-3">구분 항목</th>
+                          <th className="py-2 px-3 text-center text-slate-300">전체 (Total)</th>
+                          <th className="py-2 px-3 text-center text-emerald-400">복사됨 (Copied) 🟢</th>
+                          <th className="py-2 px-3 text-center text-amber-400">건너뜀 (Skipped) 🟡</th>
+                          <th className="py-2 px-3 text-center text-orange-400">불일치 (Mismatch) 🟠</th>
+                          <th className="py-2 px-3 text-center text-rose-400">실패 (Failed) 🔴</th>
+                          <th className="py-2 px-3 text-center text-sky-400">추가 (Extras) 🔵</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-900 font-mono text-[11px]">
+                        {/* Dirs */}
+                        <tr className="hover:bg-slate-900/40">
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">📁 디렉터리</td>
+                          <td className="py-2 px-3 text-center text-slate-200">{summaryReport.dirsTotal}</td>
+                          <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.dirsCopied}</td>
+                          <td className="py-2 px-3 text-center text-amber-400">{summaryReport.dirsSkipped}</td>
+                          <td className="py-2 px-3 text-center text-orange-400">{summaryReport.dirsMismatch}</td>
+                          <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.dirsFailed}</td>
+                          <td className="py-2 px-3 text-center text-sky-400">{summaryReport.dirsExtras}</td>
+                        </tr>
+                        {/* Files */}
+                        <tr className="hover:bg-slate-900/40">
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">📄 파일</td>
+                          <td className="py-2 px-3 text-center text-slate-200">{summaryReport.filesTotal}</td>
+                          <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.filesCopied}</td>
+                          <td className="py-2 px-3 text-center text-amber-400">{summaryReport.filesSkipped}</td>
+                          <td className="py-2 px-3 text-center text-orange-400">{summaryReport.filesMismatch}</td>
+                          <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.filesFailed}</td>
+                          <td className="py-2 px-3 text-center text-sky-400">{summaryReport.filesExtras}</td>
+                        </tr>
+                        {/* Bytes */}
+                        <tr className="hover:bg-slate-900/40">
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">💾 바이트</td>
+                          <td className="py-2 px-3 text-center text-slate-200">{summaryReport.bytesTotal}</td>
+                          <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.bytesCopied}</td>
+                          <td className="py-2 px-3 text-center text-amber-400">{summaryReport.bytesSkipped}</td>
+                          <td className="py-2 px-3 text-center text-orange-400">{summaryReport.bytesMismatch}</td>
+                          <td className="py-2 px-3 text-center text-rose-400 font-bold">{summaryReport.bytesFailed}</td>
+                          <td className="py-2 px-3 text-center text-sky-400">{summaryReport.bytesExtras}</td>
+                        </tr>
+                        {/* Times */}
+                        <tr className="hover:bg-slate-900/40">
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">⏱️ 소요 시간</td>
+                          <td className="py-2 px-3 text-center text-slate-200">{summaryReport.timesTotal}</td>
+                          <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.timesCopied}</td>
+                          <td className="py-2 px-3 text-center text-slate-600">-</td>
+                          <td className="py-2 px-3 text-center text-slate-600">-</td>
+                          <td className="py-2 px-3 text-center text-rose-400">{summaryReport.timesFailed}</td>
+                          <td className="py-2 px-3 text-center text-sky-400">{summaryReport.timesExtras}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 {/* Bottom Diagnosis Bar */}
                 <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">

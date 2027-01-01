@@ -134,7 +134,7 @@ export function buildWebhookPayload(
     default:
       return {
         app: 'RoboBackup Studio',
-        version: 'v2.23.4',
+        version: 'v2.28.0',
         status: statusIcon,
         title: event.title,
         jobName: event.jobName,

@@ -34,7 +34,7 @@ namespace RoboBackupStudio.Core
     }
 
     /// <summary>
-    /// [v2.23.4] 외부 알림(Discord/Slack/Telegram/Generic HTTPS Webhook) 발송 엔진
+    /// [v2.27.4] 외부 알림(Discord/Slack/Telegram/Generic HTTPS Webhook) 발송 엔진
     /// 모든 웹훅 URL과 봇 토큰은 메모리에서만 유지하며 디스크/JSON에 평문 저장하지 않습니다.
     /// </summary>
     public static class WebhookNotificationService
@@ -123,7 +123,7 @@ namespace RoboBackupStudio.Core
                 _ => new
                 {
                     app = "RoboBackup Studio",
-                    version = "v2.23.4",
+                    version = "v2.28.0",
                     status,
                     title = ev.Title,
                     jobName = ev.JobName,

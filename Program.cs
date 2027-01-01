@@ -1,9 +1,4 @@
 using System;
-using System.IO;
-using System.Linq;
-using System.ServiceProcess;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace RoboBackupStudio
 {
@@ -18,45 +13,27 @@ namespace RoboBackupStudio
             }
             catch { }
 
-            // Register process-level unhandled exception handler
-            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {
                 var ex = e.ExceptionObject as Exception;
-                App.LogServiceEvent($"[Process Unhandled Exception] {ex?.ToString()}");
+                App.LogAppEvent($"[Process Unhandled Exception] {ex}");
             };
 
-            // Detect if running as a Windows Service (SCM invocation or explicit argument)
-            bool isServiceFlag = args != null && args.Any(arg =>
-                arg.Equals("--service", StringComparison.OrdinalIgnoreCase) ||
-                arg.Equals("/service", StringComparison.OrdinalIgnoreCase) ||
-                arg.Equals("-service", StringComparison.OrdinalIgnoreCase));
-
-            // When Windows Service Control Manager (SCM) starts a service in Session 0,
-            // Environment.UserInteractive is false, or the --service parameter is passed.
-            if (isServiceFlag || !Environment.UserInteractive)
-            {
-                try
-                {
-                    App.LogServiceEvent("RoboBackupStudio initiating Windows Service Control Manager handshake (ServiceBase.Run)...");
-                    ServiceBase.Run(new RoboBackupWindowsService());
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    App.LogServiceEvent($"[Windows Service Startup Error] {ex}");
-                    return;
-                }
-            }
-
-            // Normal Desktop Interactive GUI Mode (WPF)
             try
             {
+                var cliOptions = Core.RoboHeadlessCliRunner.ParseArgs(args);
+                if (cliOptions.IsCliMode)
+                {
+                    Environment.ExitCode = Core.RoboHeadlessCliRunner.Run(cliOptions);
+                    return;
+                }
+
                 var app = new App();
                 app.Run();
             }
             catch (Exception ex)
             {
-                App.LogServiceEvent($"[WPF Application Startup Error] {ex}");
+                App.LogAppEvent($"[WPF Application Startup Error] {ex}");
             }
         }
     }

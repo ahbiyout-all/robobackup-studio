@@ -6,15 +6,14 @@ import {
   Trash2, 
   Scale, 
   Palette,
-  Layers,
   Sparkles,
-  TrendingUp,
   Languages
 } from 'lucide-react';
 import { ThemeId, THEMES, THEME_LIST } from '../themes';
 import appLogo from '../assets/robocopy.png';
 import { AutoUpdateModal } from './AutoUpdateModal';
 import { AppLanguage, t } from '../utils/i18n';
+import { UiMode } from '../utils/integritySummary';
 
 interface NavbarProps {
   activeTab: string;
@@ -23,6 +22,8 @@ interface NavbarProps {
   onThemeChange: (themeId: ThemeId) => void;
   language: AppLanguage;
   onLanguageChange: (lang: AppLanguage) => void;
+  uiMode: UiMode;
+  onUiModeChange: (mode: UiMode) => void;
   onOpenEasyWizard?: () => void;
 }
 
@@ -33,6 +34,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onThemeChange,
   language,
   onLanguageChange,
+  uiMode,
+  onUiModeChange,
   onOpenEasyWizard,
 }) => {
   const _currentTheme = THEMES[currentThemeId] || THEMES.grey;
@@ -41,10 +44,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems = [
     { id: 'designer', label: t(language, 'nav.designer'), icon: FolderSync },
     { id: 'runner', label: t(language, 'nav.runner'), icon: Terminal },
-    { id: 'analytics', label: t(language, 'nav.analytics'), icon: TrendingUp },
     { id: 'scheduler', label: t(language, 'nav.scheduler'), icon: Calendar },
     { id: 'cleanup', label: t(language, 'nav.cleanup'), icon: Trash2 },
-    { id: 'core_dlls', label: t(language, 'nav.core_dlls'), icon: Layers },
     { id: 'help_license', label: t(language, 'nav.help_license'), icon: Scale },
   ];
 
@@ -66,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg tracking-tight text-white">RoboBackup</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30">Studio</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.23.4</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.28.0</span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">{t(language, 'brand.subtitle')}</p>
             </div>
@@ -123,6 +124,26 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   {code}
+                </button>
+              ))}
+            </div>
+
+            {/* Simple / Expert Progressive Disclosure Switcher (v2.28.0) */}
+            <div className="flex items-center p-0.5 rounded-xl bg-slate-950/70 border border-slate-800" data-testid="ui-mode-switcher">
+              {(['simple', 'expert'] as UiMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onUiModeChange(mode)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    uiMode === mode
+                      ? mode === 'simple'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {t(language, mode === 'simple' ? 'ui_mode.simple' : 'ui_mode.expert')}
                 </button>
               ))}
             </div>

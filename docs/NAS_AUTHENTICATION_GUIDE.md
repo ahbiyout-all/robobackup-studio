@@ -77,9 +77,13 @@ net use "\\192.168.0.100\Backup" /delete /y
    - 일반 로컬 디스크에서는 중단 지점 이어받기를 지원하지만, **일부 Samba/Synology NAS에서는 `SeBackupPrivilege` 권한 협상 중 지연/행(Hang)이 발생할 수 있으므로** RoboBackup Studio 이지 마법사는 UNC(`\\`) 경로 감지 시 `/ZB`를 자동 배제합니다.
 3. **/R:2 /W:5 (재시도 횟수 및 대기시간)**:
    - 기본값(`/R:1,000,000 /W:30`)은 네트워크 불안정 시 프로세스가 멈춘 것처럼 보일 수 있습니다. NAS 백업 시에는 **2회 재시도, 5초 대기**로 설정하는 것이 안전합니다.
-4. **방화벽 예외 (`netsh advfirewall`), `RoboVault` DPAPI, NAS 자동 탐색(`NasDiscoveryService`) & 진입 순서 최적화 (`v2.20.7~v2.20.8`)**:
-   - Windows Defender 방화벽에 `RoboBackup Studio v2.23.4` 이름으로 SMB(445/139) 인바운드·아웃바운드 허용 규칙을 원클릭 등록할 수 있으며, `RoboVault`는 `CredWriteW`/`CryptProtectData`로 암호를 격리 보관하고 UNC 경로 감지 시 `/ZB`를 자동 해제합니다.
+4. **`cmdkey`/`net use` 세션 관리, NAS 자동 탐색(`NasDiscoveryService`) & 진입 순서 최적화 (`v2.20.7~v2.24.0`)**:
+   - Windows 자격 증명 관리자(`cmdkey /add`)와 `net use` 세션 관리를 결합해 평문 비밀번호 없이 안전하게 SMB 공유 폴더에 인증하며, UNC 경로 감지 시 `/ZB`를 자동 해제합니다. (`v2.24.0`에서 중복 `RoboVault` 및 수동 방화벽 등록 UI를 제거하고 `cmdkey`/`net use` 2중 인증으로 단일화했습니다.)
    - **NAS 백업 권장 진입 순서 (`v2.20.7+`)**: 메인 화면에서 `🌐 사내망 / NAS 백업`·`🛡️ NAS 안전 정밀 백업` 프리셋을 선택하거나 이지 백업 마법사 2단계(`2️⃣ NAS 연결·폴더`)에 진입하면, 먼저 **① NAS 접속 아이디·비밀번호 입력 → LAN NAS·공유폴더 자동 탐색 → 사전 연결 테스트** 패널이 상단에 자동 확장·실행되며, 그다음 **② 백업 대상 NAS 공유폴더(`\\Host\Share`)**, **③ PC 원본 폴더** 순으로 설정해 공유폴더 조회/연결 실패를 원천 차단합니다(`v2.20.8`에서는 미연결 상태에서 가짜 예시 IP를 강제 주입하지 않도록 완전 정비했습니다).
    - **로컬 네트워크 NAS 자동 탐색 & 공유 폴더 조회 (`v2.20.6~v2.20.8`, `Core/NasDiscoveryService.cs`)**: 메인 NAS 패널, 이지 마법사 2단계, `[NAS 폴더 선택]` 대화상자에서 매핑 드라이브(`WNetGetConnection`), 활성 `net use` 세션, WS-Discovery(UDP 3702, 타임아웃 제어), 물리/게이트웨이 어댑터 우선순위 기반 로컬 `/24` 서브넷 TCP 445 스캔으로 NAS 장비를 자동 탐지하고 Win32 `NetShareEnum`(필요 시 입력 계정으로 `IPC$` 인증 후 재조회)으로 정확한 `\\Host\Share` 경로를 표시합니다.
    - **초보자 안심 마법사 NAS 사전 인증 (`v2.20.5~v2.20.8`)**: 마법사 2단계에서 NAS 아이디/비밀번호(`cmdkey` / `net use`)를 미리 입력·테스트하면 `[폴더 찾기]`, `/L` 시뮬레이션, 본 백업 실행 전 SMB 세션이 자동 연결되어 접속 폴더 미연결 오류를 방지합니다(오류 1219 기존 세션 충돌 자동 정리 및 병렬 `Task.Run` stdout/stderr 파이프 읽기로 멈춤 현상 방지).
    - `cmdkey` / `net use` NAS 배치 스크립트(`.bat`) 또한 평문 비밀번호 없이 `dir "\\server\share" >nul 2>&1 || net use ... *` 및 `if %ROBO_EXIT% geq 0 if %ROBO_EXIT% leq 7` 조건을 사용하여 안전하게 작동합니다.
+5. **보안 `cmdkey /add` 래퍼 미리보기 & 공유 경로 자동 검증 테스트 (`v2.24.1`, `Core/NasAuthHelper.cs`, `NasAuthManager.tsx`)**:
+   - **래퍼 미리보기 (`CLI` / `CMD 래퍼` / `PowerShell`)**: `/pass` 값은 기본적으로 마스킹(`"********"`)되며, `[안전 복사]` 버튼은 평문 비밀번호를 제외하고 대화형 `/pass` 명령 또는 `Read-Host -AsSecureString`(메모리 해제 `ZeroFreeBSTR` 포함) 래퍼만 클립보드에 복사합니다. `cmdkey /delete:"<server>"` 삭제 명령 미리보기와 복사도 함께 제공합니다.
+   - **네트워크 공유 경로 자동 검증 테스트**: 제어/셸 특수문자 차단, UNC 구문 정규화, 상위 경로 이탈(`..`) 차단, IPv4/호스트명 검증, 공유 폴더명 규칙(`$` 관리자 숨김 공유 주의), 서버 주소 일치 여부, 중복/Windows 오류 1219 계정 충돌 검사, 자격 증명 준비 상태를 단계별로 검증합니다.
+   - **실시간 SMB 프로브 (Windows WPF 데스크탑 앱 전용)**: 정적 검사를 통과한 경우 TCP 445 포트 응답, ICMP Ping, `Directory.Exists` 접근 검증, 선택형 임시 쓰기/삭제 프로브(`.robo_probe_*.tmp`)를 연속 실행합니다. React 웹 레이아웃 프리뷰는 동일한 정적 검증만 수행하고 실시간 SMB 프로브는 PC 앱에서 실행됨을 안내합니다.

@@ -174,14 +174,14 @@ namespace RoboBackupStudio.Core
     }
 
     /// <summary>
-    /// [v2.23.4] 타임머신 스냅샷 브라우저 & 안전 복원 마법사 엔진
+    /// [v2.24.0] 타임머신 스냅샷 브라우저 & 안전 복원 마법사 엔진
     /// 경로 이탈(Path Traversal), 드라이브 루트 복원, 스냅샷 자기덮어쓰기를 차단하고
     /// 덮어쓰기 전 선택적 .bak 백업 생성을 지원합니다.
     /// </summary>
     public static class RoboTimeMachineRestoreService
     {
         private static readonly Regex SnapshotNameRegex =
-            new Regex(@"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$", RegexOptions.Compiled);
+            new Regex(@"^(?:(\d{4})-(\d{2})-(\d{2})|(\d{4})(\d{2})(\d{2}))_(\d{2})(\d{2})(\d{2})(?:_\d{2})?$", RegexOptions.Compiled);
 
         public static DateTime? ParseSnapshotTimestamp(string folderName)
         {
@@ -189,12 +189,16 @@ namespace RoboBackupStudio.Core
             var m = SnapshotNameRegex.Match(folderName.Trim());
             if (!m.Success) return null;
 
-            if (!int.TryParse(m.Groups[1].Value, out int year) ||
-                !int.TryParse(m.Groups[2].Value, out int month) ||
-                !int.TryParse(m.Groups[3].Value, out int day) ||
-                !int.TryParse(m.Groups[4].Value, out int hour) ||
-                !int.TryParse(m.Groups[5].Value, out int minute) ||
-                !int.TryParse(m.Groups[6].Value, out int second))
+            string yStr = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[4].Value;
+            string mStr = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[5].Value;
+            string dStr = m.Groups[3].Success ? m.Groups[3].Value : m.Groups[6].Value;
+
+            if (!int.TryParse(yStr, out int year) ||
+                !int.TryParse(mStr, out int month) ||
+                !int.TryParse(dStr, out int day) ||
+                !int.TryParse(m.Groups[7].Value, out int hour) ||
+                !int.TryParse(m.Groups[8].Value, out int minute) ||
+                !int.TryParse(m.Groups[9].Value, out int second))
             {
                 return null;
             }
@@ -314,7 +318,13 @@ namespace RoboBackupStudio.Core
                 var summary = new RestorePlanSummary();
                 var snapRoot = Path.GetFullPath(snapshotDir);
 
-                foreach (var file in Directory.EnumerateFiles(snapRoot, "*", SearchOption.AllDirectories))
+                var enumOpts = new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
+                    IgnoreInaccessible = true
+                };
+                foreach (var file in Directory.EnumerateFiles(snapRoot, "*", enumOpts))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string rel = Path.GetRelativePath(snapRoot, file);
@@ -426,10 +436,12 @@ namespace RoboBackupStudio.Core
                         if (backupExistingBeforeOverwrite && File.Exists(dstFile))
                         {
                             string bakFile = $"{dstFile}.bak_{backupStamp}";
+                            ClearReadOnlyIfExists(bakFile);
                             File.Copy(dstFile, bakFile, overwrite: true);
                             result.BackedUpCount++;
                         }
 
+                        ClearReadOnlyIfExists(dstFile);
                         File.Copy(srcFile, dstFile, overwrite: true);
                         result.RestoredCount++;
                         progress?.Report($"복원 완료: {rel}");
@@ -443,6 +455,16 @@ namespace RoboBackupStudio.Core
 
                 return result;
             }, cancellationToken);
+        }
+
+        private static void ClearReadOnlyIfExists(string path)
+        {
+            if (!File.Exists(path)) return;
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+            }
         }
 
         public static string BuildRestoreDryRunCommand(
@@ -459,25 +481,66 @@ namespace RoboBackupStudio.Core
                 return $"\"{cleaned.TrimEnd('\\', '/')}\"";
             }
 
-            var safeTokens = (relativePaths ?? Array.Empty<string>())
+            static string CombineSubDir(string baseDir, string subDir)
+            {
+                if (string.IsNullOrEmpty(subDir)) return baseDir;
+                string cleanBase = (baseDir ?? string.Empty).Trim().TrimEnd('\\', '/');
+                if (Regex.IsMatch(cleanBase, @"^[a-zA-Z]:$"))
+                    return $"{cleanBase}\\{subDir}";
+                return $"{cleanBase}\\{subDir}";
+            }
+
+            var safeItems = (relativePaths ?? Array.Empty<string>())
                 .Where(IsSafeRelativePath)
                 .Take(12)
-                .Select(p =>
-                {
-                    var norm = p.Replace("\r", "").Replace("\n", "").Replace("\0", "").Replace("\"", "").Replace('/', '\\');
-                    return norm.Contains(' ') ? $"\"{norm}\"" : norm;
-                })
+                .Select(p => p.Replace("\r", "").Replace("\n", "").Replace("\0", "").Replace("\"", "").Replace('/', '\\'))
                 .ToList();
 
-            var parts = new List<string>
+            if (safeItems.Count == 0)
             {
-                "robocopy.exe",
-                QuoteCli(snapshotDir),
-                QuoteCli(restoreTargetDir)
-            };
-            parts.AddRange(safeTokens.Count > 0 ? safeTokens : new List<string> { "*" });
-            parts.AddRange(new[] { "/L", "/E", "/NP", "/NDL", "/NJH", "/V", "/R:1", "/W:1" });
-            return string.Join(" ", parts);
+                return string.Join(" ", new[]
+                {
+                    "robocopy.exe",
+                    QuoteCli(snapshotDir),
+                    QuoteCli(restoreTargetDir),
+                    "*",
+                    "/L", "/E", "/NP", "/NDL", "/NJH", "/V", "/R:1", "/W:1"
+                });
+            }
+
+            var groups = safeItems
+                .GroupBy(norm =>
+                {
+                    int idx = norm.LastIndexOf('\\');
+                    return idx >= 0 ? norm[..idx] : string.Empty;
+                }, StringComparer.OrdinalIgnoreCase);
+
+            var commands = new List<string>();
+            foreach (var group in groups)
+            {
+                string subDir = group.Key;
+                var fileTokens = group
+                    .Select(norm =>
+                    {
+                        int idx = norm.LastIndexOf('\\');
+                        string fileName = idx >= 0 ? norm[(idx + 1)..] : norm;
+                        return fileName.Contains(' ') ? $"\"{fileName}\"" : fileName;
+                    })
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var parts = new List<string>
+                {
+                    "robocopy.exe",
+                    QuoteCli(CombineSubDir(snapshotDir, subDir)),
+                    QuoteCli(CombineSubDir(restoreTargetDir, subDir))
+                };
+                parts.AddRange(fileTokens);
+                parts.AddRange(new[] { "/L", "/NP", "/NDL", "/NJH", "/V", "/R:1", "/W:1" });
+                commands.Add(string.Join(" ", parts));
+            }
+
+            return string.Join(Environment.NewLine, commands);
         }
 
         public sealed class RestoreDryRunVerificationResult
@@ -798,7 +861,13 @@ namespace RoboBackupStudio.Core
                     var list = new List<SnapshotFileEntryInfo>();
                     if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return list;
                     string root = Path.GetFullPath(dir);
-                    foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                    var enumOpts = new EnumerationOptions
+                    {
+                        RecurseSubdirectories = true,
+                        AttributesToSkip = FileAttributes.ReparsePoint,
+                        IgnoreInaccessible = true
+                    };
+                    foreach (var file in Directory.EnumerateFiles(root, "*", enumOpts))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         string rel = Path.GetRelativePath(root, file);

@@ -93,7 +93,7 @@ namespace RoboBackupStudio.Core
     }
 
     /// <summary>
-    /// [v2.23.4] 타임머신 스냅샷 보존 정책(GFS) & 안전 자동 정리 엔진
+    /// [v2.26.0] 타임머신 스냅샷 보존 정책(GFS) & 안전 자동 정리 엔진
     /// 최소 보존 수(minKeepLatest >= 1), 미인식 폴더 보호, 드라이런 검증 후 명시적 확인 기반 삭제 및 CSV/JSON 리포트 내보내기를 지원합니다.
     /// </summary>
     public static class RoboSnapshotRetentionService
@@ -453,6 +453,7 @@ namespace RoboBackupStudio.Core
                                 result.Errors.Add($"심볼릭 링크/정션(ReparsePoint) 삭제 차단: {d.Name}");
                                 continue;
                             }
+                            ClearReadOnlyAttributesSafe(targetDir);
                             Directory.Delete(targetDir, recursive: true);
                             result.DeletedCount++;
                             result.ReclaimedBytes += d.SizeBytes;
@@ -467,6 +468,40 @@ namespace RoboBackupStudio.Core
 
                 return result;
             }, cancellationToken);
+        }
+
+        private static void ClearReadOnlyAttributesSafe(string rootDir)
+        {
+            var stack = new Stack<string>();
+            stack.Push(rootDir);
+            while (stack.Count > 0)
+            {
+                string dir = stack.Pop();
+                try
+                {
+                    var dirInfo = new DirectoryInfo(dir);
+                    if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((dirInfo.Attributes & FileAttributes.ReadOnly) != 0)
+                        dirInfo.Attributes &= ~FileAttributes.ReadOnly;
+
+                    foreach (var file in Directory.GetFiles(dir))
+                    {
+                        try
+                        {
+                            var attrs = File.GetAttributes(file);
+                            if ((attrs & FileAttributes.ReparsePoint) == 0 && (attrs & FileAttributes.ReadOnly) != 0)
+                                File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
+                        }
+                        catch { }
+                    }
+
+                    foreach (var sub in Directory.GetDirectories(dir))
+                    {
+                        stack.Push(sub);
+                    }
+                }
+                catch { }
+            }
         }
 
         public static string SanitizeCsvCell(string? raw)
@@ -503,7 +538,7 @@ namespace RoboBackupStudio.Core
             return sb.ToString();
         }
 
-        public static string ExportReportToJson(RetentionPlanSummary plan, string appVersion = "v2.23.4")
+        public static string ExportReportToJson(RetentionPlanSummary plan, string appVersion = "v2.28.0")
         {
             var payload = new
             {

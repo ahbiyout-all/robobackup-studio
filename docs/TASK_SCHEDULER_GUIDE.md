@@ -1,7 +1,7 @@
-# Windows 작업 스케줄러 & 백그라운드 서비스 자동화 가이드 (v2.23.4)
+# Windows 작업 스케줄러 · 헤드리스 CLI & 실시간 폴더 감시 자동화 가이드 (v2.26.0)
 
-RoboBackup Studio는 Windows OS 내장 **작업 스케줄러 (`schtasks.exe`)** 및 **Windows 서비스 (`RoboBackupService`)**를 완벽하게 활용하여 앱 실행 여부와 무관하게 백업 및 아카이브 정리 작업을 무인으로 자동 실행합니다.
-사용자 지정 작업 이름(Task Name) 다중 관리, 매시간(`HOURLY`)·매일·매주·매월 스케줄링, 로케일 안전 시작일(`/sd`), 실패 큐 격리(`Queue\Failed`)를 모두 지원합니다.
+RoboBackup Studio는 Windows OS 내장 **작업 스케줄러 (`schtasks.exe`)**, **앱 내장 헤드리스 CLI (`RoboBackupStudio.exe --run-profile/--run-queue`)**, **`RoboSyncWatch` 실시간 폴더 감시**를 활용하여 백업 및 아카이브 정리 작업을 안정적으로 자동 실행합니다. (`v2.24.0`에서 비실용 Windows 서비스 모드를 정리하고 작업 스케줄러 중심으로 단일화했습니다.)
+사용자 지정 작업 이름(Task Name) 다중 관리, 매시간(`HOURLY`)·매일·매주·매월 스케줄링, 로케일 안전 시작일(`/sd`), XML 임포트/내보내기를 모두 지원합니다.
 
 ---
 
@@ -22,16 +22,21 @@ schtasks /create /tn "RoboBackupStudio_AutoSync" /tr "cmd.exe /c robocopy \"C:\S
 
 ---
 
-## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · Windows 서비스 큐 (v2.23.4)
+## 2. 배치(`.bat`) 생성 규격 · VSS 연동 · 실시간 감시 (`v2.24.0`)
 
 1. **음수 종료코드 오판 방지**:
-   - 생성되는 모든 `.bat` 스크립트(이지 마법사/스케줄러/서비스 큐/NAS 배치 포함)는 `buildRobocopyCommand` 및 `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7` 조건을 사용하여 `-1`(실행 실패/중단)이 정상 완료(`exit /b 0`)로 처리되지 않도록 차단합니다.
+   - 생성되는 모든 `.bat` 스크립트(이지 마법사/스케줄러/NAS 배치 포함)는 `buildRobocopyCommand` 및 `if %RC_EXIT% GEQ 0 if %RC_EXIT% LEQ 7` 조건을 사용하여 `-1`(실행 실패/중단)이 정상 완료(`exit /b 0`)로 처리되지 않도록 차단합니다.
 2. **작업명 안전 정규화·따옴표 이스케이프 & 사후 검증 (`RoboBackup_AutoSync`)**:
    - `resolveScheduleTaskName()` 중앙 헬퍼 및 `generateSchtasksCommand()` 내부 따옴표·작업명 이스케이프를 적용하며, `RegisterCleanupTaskAsync`는 등록 직후 `QuerySchtasksWithEncodingSafe` 조회로 실제 스케줄러 등록 성공 여부와 진단 메시지를 확인합니다.
-3. **VSS 자동 스냅샷 연동 (`setlocal enabledelayedexpansion`)**:
-   - 서비스/스케줄러 배치에 VSS 자동 스냅샷을 활성화하면 `vssadmin create shadow` 출력을 한국어(`섀도 복사본 ID`)·영문(`Shadow Copy ID`) 모두 파싱한 뒤 임시 심볼릭 링크(`mklink /d`)를 통해 복사를 수행하고 종료 시 즉시 `rmdir` 및 `vssadmin delete shadows`로 자원을 회수합니다.
-4. **Windows 서비스 실패 큐 격리 (`Queue\Failed`)**:
-   - `RoboBackupService` 실행 중 실패 또는 중단된 큐 작업 `.bat` 파일은 삭제하지 않고 `C:\ProgramData\RoboBackupStudio\Queue\Failed\` 폴더에 `.error.log`와 함께 안전하게 격리 보관됩니다.
+3. **VSS 자동 스냅샷 연동 (`RoboVssProvider` / `setlocal enabledelayedexpansion`)**:
+   - `Tab 1`에서 **자동 VSS 스냅샷 사용**을 활성화하면 `vssadmin create shadow` 출력을 한국어(`섀도 복사본 ID`)·영문(`Shadow Copy ID`) 모두 파싱한 뒤 임시 심볼릭 링크(`mklink /d`)를 통해 잠금 파일 복사를 수행하고 종료 시 즉시 `rmdir` 및 `vssadmin delete shadows`로 자원을 회수합니다.
+4. **실시간 폴더 감시 (`RoboSyncWatch`, Tab 3)**:
+   - `Tab 3 (백업 스케줄러)`의 실시간 감시 카드를 활성화하면 디바운스 안정화 시간(Quiet Period) 이후 자동으로 백업을 트리거하며 실행 중 중복 재진입을 차단합니다.
+5. **헤드리스 CLI 무인 실행 모드 & `.bat` 자동 폴백 (`v2.25.0~v2.26.0`, `Program.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - 작업 스케줄러 등록 시 `BuildScheduledTaskAction()` / `resolveScheduledTaskAction()`이 **헤드리스 CLI 무인 모드**를 기본(`/tr`)으로 선택하며, 사용자가 비활성화했거나 실행 파일이 없으면 안전하게 `.bat` 배치 스크립트로 자동 폴백합니다. (폴백 `.bat` 파일은 항상 디스크에 함께 생성됩니다.)
+   - 전역 정책(`automation_policy_v1.json`)에 정의된 자동 SHA-256 검증, 실패 파일 제한 재시도(최대 0~2 라운드), 공유 GFS 보존 한도(`--prune`)를 GUI와 CLI가 동일하게 적용합니다.
+   - 예: `"C:\Program Files\RoboBackupStudio\RoboBackupStudio.exe" --run-profile "Daily Docs" --snapshot --verify-hash --prune`
+   - 지원 인수: `--run-profile "<이름>"`, `--run-queue`, `--snapshot`, `--verify-hash`, `--prune`, `--dry-run`, `--help`.
 
 ---
 
@@ -76,7 +81,7 @@ REM 자동정리 작업 조회
 schtasks /query /tn "RoboBackupStudio_AutoCleanup" /fo LIST
 ```
 
-RoboBackup Studio 앱 내 **⏰ 작업 스케줄러** 탭 및 **🧹 오래된 파일 자동정리** 탭에서 **`📋 작업 스케줄러 등록 현황`** 카드 뷰를 통해 다음 실행 시간, 마지막 실행 결과, 활성 상태를 실시간으로 직접 확인하실 수 있습니다.
+RoboBackup Studio 앱 내 **⏰ 백업 스케줄러(Tab 3)** 및 **🕰️ 스냅샷 복원 & 자동정리(Tab 4)** 탭에서 **`📋 작업 스케줄러 등록 현황`** 카드 뷰를 통해 다음 실행 시간, 마지막 실행 결과, 활성 상태를 실시간으로 직접 확인하실 수 있습니다.
 
 ---
 

@@ -97,7 +97,10 @@ export const selectPreferredReleaseAsset = (assets?: GitHubAsset[]): SelectedRel
 
 export const compareVersions = (v1: string, v2: string): number => {
   const splitVer = (raw: string) => {
-    const clean = (raw || '').trim().replace(/^v/i, '');
+    let clean = (raw || '').trim().replace(/^v/i, '');
+    const plusIdx = clean.indexOf('+');
+    if (plusIdx >= 0) clean = clean.slice(0, plusIdx);
+
     const dashIdx = clean.indexOf('-');
     const corePart = dashIdx >= 0 ? clean.slice(0, dashIdx) : clean;
     const prePart = dashIdx >= 0 ? clean.slice(dashIdx + 1).toLowerCase() : '';
@@ -105,10 +108,33 @@ export const compareVersions = (v1: string, v2: string): number => {
       .split('.')
       .filter((s) => s.length > 0)
       .map((p) => {
-        const n = parseInt(p, 10);
+        const n = /^\d+$/.test(p) ? parseInt(p, 10) : 0;
         return Number.isFinite(n) && n >= 0 ? n : 0;
       });
-    return { nums, prePart };
+    const preIds = prePart ? prePart.split('.').filter((s) => s.length > 0) : [];
+    return { nums, preIds };
+  };
+
+  const comparePrerelease = (a: string[], b: string[]): number => {
+    if (a.length === 0 && b.length === 0) return 0;
+    if (a.length === 0) return 1;
+    if (b.length === 0) return -1;
+
+    const minLen = Math.min(a.length, b.length);
+    for (let i = 0; i < minLen; i++) {
+      if (a[i] === b[i]) continue;
+      const aNum = /^\d+$/.test(a[i]);
+      const bNum = /^\d+$/.test(b[i]);
+      if (aNum && bNum) {
+        const av = parseInt(a[i], 10);
+        const bv = parseInt(b[i], 10);
+        return av > bv ? 1 : -1;
+      }
+      if (aNum) return -1;
+      if (bNum) return 1;
+      return a[i] > b[i] ? 1 : -1;
+    }
+    return a.length === b.length ? 0 : a.length > b.length ? 1 : -1;
   };
 
   const p1 = splitVer(v1);
@@ -122,13 +148,7 @@ export const compareVersions = (v1: string, v2: string): number => {
     if (n1 < n2) return -1;
   }
 
-  // SemVer prerelease precedence: 2.23.4 > 2.23.4-beta.1
-  if (!p1.prePart && p2.prePart) return 1;
-  if (p1.prePart && !p2.prePart) return -1;
-  if (p1.prePart !== p2.prePart) {
-    return p1.prePart > p2.prePart ? 1 : -1;
-  }
-  return 0;
+  return comparePrerelease(p1.preIds, p2.preIds);
 };
 
 export const validateWindowsPeHeader = (bytes: Uint8Array, minSizeBytes = 65536): boolean => {

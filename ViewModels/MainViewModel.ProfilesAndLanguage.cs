@@ -13,7 +13,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// [v2.23.4] MainViewModel 확장 - 다중 백업 프로필 관리, JSON 내보내기/가져오기(비밀번호 제외),
+    /// [v2.24.0] MainViewModel 확장 - 다중 백업 프로필 관리, JSON 내보내기/가져오기(비밀번호 제외),
     /// 작업별 NAS 인증·스케줄 바인딩, 오류 건너뛰기(continue-on-error) 순차 실행 큐 및 KO/EN 다국어 전환
     /// </summary>
     public partial class MainViewModel
@@ -178,15 +178,31 @@ namespace RoboBackupStudio.ViewModels
         {
             try
             {
-                var dir = Path.GetDirectoryName(UiPrefsFilePath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
                 var json = System.Text.Json.JsonSerializer.Serialize(new { language = lang });
-                File.WriteAllText(UiPrefsFilePath, json);
+                WriteTextAtomically(UiPrefsFilePath, json);
             }
             catch
             {
                 // Ignore non-critical UI preference write errors
+            }
+        }
+
+        private static void WriteTextAtomically(string targetPath, string content)
+        {
+            var dir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            string tempPath = $"{targetPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tempPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.Move(tempPath, targetPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
             }
         }
 
@@ -206,9 +222,14 @@ namespace RoboBackupStudio.ViewModels
             ExportProfilesJsonCommand = new RelayCommand(_ => ExportProfilesToJsonDialog());
             ImportProfilesJsonCommand = new RelayCommand(_ => ImportProfilesFromJsonDialog());
             RunProfileQueueCommand = new RelayCommand(async _ => await RunProfileQueueAsync(), _ => !IsQueueRunning && !IsRobocopyRunning);
-            StopProfileQueueCommand = new RelayCommand(_ => _queueCts?.Cancel(), _ => IsQueueRunning);
+            StopProfileQueueCommand = new RelayCommand(_ =>
+            {
+                _queueCts?.Cancel();
+                StopRobocopy();
+            }, _ => IsQueueRunning);
 
             LoadProfilesStoreSafe();
+            bool createdInitialProfile = false;
             if (Profiles.Count == 0)
             {
                 var initial = new BackupProfileItem
@@ -221,11 +242,16 @@ namespace RoboBackupStudio.ViewModels
                 };
                 CaptureCurrentJobIntoProfile(initial);
                 Profiles.Add(initial);
+                createdInitialProfile = true;
             }
 
             _isSwitchingProfile = true;
             SelectedProfile = Profiles[0];
             _isSwitchingProfile = false;
+            if (!createdInitialProfile && SelectedProfile != null)
+            {
+                ApplyProfileToCurrentJob(SelectedProfile);
+            }
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -242,6 +268,16 @@ namespace RoboBackupStudio.ViewModels
             target.WaitTime = Math.Max(0, WaitTime);
             target.ExcludeFiles = ExcludedFiles ?? string.Empty;
             target.ExcludeDirs = ExcludedDirs ?? string.Empty;
+
+            // [v2.27.4] Persist all 43 RobocopyCommandOptions flags losslessly (prevents silent flag drops on profile switch / CLI)
+            try
+            {
+                target.RobocopyOptionsJson = RobocopyCommandBuilder.SerializeOptions(BuildCommandOptions());
+            }
+            catch
+            {
+                target.RobocopyOptionsJson = string.Empty;
+            }
 
             // Security: preserve typed NAS password only in memory per profile ID (never persisted to disk/JSON)
             if (!string.IsNullOrEmpty(target.Id))
@@ -281,15 +317,63 @@ namespace RoboBackupStudio.ViewModels
             {
                 SourcePath = profile.SourcePath ?? string.Empty;
                 DestinationPath = profile.TargetPath ?? string.Empty;
-                IsMir = profile.IsMirror;
-                IsE = profile.IsSubdirsWithEmpty;
-                Threads = Math.Clamp(profile.Threads <= 0 ? 16 : profile.Threads, 1, 128);
-                IsFft = profile.IsFft;
-                IsZb = profile.IsRestartableBackup;
-                RetryCount = Math.Max(0, profile.RetryCount);
-                WaitTime = Math.Max(0, profile.WaitTime);
-                ExcludedFiles = profile.ExcludeFiles ?? string.Empty;
-                ExcludedDirs = profile.ExcludeDirs ?? string.Empty;
+
+                var fullOpts = RobocopyCommandBuilder.DeserializeOptions(profile.RobocopyOptionsJson);
+                if (fullOpts != null)
+                {
+                    IsMir = fullOpts.IsMir;
+                    IsE = fullOpts.IsE;
+                    IsS = fullOpts.IsS;
+                    IsMt16 = fullOpts.IsMt16;
+                    Threads = Math.Clamp(fullOpts.Threads <= 0 ? 16 : fullOpts.Threads, 1, 128);
+                    IsZb = fullOpts.IsZb;
+                    IsFft = fullOpts.IsFft;
+                    IsXo = fullOpts.IsXo;
+                    IsNp = fullOpts.IsNp;
+                    IsCopyAll = fullOpts.IsCopyAll;
+                    IsCopySec = fullOpts.IsCopySec;
+                    IsSecFix = fullOpts.IsSecFix;
+                    IsTimFix = fullOpts.IsTimFix;
+                    IsNoOffload = fullOpts.IsNoOffload;
+                    Ipg = fullOpts.Ipg;
+                    IsExcludeJunctions = fullOpts.IsExcludeJunctions;
+                    IsCopySymlink = fullOpts.IsCopySymlink;
+                    IsCopyJunction = fullOpts.IsCopyJunction;
+                    IsExcludeNewer = fullOpts.IsExcludeNewer;
+                    IsExcludeChanged = fullOpts.IsExcludeChanged;
+                    IsExcludeSame = fullOpts.IsExcludeSame;
+                    IsExcludeExtra = fullOpts.IsExcludeExtra;
+                    IsExcludeLonely = fullOpts.IsExcludeLonely;
+                    MinFileSizeMb = fullOpts.MinFileSizeMb;
+                    MaxFileSizeMb = fullOpts.MaxFileSizeMb;
+                    MinFileAgeDays = fullOpts.MinFileAgeDays;
+                    MaxFileAgeDays = fullOpts.MaxFileAgeDays;
+                    MonitorCount = fullOpts.MonitorCount;
+                    MonitorMinutes = fullOpts.MonitorMinutes;
+                    RunHoursWindow = fullOpts.RunHoursWindow ?? string.Empty;
+                    IsPerFileTimeCheck = fullOpts.IsPerFileTimeCheck;
+                    IsFatNames = fullOpts.IsFatNames;
+                    IsIncludeTimestamps = fullOpts.IsIncludeTimestamps;
+                    IsFullPathNames = fullOpts.IsFullPathNames;
+                    IsBytesLogging = fullOpts.IsBytesLogging;
+                    RetryCount = Math.Max(0, fullOpts.RetryCount);
+                    WaitTime = Math.Max(0, fullOpts.WaitTime);
+                    ExcludedFiles = fullOpts.ExcludedFiles ?? string.Empty;
+                    ExcludedDirs = fullOpts.ExcludedDirs ?? string.Empty;
+                    IsListOnly = fullOpts.IsListOnly;
+                }
+                else
+                {
+                    IsMir = profile.IsMirror;
+                    IsE = profile.IsSubdirsWithEmpty;
+                    Threads = Math.Clamp(profile.Threads <= 0 ? 16 : profile.Threads, 1, 128);
+                    IsFft = profile.IsFft;
+                    IsZb = profile.IsRestartableBackup;
+                    RetryCount = Math.Max(0, profile.RetryCount);
+                    WaitTime = Math.Max(0, profile.WaitTime);
+                    ExcludedFiles = profile.ExcludeFiles ?? string.Empty;
+                    ExcludedDirs = profile.ExcludeDirs ?? string.Empty;
+                }
 
                 if (profile.NasAuth != null)
                 {
@@ -428,11 +512,8 @@ namespace RoboBackupStudio.ViewModels
         {
             try
             {
-                var dir = Path.GetDirectoryName(ProfilesStoreFilePath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
                 string json = RoboProfileQueueService.ExportToJson(Profiles);
-                File.WriteAllText(ProfilesStoreFilePath, json);
+                WriteTextAtomically(ProfilesStoreFilePath, json);
             }
             catch
             {
@@ -550,10 +631,11 @@ namespace RoboBackupStudio.ViewModels
                         }
 
                         // Pre-validate paths without blocking unattended queue with modal MessageBox
+                        bool effectiveMirror = RobocopyCommandBuilder.DeserializeOptions(profile.RobocopyOptionsJson)?.IsMir ?? profile.IsMirror;
                         var pathValidation = BackupSafetyValidator.ValidatePaths(
                             profile.SourcePath,
                             profile.TargetPath,
-                            profile.IsMirror);
+                            effectiveMirror);
                         if (!pathValidation.IsValid)
                         {
                             return new QueueItemResult
@@ -566,7 +648,7 @@ namespace RoboBackupStudio.ViewModels
                             };
                         }
 
-                        await RunRobocopyAsync();
+                        await RunRobocopyAsync(isUnattended: true);
                         if (ct.IsCancellationRequested)
                         {
                             throw new OperationCanceledException(ct);

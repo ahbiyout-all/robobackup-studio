@@ -56,7 +56,7 @@ export interface TimeMachineRestoreWizardProps {
   defaultRepoPath: string;
   defaultTargetPath: string;
   realFiles?: ScannedFileInfo[];
-  contextLabel?: 'designer' | 'runner';
+  contextLabel?: 'designer' | 'runner' | 'cleanup';
   defaultExpanded?: boolean;
   onRestoreLog?: (level: LogLevel, message: string) => void;
 }

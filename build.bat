@@ -26,7 +26,7 @@ set "APP_NAME=RoboBackupStudio"
 
 set "PATCH_FILE=docs\PATCH_NOTES.md"
 
-set "VERSION=v2.23.4"
+set "VERSION=v2.28.0"
 
 
 
@@ -146,7 +146,7 @@ if not exist "publish\%APP_NAME%.exe" (
 
 REM ====================================================================
 
-REM [STEP 2] Compile Unpacked App for Windows Installer & SCM Service
+REM [STEP 2] Compile Unpacked App for Windows Installer
 
 REM ====================================================================
 

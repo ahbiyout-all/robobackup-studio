@@ -13,6 +13,9 @@ namespace RoboBackupStudio.Core
     public class SystemTrayNotifier : IDisposable
     {
         private NotifyIcon? _notifyIcon;
+        private ContextMenuStrip? _contextMenu;
+        private Font? _openItemFont;
+        private Icon? _customIcon;
         private readonly Action? _onOpenWindow;
         private readonly Action? _onStartBackupNow;
         private readonly Action? _onExitApplication;
@@ -44,7 +47,8 @@ namespace RoboBackupStudio.Core
                     string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "robocopy.ico");
                     if (File.Exists(iconPath))
                     {
-                        _notifyIcon.Icon = new Icon(iconPath);
+                        _customIcon = new Icon(iconPath);
+                        _notifyIcon.Icon = _customIcon;
                     }
                     else
                     {
@@ -56,24 +60,25 @@ namespace RoboBackupStudio.Core
                     _notifyIcon.Icon = SystemIcons.Application;
                 }
 
-                var contextMenu = new ContextMenuStrip();
+                _contextMenu = new ContextMenuStrip();
                 
                 var titleItem = new ToolStripMenuItem($"RoboBackup Studio ({RoboBackupStudio.ViewModels.MainViewModel.CurrentAppVersion})")
                 {
                     Enabled = false
                 };
-                contextMenu.Items.Add(titleItem);
-                contextMenu.Items.Add(new ToolStripSeparator());
+                _contextMenu.Items.Add(titleItem);
+                _contextMenu.Items.Add(new ToolStripSeparator());
 
                 var openItem = new ToolStripMenuItem("💻 RoboBackup Studio 열기", null, (s, e) => _onOpenWindow?.Invoke());
-                openItem.Font = new Font(openItem.Font, System.Drawing.FontStyle.Bold);
-                contextMenu.Items.Add(openItem);
+                _openItemFont = new Font(openItem.Font, System.Drawing.FontStyle.Bold);
+                openItem.Font = _openItemFont;
+                _contextMenu.Items.Add(openItem);
 
-                contextMenu.Items.Add(new ToolStripMenuItem("⚡ 즉시 백업 실행", null, (s, e) => _onStartBackupNow?.Invoke()));
-                contextMenu.Items.Add(new ToolStripSeparator());
-                contextMenu.Items.Add(new ToolStripMenuItem("❌ 완전히 종료", null, (s, e) => _onExitApplication?.Invoke()));
+                _contextMenu.Items.Add(new ToolStripMenuItem("⚡ 즉시 백업 실행", null, (s, e) => _onStartBackupNow?.Invoke()));
+                _contextMenu.Items.Add(new ToolStripSeparator());
+                _contextMenu.Items.Add(new ToolStripMenuItem("❌ 완전히 종료", null, (s, e) => _onExitApplication?.Invoke()));
 
-                _notifyIcon.ContextMenuStrip = contextMenu;
+                _notifyIcon.ContextMenuStrip = _contextMenu;
                 _notifyIcon.DoubleClick += (s, e) => _onOpenWindow?.Invoke();
                 _notifyIcon.Visible = true;
             }
@@ -153,8 +158,24 @@ namespace RoboBackupStudio.Core
             if (_notifyIcon != null)
             {
                 _notifyIcon.Visible = false;
+                _notifyIcon.ContextMenuStrip = null;
                 _notifyIcon.Dispose();
                 _notifyIcon = null;
+            }
+            if (_contextMenu != null)
+            {
+                _contextMenu.Dispose();
+                _contextMenu = null;
+            }
+            if (_openItemFont != null)
+            {
+                _openItemFont.Dispose();
+                _openItemFont = null;
+            }
+            if (_customIcon != null)
+            {
+                _customIcon.Dispose();
+                _customIcon = null;
             }
         }
     }

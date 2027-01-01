@@ -24,11 +24,11 @@ Windows 환경에서 Robocopy 유틸리티를 GUI 기반으로 래핑하고, **W
 | **Model** | 데이터 및 설정을 표현하는 클래스 | `BackupJob`, `RobocopySummaryReport`, `BackupTelemetryPoint`, `ScheduledTaskItem` 등 상태 관리 |
 | **View (XAML)** | 사용자 인터페이스 | `MainWindow.xaml` — 테마 aware 바인딩, 읽기 전용 속성은 반드시 `Mode=OneWay` 명시 |
 | **ViewModel** | UI와 백엔드 로직 연결 | `MainViewModel` — `ICommand` (RelayCommand), `/MIR` `/L` 사전 검증 모달, 텔레메트리 관리 |
-| **Core / Service** | 안전성 검증 & 프로세스 제어 | `RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `RoboBackupWindowsService` |
+| **Core** | 안전성 검증 · 스냅샷 · 자동 복구 & 프로세스 제어 | `RobocopyCommandBuilder`, `BackupSafetyValidator`, `RobocopyExitCodeAnalyzer`, `RoboTimeMachineRestoreService`, `RoboSnapshotRetentionService`, `GlobalAutomationPolicyService`, `FailedFileRetryService`, `RoboHeadlessCliRunner` |
 
 ### 🧩 메커니즘 상세
-- **명령 바인딩 (Command Binding)**: 실행, `/L` 시뮬레이션, 중지, 로그 저장, 스케줄러 제어 등 버튼 동작을 `RelayCommand`로 연결합니다.
-- **비동기 stdout/stderr EOF 동기화**: `OutputDataReceived`/`ErrorDataReceived` 이벤트를 `TaskCompletionSource`로 완료 대기(`await Task.WhenAll(outputTcs.Task, errorTcs.Task)`)하고 `Dispatcher.InvokeAsync(..., DispatcherPriority.Background)`로 UI 큐를 플러시하여 요약 테이블 누락을 원천 방지합니다.
+- **명령 바인딩 (Command Binding)**: 실행, `/L` 시뮬레이션, 중지, 로그 저장, 스케줄러 제어, 전역 정책 저장(`SaveGlobalPolicyCommand`), 추출 실패 파일 재시도(`RetryExtractedFailedFilesCommand`) 등 버튼 동작을 `RelayCommand`로 연결합니다.
+- **비동기 stdout/stderr EOF 동기화 및 사후 자동 복구 (`v2.26.0`)**: `OutputDataReceived`/`ErrorDataReceived` 이벤트를 `TaskCompletionSource`로 완료 대기(`await Task.WhenAll(outputTcs.Task, errorTcs.Task)`)하고, 단일 GUI 백업 종료 후 UI 디스패처 외부 `Task.Run` 컨텍스트에서 `RunPostBackupVerifyAndRetryAsync()`를 순차 실행하여 교착 없이 SHA-256 자동 검증과 제한 재시도를 수행합니다.
 - **중앙 명령 빌더 & 안전 가드레일**: `BackupSafetyValidator.ValidatePaths()`와 `/MIR` 실행 전 `/L` 드라이런 게이트 통과 후 `RobocopyCommandBuilder.BuildArguments()`로 실행 인수를 조립합니다.
 
 ---
@@ -150,9 +150,9 @@ namespace RoboBackupStudio.ViewModels
 
 ---
 
-## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.23.4)
+## 4. 구현 완료된 고급 기능 및 안전 아키텍처 (v2.25.0)
 
-1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.23.0`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
+1. **사용자 확인형 셀프 업데이트 & 트레이 무결 종료 (`v2.20.10~v2.24.0`, `Core/SelfUpdateService.cs`, `MainWindow.xaml.cs`)**:
    - GitHub Releases 자산 분류(`SetupInstaller`/`PortableExecutable`)와 공식 HTTPS 리다이렉트 검증 후, **1차 사용자 확인**을 거쳐 스트리밍 다운로드·진행률 보고·PE(`MZ`) 헤더·`SHA-256` 해시 검증을 수행합니다.
    - **2차 최종 사용자 확인** 승인 시 `FlushAutoSaveIfPending(stopTimer: true)`로 설정을 저장하고 `RequestGracefulShutdown` → `ExitApplicationFromTray`로 트레이 최소화 가드(`_isExitingFromTray`)를 안전 우회 종료한 뒤 `%TEMP%\RoboBackupStudio_SelfUpdate_<pid>.cmd`가 `/SILENT` Inno Setup 설치 또는 `.bak` 롤백 포터블 교체 후 자동 재실행합니다.
 2. **프로세스 파이프 데드락 차단·비동기 예외 안전화·NAS 가짜 IP 제거 (`v2.20.8~v2.20.9`, `MainViewModel.cs`)**:
@@ -173,29 +173,33 @@ namespace RoboBackupStudio.ViewModels
    - `IsMt16` setter가 `_threads = value ? 16 : 1`을 즉시 동기화하고 `ApplyWizardSettingsToMainJob`/`ApplyWizardSettingsToMain`에서 `Threads`가 `IsMt16`에 의해 덮어쓰이지 않도록 순서를 고정하여 `RobocopyCommandBuilder`의 `/MT:` 우선순위와 UI 체크박스를 일치시키며, `IsMir`/`IsE`/`IsS` 상호 배타 및 `ApplyPreset()` 플래그 구성을 XAML 버튼 레이블과 100% 일치시킵니다.
 9. **오래된 파일 자동 정리 엔진 (Auto Cleanup Engine - `v2.20.8`)**:
    - 기간 기준(`Days`), 용량 기준(`Size`), 복합 기준(`Both`) 및 쉼표/세미콜론(`,`, `;`) 다중 와일드카드 패턴(`FileSystemName.MatchesSimpleExpression`) 자동정리를 지원하며, `BackupSafetyValidator.IsDriveRootOrSystemFolder()`(및 React `isDangerousCleanupPath()`)로 드라이브 루트(`C:\`)나 시스템 폴더에 `Remove-Item` 스케줄이 등록되는 것을 방지합니다.
-10. **윈도우 작업 스케줄러 & Windows 서비스 (`RoboBackupService`)**:
-    - `ArgumentList` 분리 실행, 로케일 안전 `/sd` 날짜 포맷, `RegisterCleanupTaskAsync` 사후 조회 검증(`QuerySchtasksWithEncodingSafe`)을 지원하며, 서비스 실패 배치는 `Queue\Failed`로 격리 보존됩니다.
+10. **윈도우 작업 스케줄러(`schtasks.exe`) & 실시간 폴더 감시(`RoboSyncWatch`)**:
+    - Tab 3(백업 스케줄러)에서 `ArgumentList` 분리 실행, 로케일 안전 `/sd` 날짜 포맷, `RegisterCleanupTaskAsync` 사후 조회 검증(`QuerySchtasksWithEncodingSafe`), Batch/XML 내보내기 및 `RoboSyncWatch` 실시간 감시 구동을 통합 제어합니다. (`v2.24.0`에서 비실용 Windows 서비스 모드 및 방화벽 카드는 정리됨)
 11. **UAC Elevation & `/ZB` 백업 권한 에러 자동 감지**:
     - `/ZB` 사용 시 `SeBackupPrivilege` 권한이 없으면 Robocopy Exit Code 16을 감지해 `/ZB` 해제 재시도 또는 UAC 관리자 재시작(`RestartAsAdminCommand`)을 안내합니다.
-12. **모듈형 Partial ViewModel 아키텍처 (`MainViewModel.ProfilesAndLanguage.cs`, `MainViewModel.RestoreAndAlerts.cs`, `v2.21.0~v2.23.4`)**:
+12. **모듈형 Partial ViewModel 아키텍처 (`MainViewModel.ProfilesAndLanguage.cs`, `MainViewModel.RestoreAndAlerts.cs`, `v2.21.0~v2.24.0`)**:
     - 다중 프로필/순차 큐/KO-EN 다국어 상태와 타임머신 복원·트리 비교·GFS 보존 정리·전용 보존 정책 서브 패널·웹훅 알림 상태를 독립 partial 클래스로 분리해 유지보수성과 바인딩 명확성을 높였습니다.
     - 프로필 전환 시 `_sessionNasPasswords` 메모리 전용 딕셔너리에서 안전하게 비밀번호를 분리 보관하고, `ui_prefs.json`으로 선택 언어를 영구 복원합니다.
-13. **타임머신 스냅샷 안전 복원 마법사 & `/L` 비트마스크 게이트 (`v2.22.0~v2.23.4`)**:
+13. **타임머신 스냅샷 안전 복원 마법사 & `/L` 비트마스크 게이트 (`v2.22.0~v2.24.0`)**:
     - `RestorePlanItem`의 `INotifyPropertyChanged`와 `MainViewModel.RestoreAndAlerts`의 `PropertyChanged` 구독을 통해 개별 파일 체크 변경 시 즉시 `/L` 사전 검증(`InvalidateRestoreDryRun`)을 무효화합니다.
-    - `LastWriteTimeUtc` 기반 차이 분석, `0~7` 종료코드 비트마스크 승인 게이트(`CanCommitRestore`), `.bak_*` 자동 백업 및 Tab 1/Tab 2 동기화된 A ⇄ B 이중 스냅샷 트리 비교를 지원합니다.
-14. **전용 스냅샷 보존 정책 서브 패널 · 드라이런 미리보기 모달 & 리포트 (`v2.23.0~v2.23.4`)**:
-    - `Auto Cleanup(Tab 4)`의 전용 보존 정책 서브 패널(`MaxSnapshots`, `MaxAgeDays`, 프리셋/초기화, 접이식 GFS/용량 한도)과 `Panel.ZIndex="9998"` 드라이런 미리보기 모달을 제공하며, 필터/검색/빈 상태(`IsRetentionModalEmpty`), 가독 사유(`ReasonsDisplay`)·연령(`AgeDaysLabel`), 명시적 동의 게이트, UNC/시스템 루트/NTFS `ReparsePoint` 차단을 강제합니다.
-    - CSV 내보내기는 수식 인젝션 무해화(`SanitizeCsvCell`)와 함께 UTF-8 BOM(`encoderShouldEmitUTF8Identifier: true`)으로 저장되어 Excel 한글 깨짐을 방지하며, JSON 리포트는 표준 비-BOM UTF-8(`v2.23.4`)로 저장됩니다.
-15. **메모리 전용 외부 웹훅 알림 & 실패 작업 원클릭 재시도 (`v2.22.0`)**:
-    - Discord/Slack/Telegram/Generic HTTPS 웹훅 설정의 민감 URL과 봇 토큰은 디스크 저장 파일(`autosave_profile.json` 및 JSON 내보내기)에 기록하지 않고 세션 메모리에만 유지합니다.
+    - `LastWriteTimeUtc` 기반 차이 분석, `0~7` 종료코드 비트마스크 승인 게이트(`CanCommitRestore`), `.bak_*` 자동 백업 및 Tab 4(`스냅샷 복원 & 자동정리`)에 통합된 A ⇄ B 이중 스냅샷 트리 비교를 지원합니다.
+14. **전용 스냅샷 보존 정책 서브 패널 · 드라이런 미리보기 모달 & 리포트 (`v2.23.0~v2.24.0`)**:
+    - Tab 4(`스냅샷 복원 & 자동정리`)에 타임머신 복원 마법사, 전용 보존 정책 서브 패널(`MaxSnapshots`, `MaxAgeDays`, 프리셋/초기화, 접이식 GFS/용량 한도), 오래된 파일 자동 정리를 통합 배치하고 `Panel.ZIndex="9998"` 드라이런 미리보기 모달을 제공하며, 필터/검색/빈 상태(`IsRetentionModalEmpty`), 가독 사유(`ReasonsDisplay`)·연령(`AgeDaysLabel`), 명시적 동의 게이트, UNC/시스템 루트/NTFS `ReparsePoint` 차단을 강제합니다.
+    - CSV 내보내기는 수식 인젝션 무해화(`SanitizeCsvCell`)와 함께 UTF-8 BOM(`encoderShouldEmitUTF8Identifier: true`)으로 저장되어 Excel 한글 깨짐을 방지하며, JSON 리포트는 표준 비-BOM UTF-8(`v2.24.0`)로 저장됩니다.
+15. **외부 웹훅 알림 & 선택형 DPAPI 암호화 저장 (`v2.22.0~v2.25.0`, `Core/DpapiSecretStore.cs`)**:
+    - 기본적으로 Discord/Slack/Telegram/Generic HTTPS 웹훅 URL과 봇 토큰은 세션 메모리에만 유지되며, 사용자가 원할 때 NuGet 무의존성 `crypt32.dll` DPAPI(현재 사용자 계정) 암호화 파일(`secrets_dpapi.json`)로 원자적 저장·복원·삭제할 수 있습니다.
     - 순차 큐 실행 실패 시 `RetryFailedQueueCommand`로 실패·건너뜀 작업만 즉시 선별 재실행할 수 있습니다.
+16. **운영 안정화 허브 Partial ViewModel (`ViewModels/MainViewModel.V225Features.cs`, `v2.25.0`)**:
+    - 스냅샷 폴더 자동 생성(옵트인, `RobocopyCommandBuilder.BuildArguments` `overrideDestinationPath` 및 실패 시 `autoVss` 해제 가드 포함), `DriveInfo` 백업 전 여유 공간 점검, 활성 로그 보호 로테이션, `ReparsePoint` 안전 SHA-256 무결성 검증/실패 파일 추출, 영구 실행 이력(`history_v1.json`, 원자적 저장·락·손상 백업·CSV 내보내기)을 독립 partial 클래스로 관리합니다.
+17. **헤드리스 CLI 라우팅 & GitHub Actions Windows CI (`Program.cs`, `.github/workflows/windows-ci.yml`, `v2.25.0`)**:
+    - CLI 인수(`--run-profile`, `--run-queue`, `--snapshot`, `--verify-hash`, `--prune`, `--dry-run`, `--help`) 전달 시 WPF 창 없이 `RoboHeadlessCliRunner`로 즉시 무인 실행하며, Ubuntu 웹 검증 및 `windows-latest` .NET 8 WPF 빌드/xUnit 테스트 파이프라인을 제공합니다.
 
 ---
 
 ## 5. ⚠️ 주요 주의사항 및 해결 방안
 
 ### ① XAML 바인딩 `Mode` 및 `ThemeCardHeaderForeground` 규약
-- 읽기 전용(Getter-only) 속성(`AnalyticsPeakSpeedMbps`, `SpeedProgressRatio` 등)을 `ProgressBar.Value` 등에 바인딩할 때는 반드시 `Mode=OneWay`를 명시하여 `RangeBase.Value` `TwoWay` 런타임 예외를 방지합니다.
+- 읽기 전용(Getter-only) 속성(`LiveTotalFilesText`, `LiveSpeedDisplay`, `RetentionPolicySummaryLineText` 등)을 `ProgressBar.Value`나 읽기 전용 바인딩에 연결할 때는 반드시 `Mode=OneWay`를 명시하여 `RangeBase.Value` `TwoWay` 런타임 예외를 방지합니다.
 - 카드 제목 전경색은 반드시 `MainViewModel`에 실존하는 `ThemeCardHeaderForeground` 또는 `ThemeTextPrimary`를 사용합니다.
 
 ### ② 경로 따옴표 및 후행 역슬래시 (`\"`) 이스케이프 방지

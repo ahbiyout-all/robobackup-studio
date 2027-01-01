@@ -30,7 +30,7 @@ type SelfUpdateStage =
   | 'error';
 
 export const AutoUpdateModal: React.FC = () => {
-  const currentVersion = 'v2.23.4';
+  const currentVersion = 'v2.28.0';
   const [isOpen, setIsOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [latestRelease, setLatestRelease] = useState<GitHubReleaseInfo | null>(null);
@@ -165,7 +165,8 @@ export const AutoUpdateModal: React.FC = () => {
       }
 
       const contentLengthHeader = response.headers.get('content-length');
-      const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : selectedAsset.size;
+      const parsedLength = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
+      const totalBytes = Number.isFinite(parsedLength) && parsedLength > 0 ? parsedLength : selectedAsset.size;
 
       const reader = response.body?.getReader();
       if (!reader) {
@@ -223,7 +224,13 @@ export const AutoUpdateModal: React.FC = () => {
       // GitHub release binaries often block cross-origin browser fetch via CORS on objects.githubusercontent.com.
       // In that case, preserve the two-stage confirmation UX via verified HTTPS browser download handoff.
       const errMsg = err instanceof Error ? err.message : String(err);
-      if (errMsg.toLowerCase().includes('fetch') || errMsg.toLowerCase().includes('cors') || errMsg.toLowerCase().includes('network')) {
+      const lowerErr = errMsg.toLowerCase();
+      const isNetworkOrCorsError =
+        err instanceof TypeError ||
+        lowerErr.includes('failed to fetch') ||
+        lowerErr.includes('networkerror') ||
+        lowerErr.includes('cors');
+      if (isNetworkOrCorsError) {
         setBrowserHandoffRequired(true);
         setDownloadPercent(100);
         setDownloadProgressText('브라우저 CORS 보안 정책 → 공식 HTTPS 직접 저장 전환');

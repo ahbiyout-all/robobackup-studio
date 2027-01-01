@@ -55,6 +55,74 @@ namespace RoboBackupStudio.Core
             public int TotalExtraDeleteCount => ExtraFilesToDelete + ExtraDirsToDelete;
         }
 
+        public sealed class MassDeleteGuardEvaluation
+        {
+            public bool Blocked { get; set; }
+            public int TotalDeletes { get; set; }
+            public double DeletePercent { get; set; }
+            public string Reason { get; set; } = string.Empty;
+        }
+
+        /// <summary>
+        /// [v2.27.4] /MIR 사전 검증(/L) 결과에서 비정상 대량 삭제(랜섬웨어·원본 마운트 해제·경로 오지정 등) 여부를 판정합니다.
+        /// </summary>
+        public static MassDeleteGuardEvaluation EvaluateMassDeleteGuard(
+            bool isMirror,
+            int extraFilesToDelete,
+            int extraDirsToDelete,
+            int totalSourceFiles,
+            GlobalAutomationPolicy? policy)
+        {
+            var p = (policy ?? new GlobalAutomationPolicy()).Normalized();
+            int totalDeletes = Math.Max(0, extraFilesToDelete) + Math.Max(0, extraDirsToDelete);
+            int baseline = Math.Max(0, totalSourceFiles) + Math.Max(0, extraFilesToDelete);
+            double deletePercent = baseline > 0
+                ? Math.Round((Math.Max(0, extraFilesToDelete) * 100.0) / baseline, 1)
+                : 0.0;
+
+            if (!isMirror || !p.EnableMassDeleteGuard || totalDeletes == 0)
+            {
+                return new MassDeleteGuardEvaluation
+                {
+                    Blocked = false,
+                    TotalDeletes = totalDeletes,
+                    DeletePercent = deletePercent
+                };
+            }
+
+            bool overCount = p.MaxMirrorDeleteCount > 0 && totalDeletes > p.MaxMirrorDeleteCount;
+            bool overPercent = baseline >= 5 && deletePercent > p.MaxMirrorDeletePercent;
+
+            if (overCount)
+            {
+                return new MassDeleteGuardEvaluation
+                {
+                    Blocked = true,
+                    TotalDeletes = totalDeletes,
+                    DeletePercent = deletePercent,
+                    Reason = $"/MIR 대량 삭제 차단: 삭제 예정 {totalDeletes:N0}건이 허용 한도({p.MaxMirrorDeleteCount:N0}건)를 초과했습니다."
+                };
+            }
+
+            if (overPercent)
+            {
+                return new MassDeleteGuardEvaluation
+                {
+                    Blocked = true,
+                    TotalDeletes = totalDeletes,
+                    DeletePercent = deletePercent,
+                    Reason = $"/MIR 대량 삭제 차단: 삭제 비율 {deletePercent:F1}%가 허용 한도({p.MaxMirrorDeletePercent}%)를 초과했습니다."
+                };
+            }
+
+            return new MassDeleteGuardEvaluation
+            {
+                Blocked = false,
+                TotalDeletes = totalDeletes,
+                DeletePercent = deletePercent
+            };
+        }
+
         /// <summary>
         /// 실행 전 원본 및 대상 경로의 안전성을 다단계로 검증합니다.
         /// </summary>
@@ -146,10 +214,16 @@ namespace RoboBackupStudio.Core
         public static async Task<DryRunResult> RunDryRunAsync(
             RobocopyCommandBuilder.RobocopyCommandOptions options,
             CancellationToken cancellationToken = default,
-            Action<string>? onLineReceived = null)
+            Action<string>? onLineReceived = null,
+            int timeoutMs = 0)
         {
             var dryResult = new DryRunResult();
             var sw = Stopwatch.StartNew();
+            using var timeoutCts = timeoutMs > 0 ? new CancellationTokenSource(timeoutMs) : null;
+            using var linkedCts = timeoutCts != null
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token)
+                : null;
+            var effectiveToken = linkedCts?.Token ?? cancellationToken;
 
             var dryOptions = new RobocopyCommandBuilder.RobocopyCommandOptions
             {
@@ -180,6 +254,7 @@ namespace RoboBackupStudio.Core
                 WaitTime = 0,
                 ExcludedFiles = options.ExcludedFiles,
                 ExcludedDirs = options.ExcludedDirs,
+                CustomFlags = options.CustomFlags,
                 IsIncludeTimestamps = true,
                 IsFullPathNames = true,
                 IsBytesLogging = true,
@@ -247,7 +322,7 @@ namespace RoboBackupStudio.Core
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
 
-                using var reg = cancellationToken.Register(() =>
+                using var reg = effectiveToken.Register(() =>
                 {
                     try
                     {
@@ -256,7 +331,7 @@ namespace RoboBackupStudio.Core
                     catch { }
                 });
 
-                await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                await proc.WaitForExitAsync(effectiveToken).ConfigureAwait(false);
                 await Task.WhenAll(outputClosed.Task, errorClosed.Task).ConfigureAwait(false);
 
                 dryResult.ExitCode = proc.ExitCode;
@@ -272,10 +347,13 @@ namespace RoboBackupStudio.Core
             }
             catch (OperationCanceledException)
             {
+                bool timedOut = timeoutCts?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested;
                 dryResult.Succeeded = false;
-                dryResult.ExitCode = -1;
-                dryResult.ExitAnalysis = RobocopyExitCodeAnalyzer.Analyze(-1, isCancelled: true);
-                dryResult.ErrorMessage = "사용자에 의해 사전 시뮬레이션(/L)이 취소되었습니다.";
+                dryResult.ExitCode = timedOut ? -2 : -1;
+                dryResult.ExitAnalysis = RobocopyExitCodeAnalyzer.Analyze(dryResult.ExitCode, isCancelled: !timedOut);
+                dryResult.ErrorMessage = timedOut
+                    ? $"사전 시뮬레이션(/L) 제한 시간({Math.Max(1, timeoutMs / 1000)}초)을 초과했습니다."
+                    : "사용자에 의해 사전 시뮬레이션(/L)이 취소되었습니다.";
             }
             catch (Exception ex)
             {
@@ -292,7 +370,12 @@ namespace RoboBackupStudio.Core
             return dryResult;
         }
 
-        private static void ParseDryRunLines(DryRunResult result)
+        private static readonly Regex ExtraDirLineRegex = new(@"^(?:\[#\d+\]\s+)?(?:\*EXTRA Dir|\*추가\s*디렉터리)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex ExtraFileLineRegex = new(@"^(?:\[#\d+\]\s+)?(?:\*EXTRA File|\*추가\s*파일|\*EXTRA)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex NewDirLineRegex = new(@"^(?:\[#\d+\]\s+)?(?:New Dir|새\s*디렉터리)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex CopyFileLineRegex = new(@"^(?:\[#\d+\]\s+)?(?:New File|새\s*파일|Newer|최신|Older|이전|Modified|변경됨|Tweaked|조정됨)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        public static void ParseDryRunLines(DryRunResult result)
         {
             int lineExtraFiles = 0;
             int lineExtraDirs = 0;
@@ -348,27 +431,24 @@ namespace RoboBackupStudio.Core
                     continue;
                 }
 
-                if (line.Contains("*EXTRA Dir", StringComparison.OrdinalIgnoreCase) || line.Contains("*추가 디렉터리"))
+                if (ExtraDirLineRegex.IsMatch(line))
                 {
                     lineExtraDirs++;
                     if (result.SampleExtraDeletePaths.Count < 30)
                         result.SampleExtraDeletePaths.Add($"[DIR] {ExtractTrailingPath(line)}");
                 }
-                else if (line.Contains("*EXTRA File", StringComparison.OrdinalIgnoreCase) || line.Contains("*추가 파일") || line.Contains("*EXTRA"))
+                else if (ExtraFileLineRegex.IsMatch(line))
                 {
                     lineExtraFiles++;
                     if (TryExtractInlineBytes(line, out long eb)) lineExtraBytes += eb;
                     if (result.SampleExtraDeletePaths.Count < 30)
                         result.SampleExtraDeletePaths.Add($"[FILE] {ExtractTrailingPath(line)}");
                 }
-                else if (line.Contains("New Dir", StringComparison.OrdinalIgnoreCase) || line.Contains("새 디렉터리"))
+                else if (NewDirLineRegex.IsMatch(line))
                 {
                     lineCopyDirs++;
                 }
-                else if (line.Contains("New File", StringComparison.OrdinalIgnoreCase) || line.Contains("새 파일") ||
-                         line.Contains("Newer", StringComparison.OrdinalIgnoreCase) || line.Contains("최신") ||
-                         line.Contains("Older", StringComparison.OrdinalIgnoreCase) || line.Contains("이전") ||
-                         line.Contains("Modified", StringComparison.OrdinalIgnoreCase) || line.Contains("변경됨"))
+                else if (CopyFileLineRegex.IsMatch(line))
                 {
                     lineCopyFiles++;
                     if (TryExtractInlineBytes(line, out long cb)) lineCopyBytes += cb;
@@ -444,7 +524,8 @@ namespace RoboBackupStudio.Core
             string right = line.Substring(idx + 1).Trim();
             foreach (string token in right.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out int val))
+                string clean = token.Replace(",", string.Empty);
+                if (int.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out int val))
                 {
                     result.Add(val);
                 }
@@ -458,7 +539,7 @@ namespace RoboBackupStudio.Core
             int idx = line.IndexOf(':');
             if (idx < 0) return tokens;
             string right = line.Substring(idx + 1).Trim();
-            var matches = Regex.Matches(right, @"\d+(?:\.\d+)?\s*(?:[kmgtbKMGTB]{1,2})?");
+            var matches = Regex.Matches(right, @"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:[kmgtbKMGTB]{1,2})?");
             foreach (Match m in matches)
             {
                 tokens.Add(m.Value.Trim());
@@ -469,7 +550,8 @@ namespace RoboBackupStudio.Core
         private static bool TryParseRobocopySizeToken(string token, out long bytes)
         {
             bytes = 0;
-            var m = Regex.Match(token.Trim(), @"^(\d+(?:\.\d+)?)\s*([kmgtbKMGTB]{0,2})$");
+            string clean = (token ?? string.Empty).Replace(",", string.Empty).Trim();
+            var m = Regex.Match(clean, @"^(\d+(?:\.\d+)?)\s*([kmgtbKMGTB]{0,2})$");
             if (!m.Success) return false;
             if (!double.TryParse(m.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double val))
                 return false;
@@ -489,11 +571,15 @@ namespace RoboBackupStudio.Core
         private static bool TryExtractInlineBytes(string line, out long bytes)
         {
             bytes = 0;
-            var m = Regex.Match(line, @"\b(\d{1,15})\s+(?:[a-zA-Z]:\\|\\\\|[^\s]+)");
-            if (m.Success && long.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long b))
+            var m = Regex.Match(line, @"(?:^|\s)(\d{1,3}(?:,\d{3})+|\d{1,15})\s+(?:[a-zA-Z]:\\|\\\\|[^\s]+)");
+            if (m.Success)
             {
-                bytes = b;
-                return true;
+                string clean = m.Groups[1].Value.Replace(",", string.Empty);
+                if (long.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out long b))
+                {
+                    bytes = b;
+                    return true;
+                }
             }
             return false;
         }

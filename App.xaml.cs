@@ -16,7 +16,7 @@ namespace RoboBackupStudio
             // Register UI Thread exception handling with anti-cascade protection
             DispatcherUnhandledException += (s, args) =>
             {
-                LogServiceEvent($"[Dispatcher Unhandled Exception] {args.Exception}");
+                LogAppEvent($"[Dispatcher Unhandled Exception] {args.Exception}");
                 args.Handled = true;
 
                 if (!_isShowingErrorBox)
@@ -47,19 +47,19 @@ namespace RoboBackupStudio
             catch (Exception ex)
             {
                 string innerMsg = ex.InnerException != null ? $"\n\n[세부 내부 원인]\n{ex.InnerException.Message}" : "";
-                LogServiceEvent($"[MainWindow Show Error] {ex}");
+                LogAppEvent($"[MainWindow Show Error] {ex}");
                 MessageBox.Show($"[화면 표시 오류] 메인 윈도우를 로드할 수 없습니다:\n{ex.Message}{innerMsg}\n\n{ex.StackTrace}", "RoboBackup Studio 시작 실패", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
             }
         }
 
-        public static void LogServiceEvent(string message)
+        public static void LogAppEvent(string message)
         {
             try
             {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RoboBackupStudio");
+                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoboBackupStudio");
                 Directory.CreateDirectory(logDir);
-                string logPath = Path.Combine(logDir, "service.log");
+                string logPath = Path.Combine(logDir, "app.log");
                 File.AppendAllText(logPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
             }
             catch { }

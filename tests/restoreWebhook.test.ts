@@ -28,7 +28,7 @@ import {
 } from '../src/utils/webhookNotifier';
 import { I18N_MESSAGES, I18nKey, t } from '../src/utils/i18n';
 
-describe('RoboBackup Studio v2.23.4 - Snapshot Restore, /L Dry-Run Gate & External Webhook Tests (TS-32 ~ TS-41)', () => {
+describe('RoboBackup Studio v2.27.4 - Snapshot Restore, /L Dry-Run Gate & External Webhook Tests (TS-32 ~ TS-41)', () => {
   it('TS-32: parses snapshot folder timestamps and sorts snapshots newest-first', () => {
     const dt = parseSnapshotFolderTimestamp('2026-12-24_031545');
     assert.ok(dt);
@@ -162,11 +162,11 @@ describe('RoboBackup Studio v2.23.4 - Snapshot Restore, /L Dry-Run Gate & Extern
     assert.equal(telegram.chat_id, '-100777');
 
     const generic = buildWebhookPayload({ ...baseCfg, provider: 'generic' }, failEv);
-    assert.equal(generic.version, 'v2.23.4');
+    assert.equal(generic.version, 'v2.28.0');
     assert.equal(generic.status, 'FAILED');
   });
 
-  it('TS-37: extracts distinct failed/skipped profile IDs for retry and validates v2.23.4 KO/EN i18n keys', () => {
+  it('TS-37: extracts distinct failed/skipped profile IDs for retry and validates v2.27.4 KO/EN i18n keys', () => {
     const failedIds = getFailedProfileIds([
       { profileId: 'job-1', status: 'success' },
       { profileId: 'job-2', status: 'failed' },
@@ -300,7 +300,7 @@ describe('RoboBackup Studio v2.23.4 - Snapshot Restore, /L Dry-Run Gate & Extern
     assert.ok(fallbackCmd.includes(' * /L '));
   });
 
-  it('TS-41: evaluates /L dry-run simulation gate, blocks unsafe paths/faults, and checks v2.23.4 KO/EN keys', () => {
+  it('TS-41: evaluates /L dry-run simulation gate, blocks unsafe paths/faults, and checks v2.27.4 KO/EN keys', () => {
     const plan = buildRestorePlan(
       [
         { relativePath: 'Docs\\a.txt', sizeBytes: 1024, lastModifiedMs: 20000 },

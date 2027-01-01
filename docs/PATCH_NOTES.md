@@ -1,5 +1,455 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.28.0] - 2027-01-01
+### ✨ 간편/전문가 단계적 노출(Progressive Disclosure) UX 개편 · 백업 후 무결성 검증 요약 및 경보 플로우 통합
+1. **전역 간편/전문가 모드 전환 (`GlobalAutomationPolicy.PreferExpertMode`, `MainWindow.xaml`, `src/components/Navbar.tsx`, `src/components/JobDesigner.tsx`)**:
+   - 기본 진입 모드를 `간편 모드`로 설정하여 일상적인 백업 설정 화면의 시각적 복잡도를 크게 낮췄습니다.
+   - 헤더에 `[간편 / 전문가]` 토글을 추가하고 C# WPF(`automation_policy_v1.json`)와 React(`localStorage: robobackup_ui_mode`)에 영속 저장하도록 듀얼 동기화했습니다.
+   - **간편 모드**에서는 핵심 프로필·원본/대상 경로·기본 프리셋·자동 SHA-256 검증·실행 버튼만 간결하게 표시하며, 전환 안내 배너를 통해 언제든 **전문가 모드**로 이동할 수 있습니다.
+   - **전문가 모드**에서만 고급 프리셋/상세 Robocopy 플래그(ACL·필터·대역폭), 사전 차이 분석/원시 명령어 바, 6열 상세 통계표/비트마스크 진단, 헤드리스 CLI 빌더, 고급 GFS 버킷 설정을 표시합니다.
+   - 전문가 모드에서 간편 모드로 복귀하면 열려 있던 고급 드로어(`IsAdvancedPresetsOpen`/`IsAdvancedFlagsOpen`)를 자동으로 접어 깔끔한 상태를 유지합니다.
+2. **백업 후 무결성 검증 요약 카드 및 경보 플로우 (`Core/BackupIntegrityService.cs`, `ViewModels/MainViewModel.V225Features.cs`, `src/utils/integritySummary.ts`, `src/components/LiveRunner.tsx`)**:
+   - 5가지 상태(`passed`, `recovered`, `warning`, `failed`, `skipped`)를 결정론적으로 산출하는 `BuildPostBackupSummary`/`buildPostBackupIntegritySummary` 공용 엔진을 C#·TS 양쪽에 구현했습니다.
+   - 라이브 실행 탭(Tab 2) 결과 상단에 **백업 후 무결성 요약 & 경보 카드**를 추가하여 검사·일치·우선·제외·자동복구·미복구 수와 상위 불일치 목록(최대 5건)을 한눈에 확인할 수 있습니다.
+   - 경고/실패(`NeedsAttention`) 발생 시 즉시 시스템 트레이 경고 알림(C# WPF) 또는 인앱 토스트 경보(React)를 띄우고, 원클릭 `실패 파일 재시도` / `다시 검증` / `상세 허브 열기` / `닫기` 액션을 제공합니다.
+   - 드라이런(`/L`) 실행 완료 시에도 `skipped` 요약을 정확히 표시해 오해를 방지합니다.
+3. **다국어(KO/EN) 키 확장 · 회귀 테스트 · 버전 일괄 동기화 (`v2.28.0`)**:
+   - `src/utils/i18n.ts`에 `ui_mode.*`, `integrity.*` 한/영 번역 키 15종 이상을 대칭 추가했습니다.
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`와 `tests/operationsHub.test.ts`(`TS-84`)에 회귀 단위 테스트를 추가하고, 34개 버전 관리 파일(`.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트)을 `v2.28.0`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.12] - 2027-01-01
+### 🛠️ 비교/스냅샷 절대 경로 제외 통일 · 자동 업데이트 SemVer/정리 보강 · 배치/로그/드라이런 명령 무결성 강화
+1. **비교 엔진 및 하드링크 시드 생성의 절대 경로 `/XD`·`/XF` 제외 규칙 지원 (`Core/RoboDiffEngine.cs`, `Core/RoboTimeMachineSnapshotCreator.cs`)**:
+   - `RoboDiffEngine`과 `RoboTimeMachineSnapshotCreator.PlanHardlinkSeed`가 제외 패턴을 사전 분리한 뒤 `RoboDirectoryCrawler.IsExcludedFile`/`IsExcludedDirectory`를 전체 경로·파일명·상대 경로와 함께 호출하도록 통일해 루트/UNC 전체 경로 제외 규칙이 누락되지 않도록 수정했습니다.
+2. **자동 업데이트 버전 비교·다운로드 정리·재실행 경로 보완 (`Core/SelfUpdateService.cs`, `src/utils/selfUpdate.ts`)**:
+   - `CompareVersions`/`compareVersions`에서 `+build` 메타데이터를 제거하고 점(`.`)으로 구분된 프리릴리스 식별자가 모두 숫자인 경우 수치 비교(`alpha.10 > alpha.2`)하도록 C#·TS 양쪽을 동기화했습니다.
+   - `DownloadAndVerifyAssetAsync`의 스트리밍 다운로드 루프를 `try/catch`로 감싸 취소·네트워크 단절·디스크 부족 시 불완전 `.part` 임시 파일을 즉시 삭제하도록 보완했습니다.
+   - `LaunchUpdaterScriptAndPrepareExit`의 사일런트 Setup 재실행 분기에서 `pfInstallExe`보다 현재 실행 경로(`cleanCurrentExe`)를 우선 확인하도록 순서를 교정했습니다.
+3. **NAS 배치 `cmdkey` `%` 이스케이프 적용 (`Core/NasAuthHelper.cs`)**:
+   - 배치 내보내기 `cmdkey /add:...` 라인의 `cleanServer` 및 `cleanUser`에 `RobocopyCommandBuilder.EscapeBatchCommandLine`을 적용해 `%` 환경변수 확장을 차단했습니다.
+4. **로그 로테이션 예외 안전성 확보 (`Core/DiskSpaceAndLogService.cs`)**:
+   - `RotateLogFiles`에서 `Path.GetFullPath(activeLogFilePath)`와 `new DirectoryInfo(logDirectory).GetFiles(...)` 호출을 `try/catch`로 보호해 잘못된 경로 문자나 접근 제한 시 크래시하지 않도록 개선했습니다.
+5. **사전 안전 검증 및 헤드리스 실행의 `CustomFlags` 단일 경로 통합 (`Core/RobocopyCommandBuilder.cs`, `Core/BackupSafetyValidator.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `RobocopyCommandOptions.CustomFlags` 속성을 추가해 `BuildArguments`가 `/L` 직전에 정제된 `CustomFlags`를 출력하도록 통합했습니다.
+   - `BackupSafetyValidator.RunDryRunAsync`가 `CustomFlags`를 전달해 `/MIR` 대량 삭제 `/L` 사전 검증이 `/XD`, `/XF`, `/MIN`, `/MAX` 등 사용자 플래그를 반영하도록 수정하고, `RoboHeadlessCliRunner`의 중복 수동 부착 코드를 제거했습니다.
+6. **타임머신 복원 드라이런 명령 유효성 교정 (`Core/RoboTimeMachineRestoreService.cs`)**:
+   - `BuildRestoreDryRunCommand`가 안전한 상대 경로를 부모 디렉터리별로 그룹화해 유효한 `robocopy.exe "<srcDir>" "<dstDir>" <bareFileNames...> /L /NP /NDL /NJH /V /R:1 /W:1` 명령 목록(빈 목록 시 `* /E`)으로 생성하도록 수정했습니다.
+7. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.12`)**:
+   - `tests/RoboBackupStudio.Tests/RestoreAndWebhookTests.cs`(`TS40`), `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`, `tests/operationsHub.test.ts`(`TS-83`)에 회귀 테스트를 추가/갱신하고, 34개 버전 관리 파일(`.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트)을 `v2.27.12`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.11] - 2027-01-01
+### 🛠️ 마법사 `.bat` `%` 이스케이프 · `net use` 타임아웃 보호 · 크롤러 취소/중복 방지 · 무결성 절대 경로 제외 · HUD 속도 단위 통일
+1. **원클릭 백업 마법사 `.bat` 내보내기 `%` 이스케이프 보완 (`src/components/EasyBackupWizardModal.tsx`)**:
+   - `handleExportBat()`에서 `fullCmd`(Robocopy 실행 줄) 및 `net use`의 `shareRoot`/`user`에 `escapeBatchCommandLine()`을 적용해 `%` 문자가 CMD 환경변수로 확장되지 않도록 수정했습니다.
+2. **NAS `net use` 타임아웃 예외 및 좀비 프로세스 누수 차단 (`Core/NasDiscoveryService.cs`)**:
+   - `TryAuthenticateIpcShare`의 `WaitForExit(7000)`/`WaitForExit(3000)` 반환값을 확인하고 시간 초과 시 `Kill(entireProcessTree: true)`로 정리한 뒤 `-1`을 반환하도록 수정해 `ExitCode` 접근 시 `InvalidOperationException` 발생을 차단했습니다.
+3. **디렉터리 크롤러 내부 루프 취소 누락 및 접근 불가 목록 중복 제거 (`Core/RoboDirectoryCrawler.cs`)**:
+   - `GetFiles()`/`GetDirectories()` 루프 내부 취소 시 즉시 `result.IsCancelled = true`를 설정하고 루프 종료 후에도 상태를 보정하며, `skippedDirSet`으로 `SkippedInaccessibleDirs` 중복 추가를 방지했습니다.
+4. **무결성 검증 절대 경로 `/XD`·`/XF` 규칙 지원 및 제외 폴더 카운트 분리 (`Core/BackupIntegrityService.cs`)**:
+   - `IsExcludedByPatterns` 및 `EnumerateFilesSafely`가 `RoboDirectoryCrawler.IsExcludedDirectory`/`IsExcludedFile`을 재사용하도록 통일해 루트/UNC 전체 경로 제외 규칙을 지원합니다.
+   - `IntegrityVerificationResult.SkippedExcludedDirs`를 추가해 제외된 폴더 수가 `SkippedExcludedFiles`에 합산되던 통계 왜곡을 해소했습니다.
+5. **실시간 실행 HUD 속도 단위 통일 및 절대 경로 `/XD` 크롤링 지원 (`src/components/LiveRunner.tsx`)**:
+   - `currentJob.currentSpeedMbps`가 항상 `Mbps` 단위로 저장되도록 통일(`finalSpeedMbps`, `speedMbps`, 초기값 `520`)하고 화면 표기는 `(currentSpeedMbps / 8).toFixed(1) MB/s`로 일관되게 표시했습니다.
+   - `crawlDirectoryStructure`에 `sourceRoot` 인자를 추가해 절대 경로/UNC `/XD` 패턴을 C# 크롤러와 동일하게 판정합니다.
+6. **트레이 아이콘 리소스 해제 및 NAS/업데이트 UI 안정화 (`Core/SystemTrayNotifier.cs`, `src/components/NasAuthManager.tsx`, `src/components/AutoUpdateModal.tsx`)**:
+   - `SystemTrayNotifier`가 생성한 커스텀 `Icon`을 필드에 보관하고 `Dispose()` 시 명시적으로 해제해 GDI 핸들 누수를 방지했습니다.
+   - `NasAuthManager` 서버 입력을 잠시 비울 때 `'192.168.0.100'`이 강제 대입되지 않도록 수정하고 2단계 이상 공유 하위 경로가 유지되도록 교정했습니다.
+   - `AutoUpdateModal`이 비정상 `content-length`(`NaN`/0 이하) 수신 시 `selectedAsset.size`로 폴백하며, CORS/네트워크 오류를 `TypeError` 및 명확한 오류 문자열로만 판정하도록 개선했습니다.
+7. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.11`)**:
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`와 `tests/operationsHub.test.ts`(`TS-82`)에 회귀 테스트를 추가하고, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트 버전을 `v2.27.11`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.10] - 2027-01-01
+### 🛠️ 비표준 `/XU` 스위치 제거 · 작업 스케줄러 XML 인코딩/PowerShell 인용 수정 · `.bat` `%` 이스케이프 · CLI `CustomFlags` `/MIR|/PURGE` 가드 · Core 안정성 보강
+1. **비표준 Robocopy `/XU` 스위치 출력 제거 (`Core/RobocopyCommandBuilder.cs`, `src/utils/robocopy.ts`, `MainWindow.xaml`, `src/types.ts`, `docs/ROBOCOPY_FLAGS_GUIDE.md`)**:
+   - Windows `robocopy.exe`에 존재하지 않아 체크 시 즉시 `Invalid Parameter : "/XU"`(ExitCode 16)로 중단되던 `/XU` 출력을 C#·React 양쪽에서 제거하고 XAML UI 체크박스와 가이드를 정리했습니다(기존 저장 JSON 역직렬화 호환성 유지).
+2. **작업 스케줄러 XML 인코딩 선언 및 PowerShell 인용 버그 수정 (`src/components/AutoCleanup.tsx`, `src/utils/cleanup.ts`, `src/components/TaskScheduler.tsx`, `src/utils/robocopy.ts`)**:
+   - `AutoCleanup.tsx` 및 `generateTaskSchedulerXml()`의 XML 헤더를 실제 저장 인코딩(`UTF-8`)과 일치하도록 `encoding="UTF-8"`로 수정해 `schtasks /create /xml` 가져오기 오류를 해소했습니다.
+   - `AutoCleanup.tsx` `downloadCleanupTaskXml()`이 이스케이프되지 않은 큰따옴표가 섞인 `-Command "..."` 대신 UTF-16LE Base64 `encodePowerShellEncodedCommand()` 기반 `-EncodedCommand`를 사용하도록 교정했습니다.
+   - `AutoCleanup.tsx` 프리셋 예시 명령의 `$acc+=$f.Length` 역시 `if($?)` 성공 블록 내부로 이동했습니다.
+3. **React 생성 `.bat` 스크립트 내 Robocopy 명령 `%` 이스케이프 적용 (`src/utils/robocopy.ts`, `src/components/TaskScheduler.tsx`)**:
+   - `escapeBatchCommandLine()` 헬퍼를 추가해 `generateNasBatchScript()`(`cmdkey`/`net use`) 및 `TaskScheduler.tsx` 배치 스크립트 내 Robocopy 명령의 `%` 문자를 `%%`로 보호하도록 C#과 동기화했습니다.
+4. **헤드리스 CLI `CustomFlags` `/MIR`·`/PURGE` 안전 가드 우회 차단 (`Core/RobocopyCommandBuilder.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `ContainsMirrorOrPurgeFlag()` 헬퍼(따옴표 내부 문자열 오탐 방지)를 추가해 `profile.CustomFlags`에 `/MIR` 또는 `/PURGE`가 포함된 경우에도 경로 안전 검증 및 대량 삭제 `/L` 사전 가드를 통과하도록 강화했습니다.
+5. **작업 스케줄러 주기 분기 및 Core 엣지 케이스 수정 (`ViewModels/MainViewModel.cs`, `Core/RoboVssProvider.cs`, `Core/RoboTimeMachineRestoreService.cs`, `Core/RoboSyncWatch.cs`, `Core/RobocopyCommandBuilder.cs`)**:
+   - `RegisterTaskAsync`에서 `INTERVAL`/`LOGON`/`ONLOGON`/`ONSTART`를 정상 매핑하고, `RegisterCleanupTaskAsync` 관리자 분기에서도 `ONLOGON`/`ONSTART` 시 `/sd`·`/st`를 제외하도록 통일했습니다.
+   - `RoboVssProvider.CreateSnapshotAsync`가 기존 활성 스냅샷이 있을 때 선행 해제해 스냅샷·심볼릭 링크 누수를 방지합니다.
+   - `RoboTimeMachineRestoreService`가 `ReadOnly` 대상 및 `.bak` 파일 덮어쓰기 전에 읽기 전용 속성을 해제합니다.
+   - `RoboSyncWatch._isStopped`에 `volatile`을 적용하고 `EnableRaisingEvents = true` 예외 시 `Stop()`으로 즉시 정리하며, `FormatFilterToken`이 드라이브 루트 `/XD C:\`를 `"C:\\"`로 안전하게 인용합니다.
+6. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.10`)**:
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`와 `tests/operationsHub.test.ts`(`TS-81`)에 회귀 테스트를 추가하고, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트 버전을 `v2.27.10`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.9] - 2027-01-01
+### 🛠️ 헤드리스 CLI 경로 가드 · 드라이브 루트 재시도 · 자동정리 용량 집계 · 한국어 디렉터리 오류 파싱 · 큐 정지/잠금 메타 개선
+1. **헤드리스 CLI 경로 안전 검증 가드 추가 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - `ExecuteSingleProfile`에서 잠금 획득 직후 `BackupSafetyValidator.ValidatePaths(profile.SourcePath, profile.TargetPath, effectiveIsMirror)`를 호출하도록 보완해 CLI 무인 실행에서도 동일 경로, 재귀 루프, 드라이브 루트/시스템 폴더 `/MIR`을 차단하고 종료 코드 `16` 및 이력 기록으로 안전하게 중단합니다.
+2. **드라이브 루트(`C:\`) 대상 실패 파일 재시도 경로 계산 수정 (`Core/FailedFileRetryService.cs`)**:
+   - `EnsureTrailingSeparatorForDriveRoot` 헬퍼를 도입해 `C:\`가 `C:`로 잘려 `Path.GetRelativePath`가 작업 디렉터리 기준 상대 경로(`..\..\...`)를 반환하며 `..` 가드로 모든 재시도가 건너뛰어지던 문제를 수정했습니다.
+3. **자동정리 용량(`size`/`both`) 기준 삭제 쿼터 조기 증가 결함 수정 (`ViewModels/MainViewModel.cs`, `src/utils/cleanup.ts`, `src/components/AutoCleanup.tsx`)**:
+   - PowerShell 자동정리 스크립트에서 `$acc += $f.Length`를 `if ($?)` 성공 블록 내부로 이동해 잠금·권한 오류로 삭제 실패한 파일이 확보 용량으로 계산되지 않도록 C#·React 양쪽을 동시 교정했습니다.
+4. **한국어 Robocopy 디렉터리 오류 정규식 어순 불일치 수정 (`Core/BackupIntegrityService.cs`, `src/utils/operationsHub.ts`)**:
+   - `errorDirRegex`가 한국어 실제 출력 어순(`디렉터리에 액세스하는 중`, `디렉터리를 복사하는 중`, `디렉터리 만들기` 등)을 인식하도록 확장해 디렉터리 오류가 파일 재시도 목록으로 오분류되지 않게 했습니다.
+5. **순차 큐 정지 시 활성 Robocopy 즉시 중단 및 잠금 소유자 메타 사이드카 분리 (`ViewModels/MainViewModel.ProfilesAndLanguage.cs`, `Core/BackupRunLock.cs`)**:
+   - `StopProfileQueueCommand`가 `_queueCts?.Cancel()`과 함께 `StopRobocopy()`를 호출해 실행 중인 프로세스를 즉시 종료하도록 보완했습니다.
+   - `BackupRunLock`이 배타 잠금(`FileShare.None`)이 걸린 `.lock` 대신 사이드카 `.lock.meta`에 소유자 정보를 기록·조회하고 `Dispose()`에서 삭제하도록 개선해 Windows 공유 위반 시에도 실행 중인 PID·프로필 이름을 확인할 수 있습니다.
+6. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.9`)**:
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`와 `tests/operationsHub.test.ts`(`TS-80`)에 회귀 테스트를 추가하고, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트 버전을 `v2.27.9`로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.8] - 2027-01-01
+### 🛠️ 자동정리 스케줄러 261자 제한/로그 무음 결함 해소 · 수동 정리 안전 가드 · Auto VSS 배치 이스케이프 보강
+1. **자동정리 스케줄러(`RegisterCleanupTaskAsync`) `/TR` 261자 제한 초과 및 빈 로그 결함 해소 (`ViewModels/MainViewModel.cs`, `src/utils/cleanup.ts`, `src/components/AutoCleanup.tsx`)**:
+   - Windows `schtasks.exe /create /tr` 261자 제한을 초과하던 인라인 PowerShell 명령을 제거하고, UTF-8 BOM `.ps1` 스크립트(`%ProgramData%\RoboBackupStudio\tasks\{작업명}.ps1`, 폴백 `%LocalApplicationData%`)를 생성해 `-File "..."` 형식으로 호출하도록 C#·React 양쪽을 동시 개선했습니다.
+   - `Remove-Item -Force | Out-File` 무음 파이프 대신 로그 폴더 자동 생성 및 `Add-Content` 기반 타임스탬프 `[DELETED]` 기록 함수(`Write-CleanupLog`)를 적용했습니다.
+2. **수동 파일 자동정리 안전 가드 및 권한 오류 내성 열거 도입 (`ViewModels/MainViewModel.cs`)**:
+   - `ScanCleanupFilesAsync` 및 `ExecuteCleanupAsync`에 `BackupSafetyValidator.IsDriveRootOrSystemFolder` 차단을 추가해 드라이브 루트·시스템 폴더의 수동 스캔·삭제를 원천 차단했습니다.
+   - `EnumerateFilesSafely` 큐 기반 열거(리파스 포인트 재귀 제외, `UnauthorizedAccessException`/`IOException` 폴더 단위 건너뜀)를 도입해 일부 하위 폴더 권한 거부 시에도 전체 스캔·정리가 중단되지 않도록 수정했습니다.
+3. **Auto VSS 배치 파일(`.bat`) 드라이브 루트 폴백 따옴표 및 `!` 지연 확장 보호 (`ViewModels/MainViewModel.cs`, `Core/RobocopyCommandBuilder.cs`)**:
+   - `SourcePath`가 드라이브 루트(`C:\`)일 때 VSS 폴백 변수 `safeSrcFallback`을 `FormatRobocopyPath(...).Trim('"')`(`C:\\`)로 정규화해 `robocopy "C:\" ...` 따옴표 깨짐을 차단했습니다.
+   - `EscapeBatchCommandLine(..., escapeDelayedExpansion)` 옵션을 추가해 `setlocal enabledelayedexpansion` 활성 시 경로·필터 내 `!` 문자를 `^!`로 보호하고, 비-VSS 배치에서는 `setlocal`만 사용해 불필요한 지연 확장을 제거했습니다.
+4. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.8`)**:
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs` 및 `tests/operationsHub.test.ts`(`TS-79`)에 회귀 테스트를 추가하고, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트 버전을 `v2.27.8`로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.7] - 2027-01-01
+### 🛠️ 백업 작업 스케줄러(`RegisterTaskAsync`) 실패·시간초과 검증 누락 및 버전 동기화
+1. **Windows 백업 작업 스케줄러(`RegisterTaskAsync`) 실패/타임아웃 오판 차단 (`ViewModels/MainViewModel.cs`)**:
+   - `schtasksExitCode` 초기값을 `0`에서 `-1`로 교정하고, `IsAdmin` 분기의 `Process.Start(psi) == null` 처리 및 비관리자(`!IsAdmin`) UAC 승격 분기의 `p == null` / 8초 시간 초과 시 프로세스 종료(`p.Kill()`)와 명확한 오류 메시지 기록을 추가했습니다.
+   - `IsSchtasksRegistrationConfirmed(exitCode, verifiedDetails)` 공통 검증 헬퍼를 도입해 기존 동일 작업명 덮어쓰기(`/f`) 중 실행 실패·시간 초과가 발생했을 때 `schtasks /query` 기존 작업 정보로 인해 `"작업 스케줄러 등록 성공"`이 잘못 표시되던 결함을 원천 차단했습니다.
+2. **회귀 단위 테스트 및 버전 메타데이터 동기화 (`v2.27.7`)**:
+   - `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`에 `SchedulerRegistrationVerification_RejectsNonZeroExitEvenWithExistingQueryDetails` 테스트를 추가하고, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트 버전을 `v2.27.7`로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.27.6] - 2026-12-31
+### 🛠️ 6차 정밀 감사 결함 일괄 수정 (스케줄러 분 선택 오매핑 · 자동정리 schtasks 실패 검증 · 종료 시 VSS/워처 리소스 해제 · 트레이 최소화/버전 동기화)
+1. **작업 스케줄러 분(Minute) 선택 값 오매핑 해소 (`ViewModels/MainViewModel.cs`)**:
+   - `MinutesList`를 5분 단위 12개 항목에서 60개 항목(`00분`~`59분`)으로 확장해 `MainWindow.xaml`의 `SelectedIndex` 바인딩(`ScheduleMinute`, `CleanupScheduleMinute`)이 실제 분 값(`0`~`59`)과 1:1 일치하도록 수정했습니다(예: `30분` 선택 시 `HH:06`으로 등록되던 문제 및 프로필 복원 시 인덱스 범위 초과 문제 해결).
+   - `ScheduleHour`/`CleanupScheduleHour`(`0`~`23`) 및 `ScheduleMinute`/`CleanupScheduleMinute`(`0`~`59`) 세터에 범위 클램핑을 적용했습니다.
+2. **자동정리 스케줄러(`schtasks.exe`) 실패 무음 처리 및 허위 성공 안내 차단 (`ViewModels/MainViewModel.cs`)**:
+   - `RunCleanupTaskNowAsync` 및 `DeleteCleanupTaskAsync`에 프로세스 시작 null 확인, 타임아웃 처리, stdout/stderr 비동기 드레인, `ExitCode == 0` 검증을 추가해 UAC 취소·오류 시 실패 경고를 정확히 표시하도록 수정했습니다.
+   - `RegisterCleanupTaskAsync`의 `IsAdmin` / `!IsAdmin` 양 분기 모두에서 `schtasks /create`의 종료 코드를 기록해 `schtasksExitCode == 0 && !string.IsNullOrWhiteSpace(verifiedDetails)` 조건으로 기존 작업 수정 실패 시 허위 등록 완료 안내가 뜨지 않도록 보완했습니다.
+3. **앱 완전 종료 시 리소스·VSS 스냅샷 누수 방지 및 트레이 최소화 통합 (`ViewModels/MainViewModel.cs`, `MainWindow.xaml.cs`, `Core/RoboVssProvider.cs`, `Core/SystemTrayNotifier.cs`)**:
+   - `MainViewModel.CleanupResourcesOnShutdown()`을 도입하고 `MainWindow_Closing`/`ExitApplicationFromTray`에서 호출해 종료 시 자동 저장 플러시뿐 아니라 활성 `RoboSyncWatch`, 수동 VSS 섀도 복사본(`_vssProvider`), 실행 중 `robocopy.exe`, 순차 큐 `CancellationTokenSource`, `TrayNotifier`를 일괄 정리하도록 수정했습니다.
+   - `RoboVssProvider.ReleaseSnapshotAsync()` 내부 `Task.Run`에 `.ConfigureAwait(false)`를 추가해 `Dispose()` 동기 호출 시 UI 스레드 데드락 가능성을 차단했습니다.
+   - `MinimizeToTrayCommand`가 `MainWindow.HideToTray`를 거치도록 통일해 자동 저장 즉시 플러시 및 트레이 알림이 누락되지 않게 하고, `SystemTrayNotifier.Dispose()`에서 `ContextMenuStrip` 및 `Font` GDI 리소스를 명시적으로 해제하도록 보완했습니다.
+4. **버전 메타데이터 일괄 동기화 (`v2.27.6`)**:
+   - `Core/RoboProfileQueueService.cs`(`ProfileExportEnvelope.AppVersion` 기본값 포함), `Core/WebhookNotificationService.cs`, `Core/RoboSnapshotRetentionService.cs`, `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, React/XAML UI 및 단위 테스트 전체를 `v2.27.6`으로 동기화했습니다.
+
+---
+
+## 📌 [v2.27.5] - 2026-12-31
+### 🛠️ 5차 정밀 감사 버그 9건 일괄 수정 (초기 프로필 하이드레이션 · 무인 큐/SyncWatch 블로킹 제거 · 요약 리포트 후처리 · 크롤러 루트/제외 정확도 · 자동정리 다중 패턴 · NAS 상태 동기화 · 패키징 버전 연동)
+1. **앱 시작 시 첫 번째 프로필(`Profiles[0]`) 전체 설정 미반영 해소 (`ViewModels/MainViewModel.ProfilesAndLanguage.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `InitializeProfilesAndLanguage`에서 저장된 프로필이 존재할 때 `ApplyProfileToCurrentJob(SelectedProfile)`을 즉시 적용해 첫 번째 프로필의 예약 스케줄(`Frequency`/`Hour`/`Minute`), NAS 인증 정보, 플래그가 시작 직후 정상 반영되도록 수정했습니다.
+   - `SaveProfileSnapshotNow` 실행 시 활성 `SelectedProfile`도 함께 `profiles_v1.json`에 동기화해 자동 저장과 다중 프로필 간 불일치를 제거했습니다.
+2. **무인 순차 큐(`RunProfileQueueAsync`) 및 실시간 감시(`RoboSyncWatch`) 모달 블로킹 제거 (`ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.ProfilesAndLanguage.cs`)**:
+   - `RunRobocopyAsync(bool isUnattended)` 분기를 도입해 순차 큐 및 `RoboSyncWatch`에서 호출 시 `MessageBox.Show`나 대화형 `/MIR` 승인 모달로 멈추지 않고 무인 정책(`EvaluateMassDeleteGuard` 한도 검사 + 로그 기록)으로 진행 또는 안전 차단되도록 개선했습니다.
+3. **백업 후 자동 SHA-256 검증·재시도 결과와 `SummaryReport` 동기화 (`ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.V225Features.cs`)**:
+   - `RunPostBackupVerifyAndRetryAsync`가 `RecoveredFiles`를 반환하고, `RobocopySummaryReport.ApplyPostBackupOutcome`을 통해 복구된 `FilesCopied`, 최종 `FilesFailed`, `ExitCode`, `HasFailures`가 요약 HUD에 실시간 반영되도록 수정했습니다.
+4. **자동정리(AutoCleanup) 다중 패턴(`*.log, *.bak`) PowerShell 지원 및 XML 트리거 정확도 개선 (C# & React 공통 — `ViewModels/MainViewModel.cs`, `src/utils/cleanup.ts`, `src/components/AutoCleanup.tsx`)**:
+   - 단일 패턴은 `-Filter`, `,`/`;` 다중 패턴은 `-File | Where-Object { $_.Name -like ... }` 파이프 필터로 분기해 미리보기와 실제 PowerShell 스케줄/스크립트 실행 결과를 일치시켰습니다.
+   - `downloadCleanupTaskXml()`이 `DAILY`/`WEEKLY`/`MONTHLY`/`HOURLY`/`ONSTART`/`ONLOGON` 주기에 맞는 Task Scheduler XML `<Triggers>`를 생성하도록 보완했습니다.
+5. **디렉터리 크롤러 드라이브 루트(`C:\`) 경로 손상 및 `/XF`·`/XD` 과잉 제외 수정 (`Core/RoboDirectoryCrawler.cs`)**:
+   - `NormalizeDirectoryPath`가 드라이브 루트(`C:\`) 끝의 구분자를 보존하도록 교정해 `Path.GetRelativePath`가 현재 작업 디렉터리 기준이 아닌 루트 기준으로 동작하게 했습니다.
+   - 루트/상대 경로가 포함된 `/XF`·`/XD` 패턴을 리프 파일명/폴더명만 잘라 비교하지 않고 전체/상대 경로 기준으로 정확히 판별하도록 수정했습니다.
+6. **제외 칩 토글 공백 구분 지원 및 실시간 로그/요약 파서 앵커링 (`ViewModels/MainViewModel.cs`)**:
+   - `TogglePresetFilePattern`/`TogglePresetDirPattern`이 `RobocopyCommandBuilder.SplitFilterPatterns`와 대소문자 무시 비교를 사용하도록 개선했습니다.
+   - `ParseLogLine` 및 `ParseSummaryReport` 폴백을 행 시작 앵커 정규식으로 교체해 파일명 내 `"New File"`, `"Older"`, `"Same"`, `"100%"`, `"ERROR"` 문자열 오탐을 차단했습니다.
+7. **`NasAuthManager.tsx` 프로필 전환·마법사 적용 시 자격증명 UI 재동기화 (`src/components/NasAuthManager.tsx`)**:
+   - `currentJob.id` 및 `currentJob.nasAuth` 변경을 감지해 `server`, `sharePath`, `username`, `password`, `authMode`, `autoDisconnect`, 확장 상태 및 테스트 배지를 즉시 재동기화합니다.
+8. **빌드·인스톨러·문서 버전 파이프라인 통일 (`installer.iss`, `.github/workflows/build_release.yml`, `build.ps1`, `README.md`)**:
+   - `.github/workflows/build_release.yml`에서 패치노트 버전 추출 후 `/DMyAppVersion` 및 `/DMyAppOutputName` 인자를 `ISCC.exe`에 전달하도록 순서를 바로잡고, `installer.iss`, `build.ps1`, `README.md`, `RoboBackupStudio.csproj`, `package.json`, `build.bat`, UI 전체 버전을 `v2.27.5` (`2.27.5.0`)로 일괄 동기화했습니다.
+9. **회귀 테스트 확충 (`tests/operationsHub.test.ts`, `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`)**:
+   - `TS-76`~`TS-77` 및 `RoboDirectoryCrawler`, `ParseSummaryReport`, `ApplyPostBackupOutcome` C# 단위 테스트를 추가했습니다.
+
+---
+
+## 📌 [v2.27.4] - 2026-12-31
+### 🛠️ 4차 정밀 감사 버그 10건 일괄 수정 (/L 사전 검증 파싱 · 원자적 설정 저장 · ReadOnly 정리 · 요약표 콤마/단위 · VSS/SyncWatch 안정화)
+1. **`BackupSafetyValidator` `/MIR` 사전 검증(/L) 파싱 오탐 및 콤마/단위 분리 결함 수정 (`Core/BackupSafetyValidator.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `ParseDryRunLines`의 상태 판별을 행 시작 앵커 정규식(`ExtraDirLineRegex`, `ExtraFileLineRegex`, `NewDirLineRegex`, `CopyFileLineRegex`)으로 교체해 `MyFolder`, `Older_Modified.txt` 등 파일/폴더 경로 문자열과 부분 일치하던 오탐을 차단했습니다.
+   - `ExtractSummaryNumbers`, `ExtractSummaryByteTokens`, `TryParseRobocopySizeToken`, `TryExtractInlineBytes`가 천 단위 콤마(`12,345`, `1,234.5 m`)를 단일 수치로 파싱하도록 보강했고, GUI `RunRobocopyAsync`에서 `dryPreCheck == null || !dryPreCheck.Succeeded` 시 즉시 차단하도록 강화했습니다.
+2. **프로필·언어 설정 원자적 저장 및 큐 `/MIR` 옵션 정합성 (`ViewModels/MainViewModel.ProfilesAndLanguage.cs`)**:
+   - `WriteTextAtomically`(`{target}.{PID}.{GUID}.tmp` + UTF-8 without BOM + `File.Move(..., overwrite: true)`)를 도입해 `profiles_v1.json`과 `ui_prefs.json` 저장 중 강제 종료 또는 CLI 동시 읽기 시 파일 손상을 방지합니다.
+   - `RunProfileQueueAsync` 경로 사전 검증이 구 스칼라 `profile.IsMirror` 대신 `RobocopyOptionsJson`의 `IsMir`을 우선 사용하도록 통일했습니다.
+3. **스냅샷 정리 `ReadOnly` 파일 삭제 실패 해소 (`Core/RoboSnapshotRetentionService.cs`)**:
+   - `ExecutePruneAsync`에서 `Directory.Delete(targetDir, recursive: true)` 전 `ClearReadOnlyAttributesSafe`를 호출해 리파스 포인트를 추적하지 않고 읽기 전용 속성을 안전하게 해제한 뒤 삭제합니다.
+4. **CLI 스냅샷 생성 실패 이력 누락 보완 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - `--snapshot` 폴더 생성 실패 시 `BackupHistoryService.AppendEntry(..., ExitCode=16, Success=false)`를 기록하고 종료하도록 수정했습니다.
+5. **CLI 요약표 공백 없는 용량 단위 파싱 수정 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - `ParseHumanBytes`가 `512.0m`, `1.50g`처럼 숫자와 단위가 붙은 토큰 및 천 단위 콤마를 파싱하도록 개선했습니다.
+6. **GUI 요약표 천 단위 콤마 파싱 복구 (`ViewModels/MainViewModel.cs`)**:
+   - `ExtractTokensAfterColon` 정규식과 `ParseSummaryReport` 결과 대입부(`AllowThousands`)가 `12,345` 등 콤마 포함 숫자를 온전히 파싱하도록 수정했습니다.
+7. **재시도 불가 오류 동반 시 실패 건수 `0` 덮어쓰기 방지 (`Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.V225Features.cs`)**:
+   - 디렉터리 오류(`HasDirectoryError`)·미파싱 오류(`HasUnparsedError`)로 종료 코드 하향(`canSafelyDowngrade`)이 차단된 경우 `parsedFilesFailed` / `remainingFailed`를 `0`으로 초기화하지 않고 최소 1건 이상 유지합니다.
+8. **VSS 생성 타임아웃 트리 종료 및 마운트 실패 진단 메시지 보강 (`Core/RoboVssProvider.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `CreateSnapshotAsync` 타임아웃 시 `proc.Kill(entireProcessTree: true)`로 하위 프로세스까지 종료하고, `mklink /d` 실패 시 진단 메시지를 기록하며, `CreateVssSnapshotAsync`에서 `snap.IsActive` 실패 시 성공 팝업을 띄우지 않도록 수정했습니다.
+9. **`RoboSyncWatch.IsRunning` 스레드 경합 차단 (`Core/RoboSyncWatch.cs`)**:
+   - `IsRunning` 프로퍼티를 `_lock` 내부로 동기화하고 `ObjectDisposedException`을 방어했습니다.
+10. **소실·리파스 포인트 파일 불필요한 재시도 라운드 반복 제거 (`Core/FailedFileRetryService.cs`)**:
+    - 존재하지 않거나 `ReparsePoint`인 파일을 `permanentFailures`로 분리해 불필요한 다음 라운드 재시도를 방지하고, 타임아웃 시 `proc.Kill(entireProcessTree: true)`를 적용했습니다.
+11. **회귀 테스트 및 버전 일괄 동기화**:
+    - `tests/operationsHub.test.ts`(`TS-75`) 및 `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`(드라이런 앵커/콤마 파싱, CLI 붙은 용량 단위, ReadOnly 스냅샷 정리, 소실 파일 재시도) 테스트를 추가하고 전 프로젝트 버전을 `v2.27.4` (`2.27.4.0`)으로 동기화했습니다.
+
+---
+
+## 📌 [v2.27.3] - 2026-12-31
+### 🛠️ 3차 정밀 감사 버그 6건 일괄 수정 (VSS 파이프 데드락 · Diff UTC/제외 규칙 · 업데이터 PID 정규식 · 고유 임시파일 · 드라이런 용량 제외)
+1. **VSS 섀도 복사본 서브프로세스 파이프 데드락 및 오류 덮어쓰기 방지 (`Core/RoboVssProvider.cs`)**:
+   - `RunProcessWithDrain` 공용 헬퍼를 도입해 `mklink /d`, `rmdir`, `vssadmin delete`, PowerShell WMI `.Delete()` 실행 시 stdout/stderr를 비동기 드레인하고 타임아웃 시 프로세스 트리 전체(`Kill(entireProcessTree: true)`)를 종료하도록 수정했습니다.
+   - PowerShell WMI 폴백 출력에서 `ERROR_CODE:(\d+)`를 파싱하고 `else if (string.IsNullOrWhiteSpace(info.ErrorMessage))`로 방어해 구체적인 타임아웃/WMI 오류 메시지가 일반 문구로 덮어쓰이지 않게 개선했으며, `vssadmin delete` 성공(`exitCode == 0`) 시 불필요한 WMI 삭제 폴백을 건너뛰도록 정리했습니다.
+2. **차이 분석기(`RoboDiffEngine`) UTC 기준 비교 · 리파스 포인트 차단 및 `/XF`·`/XD` 제외 규칙 반영 (`Core/RoboDiffEngine.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `AnalyzeDiffAsync` 및 `ScanDirectoryFast`에 선택적 `excludedFiles`/`excludedDirs`를 추가하고, `BackupIntegrityService.IsExcludedByPatterns`로 제외 파일 및 하위 디렉터리를 사전 가지치기합니다.
+   - `file.LastWriteTime`을 `file.LastWriteTimeUtc`로 교체해 일광절약시간(DST) 전환 시 발생하는 가짜 변경 감지를 제거하고, 디렉터리뿐만 아니라 파일의 `FileAttributes.ReparsePoint`도 스캔에서 제외합니다.
+3. **스냅샷 폴더 비교 리파스 포인트 무한 순회 방어 (`Core/RoboTimeMachineRestoreService.cs`)**:
+   - `CompareSnapshotFoldersAsync`에 `EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true }`를 적용해 정션/심볼릭 링크 순환 및 접근 거부 중단을 차단했습니다.
+4. **자동 업데이터 PID 폴링 정밀 매칭 및 레거시 서비스 명령 제거 (`Core/SelfUpdateService.cs`)**:
+   - `tasklist /FO CSV /NH` 출력에서 PID 부분 일치(`1234` vs `123`)나 메모리 수치 오탐을 막기 위해 CSV 2열 정확 매칭(`findstr /R /C:"^\"[^\"]*\",\"{currentPid}\","`)으로 교정했습니다.
+   - 설치(Setup) 분기 내 더 이상 사용하지 않는 `sc query RoboBackupService` / `sc stop RoboBackupService` 호출을 제거했습니다.
+5. **다중 프로세스 원자적 저장 임시 파일명 충돌 제거 (`Core/BackupHistoryService.cs`, `Core/GlobalAutomationPolicyService.cs`, `Core/DpapiSecretStore.cs`)**:
+   - 정적 `.tmp` 경로를 `$"{target}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp"`로 교체해 GUI·CLI·스케줄러가 동시에 파일을 저장할 때 발생하는 충돌 및 부분 쓰기를 방지했습니다.
+6. **실행 이력 요약 `TotalBytesCopied` 드라이런 제외 (C# & TS 공통 — `Core/BackupHistoryService.cs`, `src/utils/operationsHub.ts`)**:
+   - `ComputeSummary` / `computeHistorySummary`에서 `IsDryRun == true` 항목의 `BytesCopied`가 실제 누적 전송량에 합산되지 않도록 `realRuns` 기준으로 통일했습니다.
+7. **회귀 테스트 및 버전 일괄 동기화**:
+   - `tests/operationsHub.test.ts`(`TS-74`) 및 `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`(`ComputeSummary_ExcludesDryRunBytes`, `RoboDiffEngine_RespectsExclusionsAndUsesUtc`) 회귀 테스트를 추가하고 전 프로젝트 버전을 `v2.27.3` (`2.27.3.0`)으로 동기화했습니다.
+
+---
+
+## 📌 [v2.27.2] - 2026-12-31
+### 🛠️ 2차 정밀 감사 버그 8건 일괄 수정 (스냅샷 포맷 통합 · SyncWatch 비동기 안전성 · CLI NAS/정리 오류 보고 · Lock TOCTOU 제거)
+1. **스냅샷 폴더명 포맷 불일치 해결 (C# & TS 공통 — `Core/RoboTimeMachineRestoreService.cs`, `src/utils/snapshotRestore.ts`, `Core/RoboTimeMachineSnapshotCreator.cs`)**:
+   - `ParseSnapshotTimestamp` / `parseSnapshotFolderTimestamp` 정규식을 `^(?:(\d{4})-(\d{2})-(\d{2})|(\d{4})(\d{2})(\d{2}))_(\d{2})(\d{2})(\d{2})(?:_\d{2})?$`로 확장해 기존 `yyyy-MM-dd_HHmmss`, 자동 생성 `yyyyMMdd_HHmmss`, 동일 초 충돌 접미사(`_01`~`_99`)를 모두 인식하면서 혼합 하이픈·잘못된 달력 날짜는 차단합니다.
+   - `FindLatestPriorSnapshot`이 문자열 정렬 대신 파싱된 `DateTime` 내림차순으로 기준 스냅샷을 선택하도록 개선해 **NTFS 하드링크 증분 스냅샷과 GFS 자동정리가 정상 동작**합니다.
+2. **`RoboSyncWatch` 동기 `Dispatcher.Invoke` 데드락 및 `async void` 크래시 방지 (`ViewModels/MainViewModel.cs`)**:
+   - `FileActivityDetected`, `SyncTriggered`, `WatcherError` 모두 `InvokeAsync`로 전환하고 예외 가드 `TriggerSyncWatchBackupAsync` 헬퍼로 분리했으며, `Start()` 실패 시 `_syncWatcher` 정리 및 상태 초기화를 보장합니다.
+3. **헤드리스 CLI UNC/NAS 자격 증명 사전 점검 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - 평문 비밀번호 미저장 원칙을 유지하면서, `profile.NasAuth`가 설정된 프로필의 UNC 공유 루트에 접근할 수 없을 때 즉시 실패(`ExitCode=16`) 및 Windows 자격 증명 관리자(`cmdkey /add:...`) / `.bat` 폴백 안내를 기록합니다.
+4. **복원 사전 분석 `ReparsePoint` 안전 제외 (`Core/RoboTimeMachineRestoreService.cs`)**:
+   - `AnalyzeRestorePlanAsync`에 `EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true }`를 적용했습니다.
+5. **하드링크 시드 계획 `/XD` 디렉터리 사전 가지치기 (`Core/RoboTimeMachineSnapshotCreator.cs`)**:
+   - `PlanHardlinkSeed`가 제외 디렉터리를 스택에 넣기 전에 걸러내 대용량 제외 폴더(`node_modules`, `.git` 등)의 불필요한 순회를 제거했습니다.
+6. **CLI `--prune` 실패/검증 오류 반영 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - `plan.IsRepoValid` 실패 및 `pruneRes.Errors`/`FailedCount`를 로그와 이력 요약에 기록하고 실패 시 `ExitCode=8`로 상향 보고합니다.
+7. **`BackupRunLock.Dispose()` TOCTOU 경쟁 조건 제거 (`Core/BackupRunLock.cs`)**:
+   - 핸들 해제 후 `File.Delete`를 제거해 타 프로세스가 생성/획득한 락 파일 inode를 언링크하는 경쟁 조건을 원천 차단했습니다.
+8. **작업 스케줄러 `schtasks.exe /create` 종료 코드 검증 (`ViewModels/MainViewModel.cs`)**:
+   - `p.ExitCode`를 직접 확인하여 `schtasksExitCode == 0 && !string.IsNullOrWhiteSpace(verifiedDetails)`일 때만 등록 성공으로 판정합니다.
+9. **회귀 테스트 및 버전 일괄 동기화**:
+   - `tests/operationsHub.test.ts`(`TS-73`) 및 `tests/RoboBackupStudio.Tests/V227HardeningTests.cs` 회귀 테스트를 추가하고, 전 프로젝트 버전을 `v2.27.2` (`2.27.2.0`)으로 동기화했습니다.
+
+---
+
+## 📌 [v2.27.1] - 2026-12-31
+### 🛠️ 정밀 감사 버그 9건 일괄 수정 (프로필 스레드 보존 · 락 누수 차단 · GUI 로그 파일 · 변경 우선 파싱 정합성)
+1. **프로필 전환 시 `Threads` 덮어쓰기 버그 수정 (`ViewModels/MainViewModel.ProfilesAndLanguage.cs`)**:
+   - `ApplyProfileToCurrentJob`에서 `IsMt16`을 `Threads`보다 먼저 대입하도록 순서를 교정해, 사용자 지정 스레드 수(`32`, `8`, `4` 등)가 `16` 또는 `1`로 초기화되던 결함을 제거했습니다.
+2. **스냅샷 생성 실패 시 `BackupRunLock` 영구 누수 차단 (`ViewModels/MainViewModel.cs`)**:
+   - `guiRunLock` 획득 직후 전체 실행 구간을 `try ... finally`로 감싸, `SnapshotAutoCreateEnabled` 실패로 조기 반환되거나 예외가 발생해도 잠금 핸들과 `autoVss`, `IsRobocopyRunning`이 항상 안전하게 해제되도록 수정했습니다.
+3. **`/MIR` + 스냅샷 자동 생성 조합 GUI 사전 검증 오탐 방지 (`ViewModels/MainViewModel.cs`)**:
+   - `SnapshotAutoCreateEnabled == true`일 때 스냅샷 저장소 루트를 대상으로 `/MIR /L`을 돌려 기존 스냅샷 전체를 `*EXTRA Dir`로 오판하던 문제를 차단하고, 격리 복사 안내 로그를 기록합니다.
+4. **GUI 실행 이력 `📄 로그 보기` 실제 로그 파일 저장 연동 (`ViewModels/MainViewModel.cs`)**:
+   - GUI 세션 실행 시 stdout/stderr 원시 줄을 OEM 인코딩 파일(`%LOCALAPPDATA%\RoboBackupStudio\Logs\RoboBackup_Log_*_gui_*.txt`)로 함께 기록하고 `RecordBackupHistoryFromVm(..., logFilePath: guiLogFilePath)`에 전달해 이력 뷰어에서 즉시 열람할 수 있게 했습니다.
+5. **GUI `[#N]` 로그 접두어 및 콤마 용량 파싱 지원 (`Core/BackupIntegrityService.cs`, `src/utils/operationsHub.ts`)**:
+   - `ExtractCopiedFilesFromLogs` / `extractCopiedFilesFromLogs` 정규식이 선택적 `[#N]` 접두어와 콤마 포함 바이트 크기(`12,345`)를 모두 인식하도록 수정했습니다.
+6. **디렉터리 크롤러 `/XF`·`/XD` 공용 파서 적용 (`ViewModels/MainViewModel.cs`)**:
+   - `RoboDirectoryCrawler`가 `.Split(',', ';')` 대신 `RobocopyCommandBuilder.SplitFilterPatterns(...)`를 사용하도록 통일해 따옴표 포함 공백 구분 제외 패턴을 정확히 반영합니다.
+7. **CLI `/MIR` 사전 검증 타임아웃 및 실패 차단 (`Core/BackupSafetyValidator.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `BackupSafetyValidator.RunDryRunAsync`에 선택적 `timeoutMs` 파라미터를 추가하고, 헤드리스 CLI가 10분 제한 시간과 `preDry.Succeeded == false` 즉시 차단(`ExitCode=16`, 이력 기록)을 강제하도록 보강했습니다.
+8. **무결성 검증 우선 파일 매칭 파일명 충돌 제거 (`Core/BackupIntegrityService.cs`)**:
+   - `BuildPriorityLookup`을 경로 집합(`Paths`)과 단독 파일명 집합(`BareNames`)으로 분리해 `a\index.html`이 `b\index.html`을 우선 대상으로 오분류하던 버그를 해결했습니다.
+9. **작업 스케줄러 조회 사용자 지정 작업 이름 포함 (`ViewModels/MainViewModel.V225Features.cs`)**:
+   - `RefreshScheduledTasksStatusAsync`가 `"RoboBackup"` 문자열뿐 아니라 현재 설정된 `BackupTaskName`·`CleanupTaskName`도 함께 매칭하도록 수정했습니다.
+10. **회귀 테스트 및 버전 일괄 동기화**:
+    - `tests/operationsHub.test.ts`(`TS-72`) 및 `tests/RoboBackupStudio.Tests/V227HardeningTests.cs` 회귀 테스트를 추가하고, 전 프로젝트 버전을 `v2.27.1` (`2.27.1.0`)으로 동기화했습니다.
+
+---
+
+## 📌 [v2.27.0] - 2026-12-31
+### 🚀 운영 신뢰성 · 불변 하드링크 스냅샷 · 전체 옵션 무손실 저장 · 크로스 프로세스 락 & 탭 통합 정리 (Dual Sync)
+1. **크로스 프로세스 실행 락 (`Core/BackupRunLock.cs`, `Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.cs`)**:
+   - 동일 대상 경로(`/MIR` 등)에 대한 GUI · CLI · 작업 스케줄러 간 동시 실행 충돌을 OS 레벨 독점 잠금(`FileShare.None`)으로 차단합니다. (충돌 시 CLI `ExitCode=17` 반환 및 이력 기록, 프로세스 비정상 종료 시 Windows 핸들 자동 해제)
+2. **전체 43개 Robocopy 옵션 무손실 JSON 직렬화 (`Core/RobocopyCommandBuilder.cs`, `ViewModels/MainViewModel.ProfilesAndLanguage.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - 기존 9개 스칼라 필드만 저장되던 `BackupProfileItem` 결함을 해결하고, `RobocopyOptionsJson`에 `/SEC`, `/COPYALL`, `/SECFIX`, `/TIMFIX`, `/NOOFFLOAD`, `/IPG`, `/XJ`, `/SL`, `/SJ`, `/XN`, `/XC`, `/XU`, `/XX`, `/XL`, `/MIN`, `/MAX`, `/MINAGE`, `/MAXAGE`, `/MON`, `/MOT`, `/RH`, `/PF`, `/FAT`, `/TS`, `/FP`, `/BYTES` 등 전체 옵션을 왕복 보존합니다. (빈 값은 기존 9개 필드로 하위 호환 폴백)
+3. **`/MIR` 대량 삭제 · 랜섬웨어 방어 가드 (`Core/GlobalAutomationPolicyService.cs`, `Core/BackupSafetyValidator.cs`, `Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.cs`, `src/utils/operationsHub.ts`, `src/components/OperationsHubPanel.tsx`)**:
+   - 전역 정책에 `EnableMassDeleteGuard`(기본 `true`), `MaxMirrorDeletePercent`(기본 `20%`), `MaxMirrorDeleteCount`(기본 `500건`)를 추가했습니다.
+   - 헤드리스 CLI에서 `/MIR` 실행 전 `/L` 사전 검증으로 한도 초과 시 즉시 차단(`ExitCode=18`)하고, GUI에서는 확인 모달 헤드라인에 경고를 강하게 표시합니다.
+4. **불변(Immutable) NTFS 하드링크 증분 스냅샷 (`Core/RoboTimeMachineSnapshotCreator.cs`, `src/utils/operationsHub.ts`)**:
+   - 원본과 크기 및 수정 시각(2초 FAT 오차 허용)이 완전히 동일한 파일만 선별하여 Win32 `CreateHardLinkW`로 연결합니다. 변경·신규 파일은 새로 복사하므로 이전 스냅샷 inode 훼손 없이 증분 용량을 절약합니다. (UNC/비-NTFS/비-Windows 환경은 안전하게 전체 복사로 폴백)
+5. **변경·최신 파일 우선 SHA-256 무결성 샘플링 (`Core/BackupIntegrityService.cs`, `Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.V225Features.cs`, `src/utils/operationsHub.ts`)**:
+   - 기존 알파벳순 샘플링의 사각지대를 제거하고, 한/영 Robocopy 로그에서 복사·변경된 파일(`New File`/`Newer`/`Changed`/`새 파일`/`최신`/`변경됨`)을 최우선 검증한 뒤 나머지 파일을 최신 수정일 내림차순으로 검사합니다.
+6. **`RoboSyncWatch` 오류 처리 강화 & 운영 가시성 개선 (`Core/RoboSyncWatch.cs`, `ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.V225Features.cs`, `MainWindow.xaml`)**:
+   - `FileSystemWatcher.Error` 구독, 이벤트 핸들러 안전 해제, UNC 경로 누락 경고 및 `Dispose` 경합 방어를 추가했습니다.
+   - Tab 1과 Tab 2에 중복 배치된 타임머신/GFS 확장 패널(~450줄)을 Tab 4 단일 원본(복원 + A⇄B 트리 비교 + GFS + 운영 허브)으로 통합하고, Tab 1/Tab 2에는 한 줄 바로가기 배너(`JumpToTimeMachineTabCommand`)를 배치했습니다. (5-탭 불변식 유지)
+   - Tab 3에 실시간 `schtasks /query /fo CSV /nh` 예약 작업 상태 조회를, Tab 4에 실행 이력 로그 미리보기 뷰어를 추가했습니다.
+7. **회귀 테스트 및 문서·버전 일괄 동기화**:
+   - `tests/operationsHub.test.ts`(`TS-68 ~ TS-71`) 및 `tests/RoboBackupStudio.Tests/V227HardeningTests.cs`를 추가하고, 전 프로젝트 버전을 `v2.27.0` (`2.27.0.0`)으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.26.1] - 2026-12-31
+### 🛡️ 무인 자동화 안정성·크로스 스레드 크래시 차단·제외 규칙 정합성 & 오판 방지 긴급 점검 패치 (Dual Sync)
+1. **WPF 크로스 스레드 `ObservableCollection` 크래시 수정 (`ViewModels/MainViewModel.V225Features.cs`)**:
+   - `RunPostBackupVerifyAndRetryAsync()` 내부의 `Logs.Add(...)`, `ExtractedFailedFiles.Clear()/Add(...)`, `IntegrityStatusText`, `IsIntegrityCheckBusy` 변경을 `RunOnUiThreadAsync(...)`로 Dispatcher에 마샬링해 `NotSupportedException` 및 미처리 `catch` 예외를 원천 차단했습니다.
+2. **제외 규칙(`/XF`, `/XD`) 공용 파서 및 SHA-256 검증/재시도 강제 복사 방지 (`Core/RobocopyCommandBuilder.cs`, `Core/BackupIntegrityService.cs`, `Core/FailedFileRetryService.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `RobocopyCommandBuilder.SplitFilterPatterns(...)`를 추가해 쉼표/세미콜론 목록과 따옴표 포함 공백 구분 기본 프로필 형식(`*.tmp *.bak`, `$RECYCLE.BIN "System Volume Information"`)을 정확히 분리합니다.
+   - `BackupIntegrityService.VerifyBackupIntegrity(...)`와 `FailedFileRetryService.ExecuteBoundedRetry(...)`가 `/XF`/`/XD` 제외 규칙을 그대로 존중하여, 정상 제외된 파일이 누락 오탐되거나 재시도로 강제 복사되지 않도록 수정했습니다.
+3. **허위 복구 성공 및 `ExitCode = 1` 오판 차단 (`Core/BackupIntegrityService.cs`, `Core/FailedFileRetryService.cs`, `Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.V225Features.cs`)**:
+   - `FailedFileRetryService`에서 원본 파일 부재(`!File.Exists(srcFile)`) 또는 대상 파일 부재 시 성공(`RecoveredFiles++`)으로 오집계하던 버그를 수정했습니다.
+   - 한/영 Robocopy 오류 로그(`ERROR`, `오류`, `RETRY LIMIT EXCEEDED`, `재시도 제한 초과`, 디렉터리 오류)를 구조적으로 분석하는 `AnalyzeFailedLogs(...)`를 추가하고, 디렉터리 오류·비정형 오류가 남아 있는 경우 `ExitCode = 1`로 덮어쓰지 않도록 보호했습니다.
+4. **요약 리포트 `INotifyPropertyChanged` · 스케줄러 안전성 · CLI 인코딩/타임아웃/통계 보강 (`ViewModels/MainViewModel.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `RobocopySummaryReport`의 `ExitCode` 및 5개 분석 메타데이터 프로퍼티에 `PropertyChanged` 알림과 `ApplyExitCodeAnalysis(...)`를 추가해 검증/재시도 후 요약 UI가 즉시 동기화됩니다.
+   - `RegisterTaskAsync()` 등록 전 현재 편집 중인 작업을 `profiles_v1.json`에 즉시 플러시하고, `IsServiceAutoVssEnabled` 활성 시 VSS 스크립트가 포함된 `.bat` 폴백으로 안전하게 전환합니다.
+   - 헤드리스 CLI가 OEM/CP949 인코딩으로 `/LOG+:` 파일을 읽고, `CustomFlags` 전달·4시간 프로세스 타임아웃(`Kill(entireProcessTree: true)`)·로그 요약(`FilesCopied`/`FilesFailed`/`BytesCopied`, 단위 토큰 건너뜀 처리) 파싱을 수행하도록 보강했습니다.
+5. **실행 이력 성공률 정확도 · React 프리뷰 동기화 및 회귀 테스트 (`Core/BackupHistoryService.cs`, `src/utils/operationsHub.ts`, `src/components/TaskScheduler.tsx`, `src/components/AutoCleanup.tsx`, `tests/`)**:
+   - `ComputeSummary` 성공률 분모에서 `DRY-RUN` 항목을 제외해 실제 백업 성공률만 산출합니다(C#/TS 동시 반영).
+   - TS `verifySampleCount` 범위를 C#과 동일한 `0..5000`(`0`=전체 검증)으로 맞추고, `TaskScheduler`의 `$` 치환 문법 버그를 콜백 치환으로 수정, 미사용 `'raw_log'` 탭 타입 제거, `[새로고침]` 프리뷰 안내 문구 보강 및 `GLOBAL_POLICY_CHANGED_EVENT` 실시간 탭 간 정책 동기화를 적용했습니다.
+   - `tests/operationsHub.test.ts`(`TS-60/62/63/67`) 및 `tests/RoboBackupStudio.Tests/V226AutomationTests.cs` 회귀 테스트를 추가했습니다.
+
+---
+
+## 📌 [v2.26.0] - 2026-12-31
+### 🤖 무인 자동화 신뢰성 강화 · 헤드리스 CLI 스케줄러 기본화 · 자동 SHA-256 검증/재시도 · 전역 정책 & Tab 4 통합 개편 (Dual Sync)
+1. **공유 전역 자동화·보존 정책 저장소 (`Core/GlobalAutomationPolicyService.cs`, `src/utils/operationsHub.ts`)**:
+   - GUI(Tab 3/Tab 4)와 헤드리스 CLI가 단일 전역 정책(`%LOCALAPPDATA%\RoboBackupStudio\automation_policy_v1.json` / React `localStorage` `robobackup_automation_policy_v1`)을 공유합니다.
+   - 스케줄러 기본 모드(`UseHeadlessCliDefault`), CLI 플래그, 백업 후 자동 SHA-256 검증(`AutoVerifyHashAfterBackup`), 자동 재시도(`AutoRetryFailedFilesAfterBackup`, `MaxAutoRetryRounds` `0~2`), 공유 GFS 보존 한도(`ToRetentionPolicyConfig()`)를 원자적 `.tmp` + `File.Move` 교체, `_ioLock`, 손상 파일 `.corrupt_*` 자동 백업으로 안전 관리합니다.
+2. **작업 스케줄러 ↔ 헤드리스 CLI 기본 연동 및 `.bat` 자동 폴백 (`Core/RoboHeadlessCliRunner.cs`, `ViewModels/MainViewModel.cs`, `MainWindow.xaml`, `src/components/TaskScheduler.tsx`)**:
+   - `RoboHeadlessCliRunner.BuildScheduledTaskAction(...)` / `resolveScheduledTaskAction(...)`을 추가해 작업 스케줄러(`/tr`) 등록 시 **헤드리스 CLI 무인 모드**를 기본으로 사용하고, 비활성화 또는 실행 파일 미감지 시 안전하게 `.bat` 배치 스크립트로 자동 폴백합니다.
+   - `RegisterTaskAsync()`는 폴백 `.bat` 파일도 항상 디스크에 함께 생성하여 복구 가능성을 보장하며, 등록 결과와 UI 배지에 실제 등록 모드(`헤드리스 CLI 무인 모드` vs `.bat 폴백`)를 명확히 표시합니다.
+3. **실패/불일치 파일 안전·제한적 자동 재시도 & 백업 후 자동 검증 (`Core/FailedFileRetryService.cs`, `ViewModels/MainViewModel.V225Features.cs`, `ViewModels/MainViewModel.cs`)**:
+   - 경로 이탈(`..`), 제어문자, 소스 루트 외부 경로, NTFS `ReparsePoint` 파일을 차단하고 중복을 제거해 `robocopy.exe "<srcDir>" "<dstDir>" "<fileName>" /R:n /W:w /NP /FFT` 타깃 재시도 명령을 생성·실행합니다(60초 타임아웃, stdout/stderr 병렬 드레인, `Kill()` 가드, 사후 SHA-256 재검증).
+   - 단일 GUI 백업(`RunRobocopyAsync()`) 종료 후 UI 디스패처 외부 `Task.Run` 컨텍스트에서 `RunPostBackupVerifyAndRetryAsync()`를 순차 실행해 교착 없이 자동 SHA-256 검증과 제한 재시도(최대 0~2 라운드)를 수행하고 최종 결과를 `SummaryReport`, 트레이 알림, `history_v1.json`에 정확히 반영합니다.
+   - 헤드리스 CLI `ExecuteSingleProfile()`도 동일한 전역 정책을 읽어 자동 검증, 제한 재시도 및 `--prune` GFS 정책을 일관 적용합니다.
+4. **Tab 4 레이아웃 통합 정돈 & React `BackupJob` 경로 필드 버그 수정 (`MainWindow.xaml`, `src/components/AutoCleanup.tsx`, `src/components/OperationsHubPanel.tsx`)**:
+   - Tab 4 헤더를 `🕰️ 타임머신 & 자동정리`로 정리하고 **① 타임머신 통합 허브(스냅샷 생성 + GFS 보존 정책)** → **② 운영 안정화 & 자동 복구 허브(전역 정책 바 + 디스크/로그 + SHA-256/추출/재시도 + 이력)** → **③ 기존 PowerShell 파일 자동정리 & 정기 정리 스케줄러(접이식 `Expander` / `<details>`, 기본 접힘)** 순으로 재구성했습니다. (5-탭 불변식 유지)
+   - `OperationsHubPanel.tsx`에서 `BackupJob` 계약과 어긋나던 `currentJob?.destination` / `currentJob?.source` 참조 버그를 `currentJob?.targetPath` / `currentJob?.sourcePath`로 수정하고 타깃 재시도 명령 미리보기를 추가했습니다.
+5. **단위 테스트 및 문서·버전 일괄 동기화**:
+   - `tests/operationsHub.test.ts`(`TS-63 ~ TS-66`) 및 `tests/RoboBackupStudio.Tests/V226AutomationTests.cs`를 추가해 전역 정책 클램핑/손상 복구, CLI 스케줄러 폴백, 타깃 재시도 보안 필터, `OperationsHubPanel` 필드 계약을 검증합니다.
+
+---
+
+## 📌 [v2.25.0] - 2026-12-30
+### 🚀 운영 안정화 허브 · 헤드리스 CLI · DPAPI 보안 저장소 · CI 자동화 & 심층 점검(Self-Reflection) 수정 (Dual Sync)
+1. **타임머신 스냅샷 자동 생성 파이프라인 (`Core/RoboTimeMachineSnapshotCreator.cs`, `Core/RobocopyCommandBuilder.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `YYYYMMDD_HHMMSS`(충돌 시 `_01.._99`) 스냅샷 폴더 생성 엔진을 추가하고 기존 복원/비교/GFS 보존 엔진과 연결했습니다.
+   - `SnapshotAutoCreateEnabled` 기본값을 `false`로 조정해 기존 `/MIR` 백업 대상이 예기치 않게 중첩 폴더로 바뀌는 문제를 방지했고, 활성화 시 `RobocopyCommandBuilder.BuildArguments(..., overrideDestinationPath)`로 안전하게 리다이렉트합니다.
+2. **헤드리스 CLI 무인 실행 모드 (`Program.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `--run-profile`, `--run-queue`, `--snapshot`, `--verify-hash`, `--prune`, `--dry-run`, `--help` CLI 인수를 지원합니다.
+   - 큐 내 동초(same-second) 실행 시 로그 파일명 충돌을 막기 위해 프로필 ID 접미사를 추가했고, `--prune`을 `--snapshot` 없이 단독 지정할 경우 명시적 안내 로그를 남기도록 수정했습니다.
+3. **무의존성 Windows DPAPI 암호화 저장소 & 영구 실행 이력 (`Core/DpapiSecretStore.cs`, `Core/BackupHistoryService.cs`)**:
+   - 추가 NuGet 패키지 없이 `crypt32.dll` P/Invoke 기반 DPAPI 현재 사용자 암호화(`secrets_dpapi.json`)로 웹훅 URL/Telegram 토큰을 안전하게 저장/복원/삭제합니다.
+   - 최대 500건 JSON 원장(`history_v1.json`) 및 UTF-8 BOM/수식 인젝션 방어 CSV 내보내기를 구현하고 GUI `RunRobocopyAsync()` 완료 시 실제 종료코드·전송량·취소 여부·스냅샷 경로를 자동 기록합니다.
+   - 두 저장소 모두 `.tmp` 원자적 교체(`File.Move(..., overwrite: true)`)를 적용했고, `BackupHistoryService`에 스레드 락(`_ioLock`) 및 손상 JSON `.corrupt_*` 자동 백업을 추가했습니다.
+4. **백업 전 디스크 여유 공간 점검 · 로그 로테이션 · SHA-256 무결성 검증 (`Core/DiskSpaceAndLogService.cs`, `Core/BackupIntegrityService.cs`)**:
+   - 비-드라이런 GUI/CLI 백업 시작 전 `DriveInfo` 기반 여유 공간 점검(미연결 UNC는 `info`로 안전 스킵)을 연동했습니다.
+   - `RoboBackup_Log_*`/`RoboBackup_Report_*` 전용 로그 로테이션(활성 로그 절대 보호)과 `ReparsePoint` 디렉터리/파일 심볼릭 링크 차단 기반 SHA-256 무결성 검증 및 오류 로그(`ERROR`/`RETRY LIMIT EXCEEDED`) 실패 파일 추출기를 구현했습니다.
+5. **심층 점검(Self-Reflection) 자원 누수 수정 & Dual Sync UI/CI/테스트**:
+   - `MainViewModel.cs`에서 `SnapshotAutoCreateEnabled` 스냅샷 폴더 생성 실패로 조기 반환 시 획득한 `autoVss` 섀도 복사본을 해제(`ReleaseSnapshotAsync` + `Dispose`)하도록 수정했습니다.
+   - `ViewModels/MainViewModel.V225Features.cs` 분리 및 `MainWindow.xaml` 5-탭 구조 유지(Tab 0 DPAPI 버튼, Tab 2 CLI 빌더, Tab 3 운영 안정화 허브).
+   - `src/utils/operationsHub.ts`, `src/components/OperationsHubPanel.tsx`, `.github/workflows/windows-ci.yml`(Ubuntu 웹 검증 + `windows-latest` .NET 8 WPF 빌드/xUnit 테스트) 및 `TS-59 ~ TS-62` / `V225OperationsTests.cs` 추가.
+
+---
+
+## 📌 [v2.24.5] - 2026-12-30
+### ⏱️ VSS · NAS 탐색 · 스케줄러 즉시 실행 비동기 스트림 드레인 및 타임아웃·종료코드 완성 (Dual Sync)
+1. **`Core/RoboVssProvider.cs` VSS 스냅샷 생성 파이프 교착·무한 대기 방지**:
+   - `vssadmin create shadow` 및 PowerShell `Win32_ShadowCopy` 호출에서 `StandardOutput`/`StandardError`를 `Task.Run`으로 병렬 드레인하고 30초 타임아웃(`WaitForExit(30000)`) 및 초과 시 `Kill()` 처리를 추가했습니다.
+2. **`Core/NasDiscoveryService.cs` 탐색 프로세스 타임아웃 가드 보강**:
+   - `net view`, `net use`, `cmdkey /list`, `arp -a` 호출에서 `StandardOutput.ReadToEnd()`를 비동기 `Task.Run`으로 드레인하고 `WaitForExit(3000~5000)` 초과 시 프로세스 종료(`Kill()`) 후 즉시 복귀하도록 수정해 응답 없는 NAS에서 스캔이 블로킹되거나 `ExitCode` 조회 예외가 발생하지 않도록 했습니다.
+3. **`ViewModels/MainViewModel.cs` 작업 스케줄러 즉시 실행(`RunTaskNowAsync`) 검증 추가**:
+   - `schtasks /run` 호출 시 stdout/stderr 리다이렉션, 5초 타임아웃 및 `ExitCode == 0` 검증을 추가해 실패한 실행 요청이 `"실행 명령 완료"`로 오탐되지 않도록 수정했습니다.
+
+---
+
+## 📌 [v2.24.4] - 2026-12-30
+### 🛡️ 네트워크 세션 안전 해제 · `schtasks`/자격 증명 오류·타임아웃 검증 & 웹 프리뷰 정리 (Dual Sync)
+1. **NAS 세션 해제 및 개별 자격 증명 삭제 안전성 강화 (`ViewModels/MainViewModel.cs`)**:
+   - `DisconnectNetUseAsync()`에서 공유 경로가 비어 있을 때 확인 없이 `net use * /delete /y`로 모든 네트워크 드라이브를 해제하던 동작을 차단하고, 명시적 경고 확인 대화상자를 추가했습니다. 또한 `WaitForExit(5000)` 타임아웃 및 `ExitCode == 0` 검증으로 성공/실패를 정확히 표시합니다.
+   - `DeleteSpecificCredentialCommand`에서 `catch { }` 예외 은폐를 제거하고, `ContainsUnsafeShellChars` 검증·stdout/stderr 리다이렉션·타임아웃·`ExitCode == 0` 검증 결과를 정확히 보고하도록 수정했습니다.
+2. **간편 마법사 NAS 인증 보안 가드 & `schtasks` 파이프/타임아웃 보강 (`ViewModels/MainViewModel.cs`)**:
+   - `AuthenticateSmbShareAsync()`에 `ContainsUnsafeShellChars` / `IsValidHostOrIpv4` 보안 가드를 추가하고, `cmdkey`/`net use` `WaitForExit` 타임아웃 시 프로세스 종료(`Kill()`) 및 오류 반환을 적용했습니다.
+   - 백업/자동정리 작업 스케줄러 등록(`schtasks /create`)에서 `StandardError.ReadToEnd()`를 비동기 `Task.Run`으로 드레인한 뒤 `WaitForExit(7000)` 타임아웃을 적용해 무한 대기를 방지했으며, `DeleteTaskAsync()`에도 `ExitCode == 0` 및 타임아웃 검증을 추가했습니다.
+3. **웹 레이아웃 프리뷰 `TaskScheduler.tsx` 안내 명확화**:
+   - 브라우저 프리뷰에서 실제 Windows 작업 스케줄러가 등록/실행된 것처럼 보이는 문구를 `[웹 레이아웃 미리보기]` 데모 안내로 수정해 WPF 데스크탑 앱(.exe)과의 역할 차이를 분명히 했습니다.
+
+---
+
+## 📌 [v2.24.3] - 2026-12-30
+### 🔒 비밀번호 전체 마스킹 · `cmdkey`/`net use` 오류·타임아웃 검증 & 웹 프리뷰 정합성 보강 (Dual Sync)
+1. **WPF 간편 마법사 및 탐색 팝업 비밀번호 평문 노출 제거 (`MainWindow.xaml`, `MainWindow.xaml.cs`, `ViewModels/MainViewModel.cs`)**:
+   - 간편 마법사(`EasyWizardNasPassword`) 입력란을 평문 `<TextBox>`에서 `<PasswordBox x:Name="EasyWizardNasPasswordBox">`로 교체하고 `_isSyncingEasyWizardNasPassword` 가드 기반 양방향 동기화를 연결했습니다.
+   - 폴더 탐색 팝업의 `nasPassBox`도 `PasswordBox`로 교체하고 `PasswordChanged` 및 `nasPassBox.Password` 참조로 일관되게 수정했습니다.
+2. **`cmdkey`/`net use` 종료코드·타임아웃 검증 및 UNC 단독 진단 허용 (`ViewModels/MainViewModel.cs`)**:
+   - `DeleteNasCredentialAsync()`에서 stdout/stderr 리다이렉션 및 `proc.ExitCode == 0` 검증을 추가해 삭제 실패·미등록 항목이 `"삭제 완료"`로 오탐되지 않도록 수정했습니다.
+   - `SaveNasCredentialAsync()`, `DeleteNasCredentialAsync()`, `ConnectNetUseAsync()`에서 `WaitForExit` 타임아웃 시 프로세스 종료(`Kill()`) 및 사용자 경고 안내를 추가해 `ExitCode` 조회 예외를 방지했습니다.
+   - `TestNasConnectionAsync()`가 `NasServerAddress`가 비어 있어도 `NasSharePath`/`DestinationPath`의 UNC 경로에서 서버를 추출해 `ValidateNasSharePathAsync()`를 실행하도록 개선했습니다.
+3. **WPF 이벤트 중복 구독 방지 & 웹 프리뷰 정리 (`MainWindow.xaml.cs`, `src/components/EasyBackupWizardModal.tsx`, `src/components/RecommendationGuide.tsx`)**:
+   - `MainWindow_Loaded`에서 `RequestScrollToBottom`과 `vm.PropertyChanged`를 `-=` 후 `+=`하도록 정리해 중복 등록을 방지했습니다.
+   - 미사용 고아 파일 `src/components/RecommendationGuide.tsx`를 삭제하고, 웹 레이아웃 프리뷰 `EasyBackupWizardModal` 4단계의 샘플 수치를 실제 점검 성공처럼 보이지 않도록 데모 안내 문구로 명확히 수정했습니다.
+
+---
+
+## 📌 [v2.24.2] - 2026-12-30
+### 🔧 정밀 점검(Audit) 오류 일괄 수정 · 5-탭 WPF UI 정합성 완성 & 자격 증명 보안 강화 (Dual Sync)
+1. **`MainWindow.xaml` 데드 UI/바인딩 64건 제거 및 5-탭 구조 완벽 일치**:
+   - 삭제된 기능에 매여 있던 `📈 성능 분석 (Analytics)` 탭, `🧩 코어 DLL 스튜디오` 탭, `5 Core DLL Wizard` 모달 오버레이, `ShowExternalConsole` 체크박스를 제거해 React 레이아웃 프리뷰와 동일한 **5개 활성 탭(`0: 설계`, `1: 라이브 동기화`, `2: 백업 스케줄러`, `3: 자동정리`, `4: 도움말 & 라이선스`)** 으로 정리했습니다.
+   - `EasyWizardApplyAndSchedule()`(`SelectedTabIndex = 2`) 호출 시 이제 정확히 `⏰ 백업 스케줄러` 탭으로 이동합니다.
+   - 스케줄러 탭 내 폐기된 Windows 백그라운드 서비스/방화벽 카드를 동작하는 **Auto VSS 프리플라이트** 카드로 교체하고, 도움말 탭의 `RoboVault`/`RoboTimeMachine` 구 카드를 **5대 활성 코어 엔진(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboTimeMachineRestoreService`, `RoboSnapshotRetentionService`)** 으로 현행화했습니다.
+   - 구 `v2.23.4` `FallbackValue` 및 버전 주석을 `v2.24.2`로 일괄 동기화했습니다.
+2. **설치 스크립트 & 자격 증명 보안 강화 (`installer.iss`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `src/utils/robocopy.ts`)**:
+   - `installer.iss`에서 폐기된 `serviceinstall`(`--service` SCM 등록) 및 `firewallrule` 작업을 제거하고, 구 `v2.23.x` 업그레이드 사용자를 위한 제거 시 레거시 `RoboBackupService` 정리만 유지했습니다.
+   - WPF `NasPassword` 입력란을 평문 `<TextBox>`에서 `<PasswordBox>`로 교체하고, `_isSyncingNasPassword` 가드 기반 양방향 동기화 핸들러를 `MainWindow.xaml.cs`에 추가했습니다.
+   - React `generateNasBatchScript()`의 `net_use` 모드에서도 평문 비밀번호를 배치 파일에 기록하지 않도록 항상 `*` 대화형 프롬프트만 출력하도록 수정했습니다.
+3. **진단 중복 제거 · 미사용 코드 정리 & 회귀 테스트 보강**:
+   - `MainViewModel.TestNasConnectionAsync()`가 중복 Ping/디렉터리 검사를 수행하지 않고 `ValidateNasSharePathAsync()` 단일 결과를 요약 표시하도록 단순화했습니다.
+   - `src/components/NasAuthManager.tsx`의 미사용 import 및 변수를 정리했습니다.
+   - `tests/nasAuth.test.ts`에 `generateNasBatchScript` `net_use` 비밀번호 마스킹(`*`) 검증을 추가하고, `.csproj`, `package.json`, `build.bat`, `build.ps1`, `push_github.bat`, `installer.iss`, `README.md`, `docs/WorkLog.md`, `docs/TEST_SCENARIOS.md`를 `v2.24.2`로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.24.1] - 2026-12-30
+### 🛡️ NAS 보안 자격 증명(`cmdkey /add`) 래퍼 미리보기 & 네트워크 공유 경로 자동 검증 테스트 (Dual Sync)
+1. **보안 Windows 자격 증명 관리자(`cmdkey /add`) 래퍼 미리보기 엔진 및 UI 추가 (`Core/NasAuthHelper.cs`, `ViewModels/MainViewModel.NasAuthValidation.cs`, `MainWindow.xaml`, `src/utils/robocopy.ts`, `src/components/NasAuthManager.tsx`)**:
+   - `CLI` · `CMD 래퍼` · `PowerShell` 3가지 형식의 `cmdkey /add:"<host>" /user:"<user>" /pass:...` 미리보기와 `cmdkey /delete:"<host>"` 삭제 명령 미리보기를 추가했습니다.
+   - 기본값을 비밀번호 마스킹(`"********"`) 및 평문 미포함 안전 복사(`cmdkey /add:... /user:... /pass` 또는 `Read-Host -AsSecureString` 대화형 래퍼)로 고정해 평문 자격 증명 노출·저장을 차단했습니다.
+   - CMD 배치 래퍼에서 불필요한 `enabledelayedexpansion`을 제거해 비밀번호 특수문자(`!`) 왜곡 및 메타문자 확장을 방지하고, `SaveNasCredentialAsync` / `DeleteNasCredentialAsync` 실행 전 호스트·특수문자 보안 가드를 적용했습니다.
+2. **네트워크 공유 경로 자동 검증 테스트 추가**:
+   - 정적 검사 8단계(제어/특수문자 차단, UNC 구문 정규화, 상위 경로 이탈 `..` 차단, IPv4/호스트명 형식 검증, 공유 폴더명 규칙 및 `$` 숨김 공유 주의, 서버 주소 일치 여부, 중복/Windows 오류 1219 계정 충돌 검사, 자격 증명 준비 상태)를 C# WPF 및 React 프리뷰에 동일 로직으로 구현했습니다.
+   - Windows WPF 데스크탑 앱(`Core/NasAuthHelper.RunAutomatedShareValidationAsync`)에서는 정적 검사 통과 시 TCP 445 포트 응답, ICMP Ping, `Directory.Exists` 접근 검증, 선택형 임시 파일(`.robo_probe_*.tmp`) 쓰기/삭제 권한 확인을 연속 수행합니다.
+   - React 웹 레이아웃 프리뷰의 기존 가짜 성공 연결 테스트를 실제 클라이언트 정적 검증 엔진으로 교체하고, 실시간 SMB/쓰기 프로브는 Windows WPF 앱(.exe)에서 수행됨을 명확히 안내합니다.
+3. **단위 테스트(`TS-56 ~ TS-57`) 및 `v2.24.1` 버전·문서 전면 동기화**:
+   - `tests/nasAuth.test.ts` 및 `tests/RoboBackupStudio.Tests/NasAuthValidationTests.cs`에 `TS-56`(마스킹/래퍼/안전 복사) · `TS-57`(UNC/이탈/특수문자/충돌 검증) 테스트를 추가했습니다.
+   - `RoboBackupStudio.csproj`, `package.json`, `build.bat`, `build.ps1`, `push_github.bat`, `installer.iss`(구 `v2.23.4` 보정 포함), `MainViewModel.cs`, `README.md`, `docs/NAS_AUTHENTICATION_GUIDE.md`, `docs/WorkLog.md`, `docs/TEST_SCENARIOS.md`를 `v2.24.1` 기준으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.24.0] - 2026-12-30
+### 🧭 5-탭 아키텍처 통합 · 비효율/저가치 모듈 정리 & WPF 주력 최적화 (Dual Sync)
+1. **비실용·중복·장식용 모듈 및 데드 코드 제거 (`Core/`, `Services/`, `src/`)**:
+   - C# 데스크탑 백엔드에서 불필요하거나 미완성·중복이던 4개 파일(`Services/RoboBackupWindowsService.cs`, `Core/RoboBandwidthThrottler.cs`, `Core/RoboVault.cs`, `Core/RoboTimeMachine.cs`), `--service` SCM 진입 분기(`Program.cs`), `ShowExternalConsole` 래퍼를 제거했습니다.
+   - React 웹 레이아웃 프리뷰에서 불필요한 5개 파일(`PerformanceAnalytics.tsx`, `telemetryHelper.ts`, `CsharpStudio.tsx`, `CoreDllStudio.tsx`, `CoreDllWizardModal.tsx`)과 `CSHARP_MVVM_TEMPLATES` (`src/utils/robocopy.ts`), 미사용 `CsharpSnippet` 타입(`src/types.ts`)을 정리했습니다.
+   - `installer.iss`에서 폐기된 `serviceinstall`(`sc.exe`) 및 `firewallrule`(`netsh advfirewall`) 설치 작업을 정리해 설치 스크립트 정합성을 맞췄습니다.
+2. **5-탭 통합 워크플로우 개편 (`MainWindow.xaml`, `ViewModels/MainViewModel*.cs`, `App.tsx`, `Navbar.tsx`)**:
+   - **Tab 1 (`백업 프로필 설계` / `Job Designer`)**: 다중 프로필/순차 큐, 프리셋, NAS 자동 탐색·인증, Robocopy 스위치, 메모리 전용 웹훅, **사전 차이 분석(`RoboDiffEngine`) & Auto VSS 프리플라이트(`RoboVssProvider`)** 카드를 배치하고 중복되던 타임머신 위자드 Expander를 분리했습니다.
+   - **Tab 2 (`라이브 동기화` / `Live Sync`)**: 순차 큐 모니터, `/L` 드라이런/시작/일시정지/중지 제어, 6대 실시간 지표, 라이브 로그 HUD 및 실행 요약 대시보드에 집중하도록 정리했습니다.
+   - **Tab 3 (`백업 스케줄러` / `Scheduler`)**: Windows 작업 스케줄러(`schtasks.exe`·배치/XML·실시간 오류 감지), 시스템 트레이 알림 및 **`RoboSyncWatch` 실시간 폴더 감시** 카드를 통합하고, 미동작 Windows 서비스/방화벽 카드를 제거했습니다.
+   - **Tab 4 (`스냅샷 복원 & 자동정리` / `Snapshots & Cleanup`)**: 타임머신 스냅샷 브라우저 & `/L` 안전 복원 마법사 + A⇄B 이중 트리 비교 + 전용 GFS 보존 정책 서브 패널·드라이런 모달 + 오래된 파일 자동 정리를 단일 홈으로 통합했습니다.
+   - **Tab 5 (`도움말 & 라이선스` / `Help & License`)**: 5대 활성 코어 엔진(`RoboDiffEngine`, `RoboVssProvider`, `RoboSyncWatch`, `RoboTimeMachineRestoreService`, `RoboSnapshotRetentionService`) 아키텍처 카드와 MIT/제3자 라이선스를 현행화했습니다.
+3. **자아성찰(Audit) 수정 · 테스트·스크립트·`docs/` 전면 `v2.24.0` 동기화**:
+   - `ViewModels/MainViewModel.cs` 내 잔존하던 `App.LogServiceEvent` 호출을 `App.LogAppEvent`로 수정하여 Windows .NET 컴파일 무결성을 확보했습니다.
+   - `tests/robocopy.expanded.test.ts`(`TS-20`), `profileQueue.i18n.test.ts`, `restoreWebhook.test.ts`, `snapshotRetention.test.ts` 및 C# xUnit 테스트 3종을 `v2.24.0` 5-탭 구조에 맞춰 동기화하고, `build.bat`·`build.ps1`·`push_github.bat`·`installer.iss`·`package.json`·`docs/` 14종 문서를 `v2.24.0` 기준으로 일괄 업데이트했습니다.
+
+---
+
 ## 📌 [v2.23.4] - 2026-12-24
 ### 🔍 자아성찰(Deep Audit) 정밀 결함 수정 · React/WPF UI 정합성 완성 & `docs/` 전면 최신화 (Dual Sync)
 1. **보존 정책 서브 패널 게이지 & 입력 UI 정합성 수정 (`RetentionPolicySubPanel.tsx`, `SnapshotRetentionPanel.tsx`, `AutoCleanup.tsx`)**:

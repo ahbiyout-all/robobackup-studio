@@ -80,7 +80,13 @@ namespace RoboBackupStudio.Core
         /// <summary>
         /// 원본과 대상 폴더를 초고속 병렬 스캔하여 차이 리포트를 생성합니다.
         /// </summary>
-        public async Task<DiffReport> AnalyzeDiffAsync(string sourceDir, string targetDir, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
+        public async Task<DiffReport> AnalyzeDiffAsync(
+            string sourceDir,
+            string targetDir,
+            CancellationToken cancellationToken = default,
+            IProgress<string>? progress = null,
+            string? excludedFiles = null,
+            string? excludedDirs = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var report = new DiffReport
@@ -92,12 +98,14 @@ namespace RoboBackupStudio.Core
             await Task.Run(() =>
             {
                 progress?.Report("원본 폴더 색인 스캔 중...");
-                var sourceFiles = ScanDirectoryFast(sourceDir, cancellationToken);
+                var sourceFiles = ScanDirectoryFast(sourceDir, cancellationToken, excludedFiles, excludedDirs);
                 report.TotalSourceFiles = sourceFiles.Count;
                 report.TotalSourceBytes = sourceFiles.Values.Sum(f => f.Length);
 
                 progress?.Report("대상 백업 폴더 색인 스캔 중...");
-                var targetFiles = Directory.Exists(targetDir) ? ScanDirectoryFast(targetDir, cancellationToken) : new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
+                var targetFiles = Directory.Exists(targetDir)
+                    ? ScanDirectoryFast(targetDir, cancellationToken, excludedFiles, excludedDirs)
+                    : new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
                 report.TotalTargetFiles = targetFiles.Count;
                 report.TotalTargetBytes = targetFiles.Values.Sum(f => f.Length);
 
@@ -192,11 +200,19 @@ namespace RoboBackupStudio.Core
             public DateTime LastWriteTime;
         }
 
-        private Dictionary<string, FileMeta> ScanDirectoryFast(string rootPath, CancellationToken cancellationToken)
+        private Dictionary<string, FileMeta> ScanDirectoryFast(
+            string rootPath,
+            CancellationToken cancellationToken,
+            string? excludedFiles = null,
+            string? excludedDirs = null)
         {
             var result = new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
             if (!Directory.Exists(rootPath)) return result;
 
+            var filePatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedFiles);
+            var dirPatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedDirs);
+            bool hasFileFilter = filePatterns.Count > 0;
+            bool hasDirFilter = dirPatterns.Count > 0;
             var dirQueue = new Queue<string>();
             dirQueue.Enqueue(rootPath);
 
@@ -211,20 +227,32 @@ namespace RoboBackupStudio.Core
                     foreach (var file in dirInfo.GetFiles())
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        if ((file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                         string relative = Path.GetRelativePath(rootPath, file.FullName);
+                        if (hasFileFilter &&
+                            RoboDirectoryCrawler.IsExcludedFile(file.FullName, file.Name, relative, filePatterns))
+                        {
+                            continue;
+                        }
                         result[relative] = new FileMeta
                         {
                             Length = file.Length,
-                            LastWriteTime = file.LastWriteTime
+                            LastWriteTime = file.LastWriteTimeUtc
                         };
                     }
 
                     foreach (var sub in dirInfo.GetDirectories())
                     {
-                        // 특수/시스템 폴더 스킵
+                        // 특수/시스템 폴더 및 정션/심볼릭 링크 스킵
                         if ((sub.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                         if (sub.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase)) continue;
                         if (sub.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (hasDirFilter)
+                        {
+                            string relSub = Path.GetRelativePath(rootPath, sub.FullName);
+                            if (RoboDirectoryCrawler.IsExcludedDirectory(sub.FullName, sub.Name, relSub, dirPatterns))
+                                continue;
+                        }
                         dirQueue.Enqueue(sub.FullName);
                     }
                 }

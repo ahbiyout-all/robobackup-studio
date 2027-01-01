@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_FLAGS,
   PRESET_PROFILES,
-  CSHARP_MVVM_TEMPLATES,
   buildRobocopyCommand,
   evaluateFileExclusions,
   escapeBatchEcho,
@@ -12,6 +11,7 @@ import {
   generateNasBatchScript,
   generateTaskSchedulerXml,
 } from '../src/utils/robocopy';
+import { I18N_MESSAGES } from '../src/utils/i18n';
 import {
   isAllowedGitHubUrl,
   formatAssetSize,
@@ -296,7 +296,7 @@ describe('Phase 2 — Expanded Security, Edge, Self-Update & Dual Parity Tests (
     assert.equal(compareVersions('v2.20.11-alpha.1', 'v2.20.11-beta.1'), -1);
   });
 
-  it('TS-20: PRESET_PROFILES, cleanup safety guards, and CSHARP_MVVM_TEMPLATES stay valid and version-synced to v2.23.4', () => {
+  it('TS-20: PRESET_PROFILES, cleanup safety guards, and 5-tab v2.27.4 navigation stay consistent', () => {
     assert.equal(PRESET_PROFILES.length, 5);
     for (const preset of PRESET_PROFILES) {
       assert.ok(preset.id && preset.name && preset.description);
@@ -312,18 +312,7 @@ describe('Phase 2 — Expanded Security, Edge, Self-Update & Dual Parity Tests (
     assert.equal(isDangerousCleanupPath('D:\\Backup_Storage\\Logs'), false);
     assert.equal(escapePowerShellSingleQuoted("D:\\It's\r\nLogs"), "D:\\It''s Logs");
 
-    const xamlTpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'mainwindow_xaml');
-    const csprojTpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'csproj');
-    const issTpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'installer_iss');
-    const batTpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'build_bat');
-    const ps1Tpl = CSHARP_MVVM_TEMPLATES.find((t) => t.id === 'build_ps1');
-
-    assert.ok(xamlTpl?.code.includes('v2.23.4'));
-    assert.ok(csprojTpl?.code.includes('<Version>2.23.4</Version>'));
-    assert.ok(issTpl?.code.includes('#define MyAppVersion "v2.23.4"'));
-    assert.ok(batTpl?.code.includes('set "VERSION=v2.23.4"'));
-    assert.ok(ps1Tpl?.code.includes('$Version = "v2.23.4"'));
-    assert.ok(!batTpl?.code.includes('ahbivibelog.blogspot.com'));
-    assert.ok(!ps1Tpl?.code.includes('ahbivibelog.blogspot.com'));
+    const koNavKeys = Object.keys(I18N_MESSAGES.ko).filter((k) => k.startsWith('nav.') && !k.startsWith('nav.easy') && k !== 'nav.theme' && k !== 'nav.lang_label');
+    assert.deepEqual(koNavKeys, ['nav.designer', 'nav.runner', 'nav.scheduler', 'nav.cleanup', 'nav.help_license']);
   });
 });

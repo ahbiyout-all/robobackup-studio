@@ -70,7 +70,7 @@ describe('v2.21.0 Multi-Profile Manager, Sequential Queue & i18n (TS-23 ~ TS-30)
     assert.deepEqual(moveProfileOrder(items, 2, -1), ['A', 'C', 'B']);
   });
 
-  it('TS-25: exportProfilesToJson strips plaintext NAS passwords and stamps v2.23.4 metadata', () => {
+  it('TS-25: exportProfilesToJson strips plaintext NAS passwords and stamps v2.27.4 metadata', () => {
     const nasJob = makeProfile({
       id: 'nas-1',
       name: 'NAS Nightly',

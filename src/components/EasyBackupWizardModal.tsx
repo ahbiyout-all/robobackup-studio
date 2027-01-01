@@ -35,6 +35,7 @@ import { BackupJob, NasCredentialItem, RobocopyFlags } from '../types';
 import {
   DEFAULT_FLAGS,
   buildRobocopyCommand,
+  escapeBatchCommandLine,
   escapeBatchEcho,
   isUncPath,
   extractUncServer,
@@ -466,11 +467,13 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
     if (isNasMode && activeUncPath) {
       const shareRoot = detectedShare || activeUncPath;
       const user = nasUsername.trim() || 'admin';
+      const escapedShareRoot = escapeBatchCommandLine(shareRoot);
+      const escapedUser = escapeBatchCommandLine(user);
       nasPreambleLines.push(`echo [NAS 사전 연결] 공유 폴더 세션 확인 중: ${escapeBatchEcho(shareRoot)}`);
       if (nasAuthMode === 'net_use') {
-        nasPreambleLines.push(`net use "${shareRoot}" * /user:"${user}" /persistent:no`);
+        nasPreambleLines.push(`net use "${escapedShareRoot}" * /user:"${escapedUser}" /persistent:no`);
       } else {
-        nasPreambleLines.push(`dir "${shareRoot}" >nul 2>&1 || net use "${shareRoot}" * /user:"${user}" /persistent:no`);
+        nasPreambleLines.push(`dir "${escapedShareRoot}" >nul 2>&1 || net use "${escapedShareRoot}" * /user:"${escapedUser}" /persistent:no`);
       }
       nasPreambleLines.push('if %errorlevel% neq 0 (');
       nasPreambleLines.push('  echo [ERROR] NAS 공유 폴더 인증 또는 연결에 실패했습니다. 계정과 네트워크를 확인하세요.');
@@ -491,7 +494,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       'echo ====================================================',
       '',
       ...nasPreambleLines,
-      fullCmd,
+      escapeBatchCommandLine(fullCmd),
       'set RC_EXIT=%ERRORLEVEL%',
       '',
       'echo.',
@@ -1168,17 +1171,17 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           {currentStep === 4 && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
-                <h4 className="text-base font-bold text-white">안심 사전 시뮬레이션 점검</h4>
+                <h4 className="text-base font-bold text-white">안심 사전 시뮬레이션 점검 (웹 레이아웃 미리보기)</h4>
                 <p className="text-xs text-slate-400 mt-1">
-                  실제 파일 쓰기나 삭제 없이, 무엇이 어떻게 복사될지 가상으로 3초 만에 검증합니다.
+                  브라우저 프리뷰에서는 화면 구성 확인용 샘플 수치를 표시합니다. 실제 <code className="text-slate-300">robocopy.exe /L</code> 검증은 Windows WPF 앱(.exe)에서 실행됩니다.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-4">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-semibold text-slate-200">가상 시뮬레이션 검증 (/L 모드)</div>
-                    <div className="text-xs text-slate-400">실제 데이터에는 아무런 영향도 주지 않으므로 안심하고 테스트하세요.</div>
+                    <div className="text-xs font-semibold text-slate-200">샘플 미리보기 검증 (/L UI 데모)</div>
+                    <div className="text-xs text-slate-400">실제 파일 접근·복사·삭제 없이 결과 카드 레이아웃만 미리 확인합니다.</div>
                   </div>
                   <button
                     type="button"
@@ -1187,17 +1190,17 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center space-x-2 transition-all shadow-md shadow-blue-600/20 disabled:opacity-50"
                   >
                     <Play className={`w-3.5 h-3.5 fill-current ${isSimulating ? 'animate-spin' : ''}`} />
-                    <span>{isSimulating ? '검증 분석 중...' : '🔍 3초 안심 사전점검 실행'}</span>
+                    <span>{isSimulating ? '미리보기 계산 중...' : '🔍 샘플 미리보기 실행'}</span>
                   </button>
                 </div>
 
                 {/* Simulation Result Box */}
                 {simulationDone ? (
                   <div className="space-y-3 pt-2">
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
                       <div>
-                        <strong>사전 안전 점검 통과!</strong> 대상 위치 접근 및 파일 검사가 아무런 오류 없이 완료되었습니다.
+                        <strong>레이아웃 미리보기 샘플입니다.</strong> 아래 수치는 웹 데모용 가상 값이며, 실제 대상 경로 점검은 Windows WPF 데스크탑 앱(.exe)에서 진행됩니다.
                       </div>
                     </div>
 

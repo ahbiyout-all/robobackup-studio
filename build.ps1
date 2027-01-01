@@ -11,7 +11,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\PATCH_NOTES.md"
-$Version = "v2.23.3"
+$Version = "v2.28.0"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile
@@ -38,7 +38,7 @@ if (Test-Path "publish\$AppName.exe") {
 }
 
 # 2. Compile Unpacked App
-Write-Host "`n[*] [2/2] Compiling Unpacked App for Installer & SCM Service..." -ForegroundColor Green
+Write-Host "`n[*] [2/2] Compiling Unpacked App for Windows Installer..." -ForegroundColor Green
 dotnet publish RoboBackupStudio.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=false -o "./publish/app" | Out-Null
 
 if (Test-Path "publish\app\$AppName.exe") {
