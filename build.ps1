@@ -11,7 +11,7 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\PATCH_NOTES.md"
-$Version = "v2.28.0"
+$Version = "v2.28.1"
 
 if (Test-Path $PatchFile) {
     $lines = Get-Content $PatchFile

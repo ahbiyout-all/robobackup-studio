@@ -139,7 +139,7 @@ test('TS-47: computeRetentionSignature invalidates on change and CSV/JSON export
     decisions: Array<{ name: string }>;
   };
   assert.equal(parsed.schema, 'robobackup-retention-report');
-  assert.equal(parsed.version, 'v2.28.0');
+  assert.equal(parsed.version, 'v2.28.1');
   assert.equal(parsed.summary.totalSnapshots, 2);
   assert.equal(parsed.summary.keepCount, 2);
 });
@@ -397,5 +397,5 @@ test('TS-55: Combined maxAgeDays -> maxSnapshots -> maxTotalSizeMb precedence pr
 
   // When search matches nothing, filterRetentionDecisions safely returns []
   assert.equal(filterRetentionDecisions(plan.decisions, 'prune', 'no-such-snapshot').length, 0);
-  assert.equal(JSON.parse(exportRetentionReportToJson(plan)).version, 'v2.28.0');
+  assert.equal(JSON.parse(exportRetentionReportToJson(plan)).version, 'v2.28.1');
 });

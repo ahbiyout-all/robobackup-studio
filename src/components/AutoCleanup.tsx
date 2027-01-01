@@ -776,7 +776,7 @@ ${triggersXml}
               <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
                 <span>타임머신 통합 허브 · 운영/자동 복구 · 파일 자동정리</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono">
-                  v2.28.0
+                  v2.28.1
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
@@ -825,7 +825,7 @@ ${triggersXml}
         onChange={handleSnapshotRepoSelect}
       />
 
-      {/* Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.28.0) */}
+      {/* Dedicated Time Machine Retention Policy Configuration Sub-Panel (v2.28.1) */}
       <RetentionPolicySubPanel
         language={language}
         repoPath={retentionRepoPath}
@@ -839,7 +839,7 @@ ${triggersXml}
         onResetDefaults={handleResetRetentionDefaults}
       />
 
-      {/* Operations & Auto-Recovery Hub (v2.28.0, synced with GlobalAutomationPolicy) */}
+      {/* Operations & Auto-Recovery Hub (v2.28.1, synced with GlobalAutomationPolicy) */}
       <OperationsHubPanel
         currentJob={currentJob}
         language={language}
@@ -847,7 +847,7 @@ ${triggersXml}
         onGlobalPolicyChange={handleGlobalPolicyChange}
       />
 
-      {/* Collapsible Legacy PowerShell File Cleanup & Cleanup Scheduler (v2.28.0) */}
+      {/* Collapsible Legacy PowerShell File Cleanup & Cleanup Scheduler (v2.28.1) */}
       <details className="rounded-2xl border border-slate-700/80 bg-slate-900/70 p-4 group">
         <summary className="cursor-pointer select-none list-none flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.28.0 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.28.1 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.0 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.1 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -156,7 +156,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <!-- KO / EN Language Switcher (v2.28.0) -->
+                    <!-- KO / EN Language Switcher (v2.28.1) -->
                     <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="4,3" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Command="{Binding ChangeLanguageCommand}" CommandParameter="ko" Content="KO" Height="25" Padding="7,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="한국어 UI">
@@ -192,7 +192,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- [v2.28.0] Progressive Disclosure UI Mode Switcher [간편 / 전문가] -->
+                    <!-- [v2.28.1] Progressive Disclosure UI Mode Switcher [간편 / 전문가] -->
                     <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="4,3" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}" ToolTip="간편 모드는 핵심 백업 설정만 깔끔하게 표시하고, 전문가 모드는 세부 플래그·CLI 빌더·고급 진단표를 표시합니다.">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Command="{Binding SetUiModeCommand}" CommandParameter="simple" Content="간편" Height="25" Padding="8,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="핵심 설정 중심 간편 모드">
@@ -315,7 +315,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,16,0,0">
 
-                        <!-- [v2.28.0] Simple Mode Notice Banner -->
+                        <!-- [v2.28.1] Simple Mode Notice Banner -->
                         <Border Visibility="{Binding IsSimpleMode, Converter={StaticResource BooleanToVisibilityConverter}}"
                                 Background="#0b241d" CornerRadius="10" Padding="12,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#10b981">
                             <DockPanel>
@@ -327,7 +327,7 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- Integrated Multi-Profile Manager & Sequential Queue Bar (v2.28.0) -->
+                        <!-- Integrated Multi-Profile Manager & Sequential Queue Bar (v2.28.1) -->
                         <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
@@ -367,7 +367,7 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- External Webhook Alert Expander (Memory-Only, v2.28.0) -->
+                        <!-- External Webhook Alert Expander (Memory-Only, v2.28.1) -->
                         <Border Background="{Binding ThemeCardBackground}" CornerRadius="12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#b45309">
                             <Expander IsExpanded="False" Background="Transparent" Foreground="{Binding ThemeCardHeaderForeground}" Padding="12,8" BorderThickness="0">
                                 <Expander.Header>
@@ -708,7 +708,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- Secure Windows Credential Manager (cmdkey /add) Wrapper Preview (v2.28.0) -->
+                                    <!-- Secure Windows Credential Manager (cmdkey /add) Wrapper Preview (v2.28.1) -->
                                     <Border Background="#0b1120" CornerRadius="8" Padding="12" Margin="0,4,0,8" BorderThickness="1" BorderBrush="#4f46e5">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,8">
@@ -742,7 +742,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- Automated Network Share Path Validation Testing (v2.28.0) -->
+                                    <!-- Automated Network Share Path Validation Testing (v2.28.1) -->
                                     <Border Background="#0b1120" CornerRadius="8" Padding="12" Margin="0,4,0,8" BorderThickness="1" BorderBrush="#0284c7">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,8">
@@ -1102,7 +1102,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <!-- Sequential Queue Monitor & Summary Report Card (v2.28.0) -->
+                        <!-- Sequential Queue Monitor & Summary Report Card (v2.28.1) -->
                         <Border Grid.Row="0" Visibility="{Binding HasQueueSummary, Converter={StaticResource BooleanToVisibilityConverter}}" Background="{Binding ThemeCardBackground}" CornerRadius="12" Padding="14,10" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#10b981">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
@@ -1133,7 +1133,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Unified Time Machine Shortcut Banner (v2.28.0: Single Source of Truth in Tab 4) -->
+                        <!-- Unified Time Machine Shortcut Banner (v2.28.1: Single Source of Truth in Tab 4) -->
                         <Border Grid.Row="1" Background="{Binding ThemeCardBackground}" CornerRadius="10" Padding="12,8" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#6d28d9">
                             <DockPanel LastChildFill="True">
                                 <Button DockPanel.Dock="Right" Command="{Binding JumpToTimeMachineTabCommand}" Content="🕰️ 타임머신 허브 열기 →" Background="#6d28d9" Foreground="White" Padding="10,4" FontSize="11" FontWeight="Bold" BorderThickness="0" Cursor="Hand"/>
@@ -1271,7 +1271,7 @@
                                     </StackPanel>
                                 </DockPanel>
 
-                                <!-- [v2.28.0] Row 1 Container: Post-Backup Integrity Summary & Alert Card + Final Stats Dashboard -->
+                                <!-- [v2.28.1] Row 1 Container: Post-Backup Integrity Summary & Alert Card + Final Stats Dashboard -->
                                 <StackPanel Grid.Row="1">
                                     <Border Visibility="{Binding IsIntegritySummaryVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                                             Background="{Binding IntegritySummaryToneBackground, FallbackValue='#062b22'}"
@@ -1561,7 +1561,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Border Background="#1e293b" CornerRadius="12" Padding="24" Margin="0,16,0,0" BorderThickness="1" BorderBrush="#334155">
                         <StackPanel MaxWidth="850">
-                            <!-- Auto VSS Pre-flight & Cleanup Integration (Active in v2.28.0; dead Windows Service/Firewall cards removed) -->
+                            <!-- Auto VSS Pre-flight & Cleanup Integration (Active in v2.28.1; dead Windows Service/Firewall cards removed) -->
                             <Border Background="#0f172a" CornerRadius="12" Padding="16" Margin="0,0,0,20" BorderThickness="1.5" BorderBrush="#3b82f6">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -1722,7 +1722,7 @@
                                 <StackPanel>
                                     <TextBlock Text="🚀 3단계: 작업 스케줄러 등록 &amp; 실행 테스트" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,12"/>
 
-                                    <!-- Execution Engine Mode Strip (v2.28.0: Headless CLI default with .bat fallback) -->
+                                    <!-- Execution Engine Mode Strip (v2.28.1: Headless CLI default with .bat fallback) -->
                                     <Border Background="#020617" CornerRadius="8" Padding="12,10" Margin="0,0,0,10" BorderThickness="1" BorderBrush="#0284c7">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding SchedulerActionModeLabel}" Foreground="#7dd3fc" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
@@ -1855,7 +1855,7 @@
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <TextBlock Text="⌨️ 헤드리스 CLI 무인 백업 명령 빌더 (Headless CLI)" Foreground="#ffffff" FontSize="14" FontWeight="Bold"/>
                                                     <Border Background="#0284c7" CornerRadius="8" Padding="6,2" Margin="8,0,0,0">
-                                                        <TextBlock Text="v2.28.0" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -1888,7 +1888,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 4: 타임머신 통합 허브 · 운영/자동 복구 · 오래된 파일 자동정리 (v2.28.0) -->
+            <!-- TAB 4: 타임머신 통합 허브 · 운영/자동 복구 · 오래된 파일 자동정리 (v2.28.1) -->
             <TabItem Header="🕰️ 타임머신 &amp; 자동정리">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,16,0,0" MaxWidth="900">
@@ -1899,7 +1899,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <TextBlock Text="🕰️ 타임머신 통합 허브 · 운영/자동 복구 · 파일 자동정리" Foreground="#ffffff" FontSize="16" FontWeight="Bold"/>
                                     <Border Background="#0284c7" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="v2.28.0" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="스냅샷 생성·공유 전역 GFS 보존 정책, 백업 완료 후 자동 SHA-256 검증·제한 재시도·이력 원장을 상단에 통합하고, 기존 PowerShell 파일 자동정리 도구는 하단 접이식 섹션에 정돈했습니다." Foreground="#94a3b8" FontSize="12" TextWrapping="Wrap"/>
@@ -1941,7 +1941,7 @@
                                     <TextBox Text="{Binding SnapshotRepositoryPath, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#7dd3fc" FontFamily="Consolas" Padding="8,7" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
                                 </StackPanel>
 
-                                <!-- Canonical Time Machine Snapshot Browser, Restore Wizard & A⇄B Compare (v2.28.0) -->
+                                <!-- Canonical Time Machine Snapshot Browser, Restore Wizard & A⇄B Compare (v2.28.1) -->
                                 <Border Background="#0f172a" CornerRadius="10" Padding="10,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#6d28d9">
                                     <Expander IsExpanded="False" Background="Transparent" Foreground="#f8fafc" BorderThickness="0">
                                         <Expander.Header>
@@ -2133,13 +2133,13 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- SECTION 2: 운영 안정화 & 자동 복구 허브 (v2.28.0) -->
+                        <!-- SECTION 2: 운영 안정화 & 자동 복구 허브 (v2.28.1) -->
                         <Border Background="#1e293b" CornerRadius="12" Padding="20" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#06b6d4">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <TextBlock Text="🛠️ 운영 안정화 &amp; 자동 복구 허브 (전역 정책 · 용량/로그 · SHA-256 · 이력)" Foreground="#ffffff" FontSize="14" FontWeight="Bold"/>
                                     <Border Background="#0891b2" CornerRadius="8" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="v2.28.0" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                     </Border>
                                 </StackPanel>
 
@@ -2487,7 +2487,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 5대 활성 코어 엔진 아키텍처 &amp; 세부 동작 원리" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.28.0 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.28.1 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2645,7 +2645,7 @@
                     <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.0 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.1 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
 
         <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
@@ -2711,7 +2711,7 @@
             </Border>
         </Grid>
 
-        <!-- Time Machine Snapshot Retention Policy Dry-Run Preview Modal Overlay (v2.28.0) -->
+        <!-- Time Machine Snapshot Retention Policy Dry-Run Preview Modal Overlay (v2.28.1) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsRetentionPreviewModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
             <Border Background="#0f172a" BorderBrush="#f59e0b" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="820" MaxHeight="700">
                 <Grid>
@@ -3293,7 +3293,7 @@
             </Border>
         </Grid>
 
-        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.28.0) -->
+        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.28.1) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
             <Border Background="#0f172a" BorderBrush="#0284c7" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="710" MaxHeight="690">
                 <Grid>
@@ -3332,7 +3332,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersionLabel, Mode=OneWay, FallbackValue='v2.28.0'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersionLabel, Mode=OneWay, FallbackValue='v2.28.1'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -3341,7 +3341,7 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.28.0'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.28.1'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>

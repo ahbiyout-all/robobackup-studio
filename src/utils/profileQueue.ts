@@ -3,7 +3,7 @@ import { DEFAULT_FLAGS } from './robocopy';
 
 export const PROFILES_STORAGE_KEY = 'robobackup_profiles_v1';
 export const PROFILE_EXPORT_SCHEMA_VERSION = 1;
-export const PROFILE_EXPORT_APP_VERSION = 'v2.28.0';
+export const PROFILE_EXPORT_APP_VERSION = 'v2.28.1';
 
 export type QueueItemStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped';
 

@@ -293,7 +293,7 @@ namespace RoboBackupStudio.Core
             return result;
         }
 
-        internal static string NormalizeDirectoryPath(string path)
+        public static string NormalizeDirectoryPath(string path)
         {
             string full = Path.GetFullPath(path);
             string root = Path.GetPathRoot(full) ?? string.Empty;
@@ -311,7 +311,7 @@ namespace RoboBackupStudio.Core
                    pat.StartsWith("//", StringComparison.Ordinal);
         }
 
-        internal static bool IsExcludedDirectory(string fullDirPath, string dirName, string relativePath, List<string> patterns)
+        public static bool IsExcludedDirectory(string fullDirPath, string dirName, string relativePath, List<string> patterns)
         {
             if (string.IsNullOrWhiteSpace(dirName)) return false;
             string normRel = (relativePath ?? string.Empty).Replace('/', '\\').Trim('\\');
@@ -369,7 +369,7 @@ namespace RoboBackupStudio.Core
             return false;
         }
 
-        internal static bool IsExcludedFile(string fullFilePath, string name, string relativePath, List<string> patterns)
+        public static bool IsExcludedFile(string fullFilePath, string name, string relativePath, List<string> patterns)
         {
             if (string.IsNullOrWhiteSpace(name)) return false;
             string normRel = (relativePath ?? string.Empty).Replace('/', '\\').Trim('\\');

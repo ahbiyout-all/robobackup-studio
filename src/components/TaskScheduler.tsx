@@ -1282,7 +1282,7 @@ exit /b %RC_EXIT%
                     <div>로그온 모드: 사용자 로그온 여부와 관계없이 실행 (대화형 비활성)</div>
                     <div>마지막 실행 시간: {selectedTask.lastRunTime}</div>
                     <div>마지막 결과: {selectedTask.lastResult}</div>
-                    <div>작성자: RoboBackup Studio (v2.28.0)</div>
+                    <div>작성자: RoboBackup Studio (v2.28.1)</div>
                     <div>작업 실행: cmd.exe /c "C:\ProgramData\RoboBackupStudio\tasks\{selectedTask.taskName}_runner.bat"</div>
                     <div>예약 유형: {selectedTask.frequency.toUpperCase()} ({selectedTask.timeInfo})</div>
                   </div>

@@ -705,7 +705,7 @@ namespace RoboBackupStudio.ViewModels
 
                 string content = format == "csv"
                     ? RoboSnapshotRetentionService.ExportReportToCsv(_lastRetentionPreview)
-                    : RoboSnapshotRetentionService.ExportReportToJson(_lastRetentionPreview, "v2.28.0");
+                    : RoboSnapshotRetentionService.ExportReportToJson(_lastRetentionPreview, "v2.28.1");
                 var encoding = format == "csv"
                     ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)
                     : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

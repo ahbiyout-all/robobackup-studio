@@ -196,14 +196,16 @@ namespace RoboBackupStudio.Core
         private static int ExecuteSingleProfile(BackupProfileItem profile, HeadlessCliOptions opts)
         {
             var sw = Stopwatch.StartNew();
-            string effectiveTarget = profile.TargetPath;
+            string sourcePath = profile.SourcePath ?? string.Empty;
+            string targetPath = profile.TargetPath ?? string.Empty;
+            string effectiveTarget = targetPath;
             string snapshotPath = string.Empty;
 
             // Load shared global policy once per profile execution (v2.27.4)
             var globalPolicy = GlobalAutomationPolicyService.Load();
 
             // 0. Cross-process exclusive run lock (prevents overlapping GUI/CLI/Scheduler runs)
-            var lockRes = BackupRunLock.TryAcquire(profile.TargetPath, profile.Name, triggerSource: "cli", profileId: profile.Id);
+            var lockRes = BackupRunLock.TryAcquire(targetPath, profile.Name, triggerSource: "cli", profileId: profile.Id);
             if (!lockRes.Acquired)
             {
                 string lockMsg = $"동시 실행 충돌 차단: {lockRes.ExistingHolderSummary}";
@@ -212,8 +214,8 @@ namespace RoboBackupStudio.Core
                 {
                     TriggerSource = "cli",
                     ProfileName = profile.Name,
-                    SourcePath = profile.SourcePath,
-                    TargetPath = profile.TargetPath,
+                    SourcePath = sourcePath,
+                    TargetPath = targetPath,
                     IsDryRun = opts.DryRun,
                     ExitCode = 17,
                     Success = false,
@@ -228,7 +230,7 @@ namespace RoboBackupStudio.Core
             var deserializedForSafety = RobocopyCommandBuilder.DeserializeOptions(profile.RobocopyOptionsJson);
             bool customHasMirrorOrPurge = RobocopyCommandBuilder.ContainsMirrorOrPurgeFlag(profile.CustomFlags);
             bool effectiveIsMirror = (deserializedForSafety?.IsMir ?? profile.IsMirror) || customHasMirrorOrPurge;
-            var pathValidation = BackupSafetyValidator.ValidatePaths(profile.SourcePath, profile.TargetPath, effectiveIsMirror);
+            var pathValidation = BackupSafetyValidator.ValidatePaths(sourcePath, targetPath, effectiveIsMirror);
             if (!pathValidation.IsValid)
             {
                 string safetyMsg = $"백업 안전 검증 차단: {pathValidation.GetSummaryMessage()}";
@@ -237,8 +239,8 @@ namespace RoboBackupStudio.Core
                 {
                     TriggerSource = "cli",
                     ProfileName = profile.Name,
-                    SourcePath = profile.SourcePath,
-                    TargetPath = profile.TargetPath,
+                    SourcePath = sourcePath,
+                    TargetPath = targetPath,
                     IsDryRun = opts.DryRun,
                     ExitCode = 16,
                     Success = false,
@@ -253,9 +255,9 @@ namespace RoboBackupStudio.Core
                 profile.NasAuth != null &&
                 (!string.IsNullOrWhiteSpace(profile.NasAuth.Server) || !string.IsNullOrWhiteSpace(profile.NasAuth.Username)))
             {
-                string? uncTarget = (profile.TargetPath ?? string.Empty).StartsWith(@"\\", StringComparison.Ordinal)
-                    ? profile.TargetPath
-                    : ((profile.SourcePath ?? string.Empty).StartsWith(@"\\", StringComparison.Ordinal) ? profile.SourcePath : null);
+                string? uncTarget = (targetPath ?? string.Empty).StartsWith(@"\\", StringComparison.Ordinal)
+                    ? targetPath
+                    : ((sourcePath ?? string.Empty).StartsWith(@"\\", StringComparison.Ordinal) ? sourcePath : null);
                 if (!string.IsNullOrWhiteSpace(uncTarget))
                 {
                     string shareRoot = string.Empty;
@@ -269,8 +271,8 @@ namespace RoboBackupStudio.Core
                         {
                             TriggerSource = "cli",
                             ProfileName = profile.Name,
-                            SourcePath = profile.SourcePath,
-                            TargetPath = profile.TargetPath,
+                            SourcePath = sourcePath,
+                            TargetPath = targetPath,
                             IsDryRun = false,
                             ExitCode = 16,
                             Success = false,
@@ -283,7 +285,7 @@ namespace RoboBackupStudio.Core
             }
 
             // 1. Pre-flight disk space check
-            var disk = DiskSpaceAndLogService.CheckDestinationFreeSpace(profile.TargetPath, 0, 512);
+            var disk = DiskSpaceAndLogService.CheckDestinationFreeSpace(targetPath, 0, 512);
             if (!disk.CanProceed && !opts.DryRun)
             {
                 App.LogAppEvent($"[CLI:{profile.Name}] {disk.Message}");
@@ -291,8 +293,8 @@ namespace RoboBackupStudio.Core
                 {
                     TriggerSource = "cli",
                     ProfileName = profile.Name,
-                    SourcePath = profile.SourcePath,
-                    TargetPath = profile.TargetPath,
+                    SourcePath = sourcePath,
+                    TargetPath = targetPath,
                     IsDryRun = opts.DryRun,
                     ExitCode = 16,
                     Success = false,
@@ -306,7 +308,7 @@ namespace RoboBackupStudio.Core
             var deserialized = RobocopyCommandBuilder.DeserializeOptions(profile.RobocopyOptionsJson);
             var baseOptions = deserialized ?? new RobocopyCommandBuilder.RobocopyCommandOptions
             {
-                SourcePath = profile.SourcePath,
+                SourcePath = sourcePath,
                 DestinationPath = effectiveTarget,
                 IsMir = profile.IsMirror,
                 IsE = !profile.IsMirror && profile.IsSubdirsWithEmpty,
@@ -331,7 +333,7 @@ namespace RoboBackupStudio.Core
             // 1c. [v2.27.10] /MIR or CustomFlags /MIR|/PURGE Mass-Delete / Ransomware pre-flight guard (fail-closed + 10m timeout)
             if ((baseOptions.IsMir || customHasMirrorOrPurge) && !opts.DryRun && !opts.CreateSnapshot && globalPolicy.EnableMassDeleteGuard)
             {
-                var preCheckOpts = CloneOptionsWithPathsAndListOnly(baseOptions, profile.SourcePath, profile.TargetPath, isListOnly: true, forceMirror: customHasMirrorOrPurge);
+                var preCheckOpts = CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath, targetPath, isListOnly: true, forceMirror: customHasMirrorOrPurge);
                 var preDry = BackupSafetyValidator.RunDryRunAsync(preCheckOpts, timeoutMs: 10 * 60 * 1000).GetAwaiter().GetResult();
                 if (!preDry.Succeeded)
                 {
@@ -343,8 +345,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = profile.SourcePath,
-                        TargetPath = profile.TargetPath,
+                        SourcePath = sourcePath,
+                        TargetPath = targetPath,
                         IsDryRun = false,
                         ExitCode = 16,
                         Success = false,
@@ -369,8 +371,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = profile.SourcePath,
-                        TargetPath = profile.TargetPath,
+                        SourcePath = sourcePath,
+                        TargetPath = targetPath,
                         IsDryRun = false,
                         ExitCode = 18,
                         Success = false,
@@ -385,9 +387,9 @@ namespace RoboBackupStudio.Core
             if (opts.CreateSnapshot && !opts.DryRun)
             {
                 var snap = RoboTimeMachineSnapshotCreator.CreateSnapshotFolder(
-                    profile.TargetPath,
+                    targetPath,
                     enableHardlinkIncremental: true,
-                    sourcePathForUnchangedCheck: profile.SourcePath,
+                    sourcePathForUnchangedCheck: sourcePath,
                     excludedFiles: effectiveExcludedFiles,
                     excludedDirs: effectiveExcludedDirs);
                 if (!snap.Success)
@@ -397,8 +399,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = profile.SourcePath,
-                        TargetPath = profile.TargetPath,
+                        SourcePath = sourcePath,
+                        TargetPath = targetPath,
                         IsDryRun = false,
                         ExitCode = 16,
                         Success = false,
@@ -421,7 +423,7 @@ namespace RoboBackupStudio.Core
             if (string.IsNullOrEmpty(safeProfileToken)) safeProfileToken = "job";
             string logFile = Path.Combine(logDir, $"RoboBackup_Log_{DateTime.Now:yyyyMMdd_HHmmss}_{safeProfileToken}.txt");
 
-            var options = CloneOptionsWithPathsAndListOnly(baseOptions, profile.SourcePath, effectiveTarget, isListOnly: opts.DryRun);
+            var options = CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath, effectiveTarget, isListOnly: opts.DryRun);
 
             string args = $"{RobocopyCommandBuilder.BuildArguments(options)} /LOG+:{RobocopyCommandBuilder.FormatRobocopyPath(logFile)}";
 
@@ -499,7 +501,7 @@ namespace RoboBackupStudio.Core
             if (shouldVerify && exitCode >= 0 && exitCode <= 7)
             {
                 var verify = BackupIntegrityService.VerifyBackupIntegrity(
-                    profile.SourcePath,
+                    sourcePath,
                     effectiveTarget,
                     maxSampleFiles: globalPolicy.VerifySampleCount,
                     excludedFiles: effectiveExcludedFiles,
@@ -518,7 +520,7 @@ namespace RoboBackupStudio.Core
             if (!opts.DryRun && globalPolicy.AutoRetryFailedFilesAfterBackup && globalPolicy.MaxAutoRetryRounds > 0 && failedCandidates.Count > 0)
             {
                 var retryRes = FailedFileRetryService.ExecuteBoundedRetry(
-                    profile.SourcePath,
+                    sourcePath,
                     effectiveTarget,
                     failedCandidates,
                     maxRounds: globalPolicy.MaxAutoRetryRounds,
@@ -561,7 +563,7 @@ namespace RoboBackupStudio.Core
                 else if (exitCode >= 0 && exitCode <= 7)
                 {
                     var policy = globalPolicy.ToRetentionPolicyConfig();
-                    var plan = RoboSnapshotRetentionService.PreviewRepositoryRetentionAsync(profile.TargetPath, policy).GetAwaiter().GetResult();
+                    var plan = RoboSnapshotRetentionService.PreviewRepositoryRetentionAsync(targetPath, policy).GetAwaiter().GetResult();
                     if (!plan.IsRepoValid && !string.IsNullOrWhiteSpace(plan.ValidationError))
                     {
                         App.LogAppEvent($"[CLI:{profile.Name}] [Prune Validation Error] {plan.ValidationError}");
@@ -598,7 +600,7 @@ namespace RoboBackupStudio.Core
             {
                 TriggerSource = "cli",
                 ProfileName = profile.Name,
-                SourcePath = profile.SourcePath,
+                SourcePath = sourcePath,
                 TargetPath = effectiveTarget,
                 SnapshotPath = snapshotPath,
                 IsDryRun = opts.DryRun,

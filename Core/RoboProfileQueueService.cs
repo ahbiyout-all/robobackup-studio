@@ -73,7 +73,7 @@ namespace RoboBackupStudio.Core
         public int SchemaVersion { get; set; } = 1;
 
         [JsonPropertyName("appVersion")]
-        public string AppVersion { get; set; } = "v2.28.0";
+        public string AppVersion { get; set; } = "v2.28.1";
 
         [JsonPropertyName("exportedAt")]
         public string ExportedAt { get; set; } = DateTime.UtcNow.ToString("O");
@@ -216,7 +216,7 @@ namespace RoboBackupStudio.Core
             return true;
         }
 
-        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.28.0")
+        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.28.1")
         {
             var sanitized = (profiles ?? Array.Empty<BackupProfileItem>())
                 .Select((p, idx) =>
@@ -230,7 +230,7 @@ namespace RoboBackupStudio.Core
             var envelope = new ProfileExportEnvelope
             {
                 SchemaVersion = 1,
-                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.28.0" : appVersion.Trim(),
+                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.28.1" : appVersion.Trim(),
                 ExportedAt = DateTime.UtcNow.ToString("O"),
                 Profiles = sanitized
             };

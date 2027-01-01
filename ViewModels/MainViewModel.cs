@@ -24,7 +24,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.28.0 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
+    /// RoboBackup Studio MainViewModel (v2.28.1 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public partial class MainViewModel : ViewModelBase
@@ -1849,7 +1849,7 @@ namespace RoboBackupStudio.ViewModels
             set { _autoSaveStatusText = value; OnPropertyChanged(); }
         }
 
-        #region Dynamic Application Version (v2.28.0)
+        #region Dynamic Application Version (v2.28.1)
 
         private static string ResolveAppVersion()
         {
@@ -1870,7 +1870,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.28.0";
+            return "v2.28.1";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -6496,13 +6496,13 @@ namespace RoboBackupStudio.ViewModels
             });
         }
 
-        internal static string BuildCleanupSchtasksAction(string scriptFilePath)
+        public static string BuildCleanupSchtasksAction(string scriptFilePath)
         {
             string cleanPath = (scriptFilePath ?? string.Empty).Trim().Replace("\"", "").Replace("\r", "").Replace("\n", "");
             return $"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{cleanPath}\"";
         }
 
-        internal static string BuildCleanupPowerShellScript(
+        public static string BuildCleanupPowerShellScript(
             string folderPath,
             string cleanupType,
             int cleanupDays,
@@ -6604,7 +6604,7 @@ namespace RoboBackupStudio.ViewModels
             return sb.ToString();
         }
 
-        internal static bool IsSchtasksRegistrationConfirmed(int schtasksExitCode, string? verifiedDetails)
+        public static bool IsSchtasksRegistrationConfirmed(int schtasksExitCode, string? verifiedDetails)
         {
             return schtasksExitCode == 0 && !string.IsNullOrWhiteSpace(verifiedDetails);
         }
@@ -6716,7 +6716,7 @@ namespace RoboBackupStudio.ViewModels
         }
 
         // Auto Cleanup Core Logic (기간별/용량별 오래된 파일 자동정리)
-        internal static List<FileInfo> EnumerateFilesSafely(string rootPath, bool includeSubdirs, out int skippedDirectories)
+        public static List<FileInfo> EnumerateFilesSafely(string rootPath, bool includeSubdirs, out int skippedDirectories)
         {
             var collected = new List<FileInfo>();
             skippedDirectories = 0;

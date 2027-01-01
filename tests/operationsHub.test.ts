@@ -546,11 +546,11 @@ test('TS-77: buildCleanupTaskTriggersXml generates schedule-matched Task Schedul
   );
 });
 
-test('TS-78: v2.28.0 metadata constants remain consistent across profileQueue and webhookNotifier', async () => {
+test('TS-78: v2.28.1 metadata constants remain consistent across profileQueue and webhookNotifier', async () => {
   const { PROFILE_EXPORT_APP_VERSION } = await import('../src/utils/profileQueue');
   const { buildWebhookPayload } = await import('../src/utils/webhookNotifier');
 
-  assert.equal(PROFILE_EXPORT_APP_VERSION, 'v2.28.0');
+  assert.equal(PROFILE_EXPORT_APP_VERSION, 'v2.28.1');
   const payload = buildWebhookPayload(
     {
       enabled: true,
@@ -567,7 +567,7 @@ test('TS-78: v2.28.0 metadata constants remain consistent across profileQueue an
       summaryText: 'OK',
     }
   ) as { version?: string };
-  assert.equal(payload.version, 'v2.28.0');
+  assert.equal(payload.version, 'v2.28.1');
 });
 
 test('TS-79: cleanup schtasks action stays under 261-char limit and logs deletions via Add-Content', async () => {
@@ -687,7 +687,7 @@ test('TS-81: no /XU switch emitted, Task Scheduler XML uses UTF-8 + -EncodedComm
   assert.equal(xamlSource.includes('/XU ('), false);
 });
 
-test('TS-82: v2.28.0 batch escaping, Mbps unit parity, NAS subpath preservation, CORS/content-length guards, and C# Core safety', () => {
+test('TS-82: v2.28.1 batch escaping, Mbps unit parity, NAS subpath preservation, CORS/content-length guards, and C# Core safety', () => {
   const wizardSource = readFileSync(resolve('src/components/EasyBackupWizardModal.tsx'), 'utf8');
   assert.equal(wizardSource.includes('escapeBatchCommandLine(fullCmd)'), true);
   assert.equal(wizardSource.includes('escapeBatchCommandLine(shareRoot)'), true);
@@ -725,7 +725,7 @@ test('TS-82: v2.28.0 batch escaping, Mbps unit parity, NAS subpath preservation,
   assert.equal(integrityCs.includes('RoboDirectoryCrawler.IsExcludedFile('), true);
 });
 
-test('TS-83: v2.28.0 SemVer +build/prerelease parity, .part cleanup, CustomFlags dry-run forwarding, cmdkey escaping, and RotateLogFiles guard', async () => {
+test('TS-83: v2.28.1 SemVer +build/prerelease parity, .part cleanup, CustomFlags dry-run forwarding, cmdkey escaping, and RotateLogFiles guard', async () => {
   const { compareVersions } = await import('../src/utils/selfUpdate');
   assert.equal(compareVersions('1.2.3+build.45', '1.2.3'), 0);
   assert.equal(compareVersions('1.2.3+build.1', '1.2.2'), 1);
@@ -768,7 +768,7 @@ test('TS-83: v2.28.0 SemVer +build/prerelease parity, .part cleanup, CustomFlags
   assert.equal(restoreCs.includes('static string CombineSubDir('), true);
 });
 
-test('TS-84: v2.28.0 Simple/Expert progressive disclosure, post-backup integrity summary/alert parity, and KO/EN i18n keys', async () => {
+test('TS-84: v2.28.1 Simple/Expert progressive disclosure, post-backup integrity summary/alert parity, and KO/EN i18n keys', async () => {
   const { buildPostBackupIntegritySummary, normalizeUiMode } = await import('../src/utils/integritySummary');
   const { I18N_MESSAGES } = await import('../src/utils/i18n');
 
@@ -831,7 +831,7 @@ test('TS-84: v2.28.0 Simple/Expert progressive disclosure, post-backup integrity
   assert.equal(failed.status, 'failed');
   assert.equal(failed.needsAttention, true);
 
-  // KO / EN parity for new v2.28.0 keys
+  // KO / EN parity for new v2.28.1 keys
   const newKeys = Object.keys(I18N_MESSAGES.ko).filter(
     (k) => k.startsWith('ui_mode.') || k.startsWith('integrity.')
   );

@@ -1,5 +1,20 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.28.1] - 2027-01-01
+### 🔧 GitHub Actions CI 오류(11건)·경고(10건) 전면 수정 및 `package-lock.json` 동기화
+1. **xUnit 테스트 가시성 오류 수정 (`Core/RoboDirectoryCrawler.cs`, `ViewModels/MainViewModel.cs`)**:
+   - `RoboDirectoryCrawler.NormalizeDirectoryPath`, `IsExcludedDirectory`, `IsExcludedFile` 및 `MainViewModel.IsSchtasksRegistrationConfirmed`, `BuildCleanupSchtasksAction`, `BuildCleanupPowerShellScript`, `EnumerateFilesSafely`를 `internal static`에서 `public static`으로 승격해 `RoboBackupStudio.Tests` 컴파일 오류를 해결했습니다.
+2. **중첩 열거형 한정자 누락 수정 (`tests/RoboBackupStudio.Tests/RestoreAndWebhookTests.cs`)**:
+   - `RobocopyBitFlags` 참조를 `RobocopyExitCodeAnalyzer.RobocopyBitFlags`로 정규화하여 3건의 `CS0103` 오류를 해결했습니다.
+3. **헤드리스 CLI null 허용 경고 10건 제거 (`Core/RoboHeadlessCliRunner.cs`)**:
+   - `ExecuteSingleProfile` 진입 시 `sourcePath = profile.SourcePath ?? string.Empty`, `targetPath = profile.TargetPath ?? string.Empty`로 정규화하고 메서드 내 모든 경로 참조를 일원화해 `CS8601`/`CS8604` 경고를 모두 제거했습니다.
+4. **웹 CI `npm ci` 실패 원인 해결 및 Node 22 통일 (`package-lock.json`, `.github/workflows/windows-ci.yml`)**:
+   - 누락된 전이 의존성(`d3-path@3.1.1`)이 포함된 `package-lock.json`을 재생성해 `npm ci --dry-run`이 통과하도록 수정하고, `windows-ci.yml`의 Node.js 버전을 `20`에서 `22`(LTS)로 상향 통일했습니다.
+5. **버전 메타데이터 일괄 동기화 (`v2.28.1`)**:
+   - 34개 버전 관리 파일(`.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, Core/ViewModel/XAML/React UI 및 테스트)과 `package-lock.json`을 `v2.28.1`으로 동기화했습니다.
+
+---
+
 ## 📌 [v2.28.0] - 2027-01-01
 ### ✨ 간편/전문가 단계적 노출(Progressive Disclosure) UX 개편 · 백업 후 무결성 검증 요약 및 경보 플로우 통합
 1. **전역 간편/전문가 모드 전환 (`GlobalAutomationPolicy.PreferExpertMode`, `MainWindow.xaml`, `src/components/Navbar.tsx`, `src/components/JobDesigner.tsx`)**:

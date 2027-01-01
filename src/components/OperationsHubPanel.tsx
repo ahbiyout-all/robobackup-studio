@@ -208,7 +208,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-cyan-400" />
             <h3 className="text-base font-bold text-white">
-              v2.28.0 운영 안정화 &amp; 자동 복구 허브 (WPF 듀얼 동기화)
+              v2.28.1 운영 안정화 &amp; 자동 복구 허브 (WPF 듀얼 동기화)
             </h3>
             <span className="rounded bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
               데스크탑 앱 100% 구현

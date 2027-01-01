@@ -538,7 +538,7 @@ namespace RoboBackupStudio.Core
             return sb.ToString();
         }
 
-        public static string ExportReportToJson(RetentionPlanSummary plan, string appVersion = "v2.28.0")
+        public static string ExportReportToJson(RetentionPlanSummary plan, string appVersion = "v2.28.1")
         {
             var payload = new
             {

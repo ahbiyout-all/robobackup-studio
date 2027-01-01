@@ -122,7 +122,7 @@ namespace RoboBackupStudio.Tests
             cfg.Provider = "generic";
             var json = WebhookNotificationService.BuildPayloadJson(cfg, failEv);
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.28.0", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal("v2.28.1", doc.RootElement.GetProperty("version").GetString());
             Assert.Equal("FAILED", doc.RootElement.GetProperty("status").GetString());
         }
 
@@ -160,9 +160,9 @@ namespace RoboBackupStudio.Tests
             Assert.False(code11.IsSuccess);
             Assert.True(code11.HasFailures);
             Assert.False(code11.IsFatal);
-            Assert.True(code11.Flags.HasFlag(RobocopyBitFlags.FilesCopied));
-            Assert.True(code11.Flags.HasFlag(RobocopyBitFlags.ExtraFilesDetected));
-            Assert.True(code11.Flags.HasFlag(RobocopyBitFlags.CopyFailures));
+            Assert.True(code11.Flags.HasFlag(RobocopyExitCodeAnalyzer.RobocopyBitFlags.FilesCopied));
+            Assert.True(code11.Flags.HasFlag(RobocopyExitCodeAnalyzer.RobocopyBitFlags.ExtraFilesDetected));
+            Assert.True(code11.Flags.HasFlag(RobocopyExitCodeAnalyzer.RobocopyBitFlags.CopyFailures));
 
             var code8 = RobocopyExitCodeAnalyzer.Analyze(8);
             Assert.False(code8.IsSuccess);

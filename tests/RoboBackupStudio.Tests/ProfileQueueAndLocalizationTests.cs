@@ -38,11 +38,11 @@ namespace RoboBackupStudio.Tests
                 }
             };
 
-            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.28.0");
+            string json = RoboProfileQueueService.ExportToJson(new[] { item }, "v2.28.1");
             Assert.DoesNotContain("PLAIN_SECRET_VALUE!", json);
 
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.28.0", doc.RootElement.GetProperty("appVersion").GetString());
+            Assert.Equal("v2.28.1", doc.RootElement.GetProperty("appVersion").GetString());
             var exportedPw = doc.RootElement.GetProperty("profiles")[0]
                 .GetProperty("nasAuth").GetProperty("password").GetString();
             Assert.Equal(string.Empty, exportedPw);

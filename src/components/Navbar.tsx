@@ -67,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg tracking-tight text-white">RoboBackup</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30">Studio</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.28.0</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.28.1</span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">{t(language, 'brand.subtitle')}</p>
             </div>
@@ -128,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ))}
             </div>
 
-            {/* Simple / Expert Progressive Disclosure Switcher (v2.28.0) */}
+            {/* Simple / Expert Progressive Disclosure Switcher (v2.28.1) */}
             <div className="flex items-center p-0.5 rounded-xl bg-slate-950/70 border border-slate-800" data-testid="ui-mode-switcher">
               {(['simple', 'expert'] as UiMode[]).map((mode) => (
                 <button

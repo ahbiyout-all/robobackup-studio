@@ -176,7 +176,7 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
   if (!autoSaveEnabled) return fallback;
 
   try {
-    // 1. Prefer v2.28.0 multi-profile storage
+    // 1. Prefer v2.28.1 multi-profile storage
     const multiRaw = localStorage.getItem(PROFILES_STORAGE_KEY);
     if (multiRaw) {
       const parsed = JSON.parse(multiRaw);
@@ -830,7 +830,7 @@ export default function App() {
             </a>
           </div>
           <div className="flex items-center space-x-3 shrink-0">
-            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.28.0</span>
+            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.28.1</span>
           </div>
         </div>
       </footer>

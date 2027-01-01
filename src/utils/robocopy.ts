@@ -356,7 +356,7 @@ export function buildRobocopyCommand(source: string, target: string, flags: Robo
   if (flags.excludeOlder) parts.push('/XO');
   if (flags.excludeNewer) parts.push('/XN');
   if (flags.excludeChanged) parts.push('/XC');
-  // [Fix v2.28.0] /XU 스위치는 Windows robocopy.exe에 존재하지 않음(ExitCode 16 유발). 동일 파일은 기본으로 건너뜀.
+  // [Fix v2.28.1] /XU 스위치는 Windows robocopy.exe에 존재하지 않음(ExitCode 16 유발). 동일 파일은 기본으로 건너뜀.
   if (flags.excludeExtra) parts.push('/XX');
   if (flags.excludeLonely) parts.push('/XL');
 
