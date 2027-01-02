@@ -184,7 +184,8 @@ namespace RoboBackupStudio.Tests
                 Assert.True(verify.Passed);
                 Assert.Equal(1, verify.CheckedFiles);
                 Assert.Equal(1, verify.MatchedFiles);
-                Assert.True(verify.SkippedExcludedFiles >= 2);
+                Assert.Equal(1, verify.SkippedExcludedFiles);
+                Assert.Equal(1, verify.SkippedExcludedDirs);
             }
             finally
             {

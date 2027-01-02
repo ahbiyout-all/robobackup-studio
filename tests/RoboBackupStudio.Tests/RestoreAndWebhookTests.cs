@@ -205,7 +205,7 @@ namespace RoboBackupStudio.Tests
                 Directory.CreateDirectory(Path.Combine(snapDir, "Docs"));
                 Directory.CreateDirectory(Path.Combine(targetDir, "Docs"));
 
-                File.WriteAllText(Path.Combine(snapDir, "Docs", "a.txt"), "NEW_V2");
+                File.WriteAllText(Path.Combine(snapDir, "Docs", "a.txt"), "NEW_V2_UPDATED");
                 File.WriteAllText(Path.Combine(snapDir, "Docs", "b.txt"), "ONLY_IN_SNAP");
                 File.WriteAllText(Path.Combine(targetDir, "Docs", "a.txt"), "OLD_V1");
 

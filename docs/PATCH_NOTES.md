@@ -21,6 +21,10 @@
 8. **CI 테스트 컴파일 오류 및 CLI nullable 경고 제거 (`tests/RoboBackupStudio.Tests/V227HardeningTests.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
    - `V227HardeningTests.cs`에서 중첩 타입 `RoboDirectoryCrawler.CrawlOptions` 미수식(`CS0246`) 및 인스턴스 메서드 `CrawlAsync` 정적 호출(`CS0120` 잠재 오류)을 수정했습니다.
    - `Core/RoboHeadlessCliRunner.cs`의 `CS8601`/`CS8604` nullable 경고 11건(WPF 임시 빌드 포함 22건)을 `?? string.Empty`로 모두 해소했습니다.
+9. **xUnit 테스트 실패 4건 및 실제 코어 버그 2건 수정 (`Core/RoboDiffEngine.cs`, `Core/RoboDirectoryCrawler.cs`, `tests/RoboBackupStudio.Tests/`)**:
+   - `RoboDiffEngine.AnalyzeDiffAsync`가 원본 경로 기준 `/XF`·`/XD` 절대경로 패턴을 대상 폴더 스캔에도 매핑(`RemapRootedPatternsForTarget`)하도록 수정해 제외 항목이 `Extra`로 오탐지되지 않게 했습니다.
+   - `RoboDirectoryCrawler.CrawlAsync`가 이미 취소된 `CancellationToken` 전달 시 `TaskCanceledException`을 던지지 않고 `result.IsCancelled = true`를 정상 반환하도록 수정했습니다.
+   - `RestoreAndWebhookTests.TS41`의 동일 6바이트 테스트 데이터를 크기 차이가 나도록 수정(`NEW_V2_UPDATED`)하고, `V226AutomationTests`의 제외 검증 어설션을 분리된 `SkippedExcludedFiles == 1`, `SkippedExcludedDirs == 1` 계약에 맞췄습니다.
 
 ## 📌 [v2.28.4] - 2027-01-02
 ### 🛠️ CI·스케줄러·드라이런·트레이 알림·다국어 정밀 수정 (듀얼 동기화)

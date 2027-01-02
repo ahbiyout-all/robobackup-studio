@@ -97,14 +97,19 @@ namespace RoboBackupStudio.Core
 
             await Task.Run(() =>
             {
+                var sourceFilePatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedFiles);
+                var sourceDirPatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedDirs);
+                var targetFilePatterns = RemapRootedPatternsForTarget(sourceFilePatterns, sourceDir, targetDir);
+                var targetDirPatterns = RemapRootedPatternsForTarget(sourceDirPatterns, sourceDir, targetDir);
+
                 progress?.Report("원본 폴더 색인 스캔 중...");
-                var sourceFiles = ScanDirectoryFast(sourceDir, cancellationToken, excludedFiles, excludedDirs);
+                var sourceFiles = ScanDirectoryFast(sourceDir, cancellationToken, sourceFilePatterns, sourceDirPatterns);
                 report.TotalSourceFiles = sourceFiles.Count;
                 report.TotalSourceBytes = sourceFiles.Values.Sum(f => f.Length);
 
                 progress?.Report("대상 백업 폴더 색인 스캔 중...");
                 var targetFiles = Directory.Exists(targetDir)
-                    ? ScanDirectoryFast(targetDir, cancellationToken, excludedFiles, excludedDirs)
+                    ? ScanDirectoryFast(targetDir, cancellationToken, targetFilePatterns, targetDirPatterns)
                     : new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
                 report.TotalTargetFiles = targetFiles.Count;
                 report.TotalTargetBytes = targetFiles.Values.Sum(f => f.Length);
@@ -200,17 +205,54 @@ namespace RoboBackupStudio.Core
             public DateTime LastWriteTime;
         }
 
+        private static List<string> RemapRootedPatternsForTarget(List<string> patterns, string sourceDir, string targetDir)
+        {
+            if (patterns.Count == 0 || string.IsNullOrWhiteSpace(sourceDir) || string.IsNullOrWhiteSpace(targetDir))
+                return patterns;
+
+            string fullSource;
+            string fullTarget;
+            try
+            {
+                fullSource = RoboDirectoryCrawler.NormalizeDirectoryPath(sourceDir).Replace('/', '\\').TrimEnd('\\');
+                fullTarget = RoboDirectoryCrawler.NormalizeDirectoryPath(targetDir).Replace('/', '\\').TrimEnd('\\');
+            }
+            catch
+            {
+                return patterns;
+            }
+
+            if (string.IsNullOrEmpty(fullSource) || string.IsNullOrEmpty(fullTarget))
+                return patterns;
+
+            string srcPrefix = fullSource + "\\";
+            var remapped = new List<string>(patterns.Count);
+            foreach (var pat in patterns)
+            {
+                remapped.Add(pat);
+                if (string.IsNullOrWhiteSpace(pat)) continue;
+                string cleanPat = pat.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+                if (cleanPat.StartsWith(srcPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    string relSuffix = cleanPat[srcPrefix.Length..];
+                    if (!string.IsNullOrWhiteSpace(relSuffix))
+                    {
+                        remapped.Add($"{fullTarget}\\{relSuffix}");
+                    }
+                }
+            }
+            return remapped;
+        }
+
         private Dictionary<string, FileMeta> ScanDirectoryFast(
             string rootPath,
             CancellationToken cancellationToken,
-            string? excludedFiles = null,
-            string? excludedDirs = null)
+            List<string> filePatterns,
+            List<string> dirPatterns)
         {
             var result = new Dictionary<string, FileMeta>(StringComparer.OrdinalIgnoreCase);
             if (!Directory.Exists(rootPath)) return result;
 
-            var filePatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedFiles);
-            var dirPatterns = RobocopyCommandBuilder.SplitFilterPatterns(excludedDirs);
             bool hasFileFilter = filePatterns.Count > 0;
             bool hasDirFilter = dirPatterns.Count > 0;
             var dirQueue = new Queue<string>();

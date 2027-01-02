@@ -82,6 +82,14 @@ namespace RoboBackupStudio.Core
                 return result;
             }
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                result.IsCancelled = true;
+                sw.Stop();
+                result.Elapsed = sw.Elapsed;
+                return result;
+            }
+
             string normalizedRoot = NormalizeDirectoryPath(rootPath);
             await Task.Run(() =>
             {
@@ -276,7 +284,7 @@ namespace RoboBackupStudio.Core
 
                 result.TotalFiles = fileCounter;
                 result.TotalBytes = byteCounter;
-            }, cancellationToken);
+            });
 
             sw.Stop();
             result.Elapsed = sw.Elapsed;
