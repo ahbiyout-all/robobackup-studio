@@ -346,8 +346,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = sourcePath,
-                        TargetPath = targetPath,
+                        SourcePath = sourcePath ?? string.Empty,
+                        TargetPath = targetPath ?? string.Empty,
                         IsDryRun = false,
                         ExitCode = 16,
                         Success = false,
@@ -372,8 +372,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = sourcePath,
-                        TargetPath = targetPath,
+                        SourcePath = sourcePath ?? string.Empty,
+                        TargetPath = targetPath ?? string.Empty,
                         IsDryRun = false,
                         ExitCode = 18,
                         Success = false,
@@ -502,8 +502,8 @@ namespace RoboBackupStudio.Core
             if (shouldVerify && exitCode >= 0 && exitCode <= 7)
             {
                 var verify = BackupIntegrityService.VerifyBackupIntegrity(
-                    sourcePath,
-                    effectiveTarget,
+                    sourcePath ?? string.Empty,
+                    effectiveTarget ?? string.Empty,
                     maxSampleFiles: globalPolicy.VerifySampleCount,
                     excludedFiles: effectiveExcludedFiles,
                     excludedDirs: effectiveExcludedDirs,
@@ -521,8 +521,8 @@ namespace RoboBackupStudio.Core
             if (!opts.DryRun && globalPolicy.AutoRetryFailedFilesAfterBackup && globalPolicy.MaxAutoRetryRounds > 0 && failedCandidates.Count > 0)
             {
                 var retryRes = FailedFileRetryService.ExecuteBoundedRetry(
-                    sourcePath,
-                    effectiveTarget,
+                    sourcePath ?? string.Empty,
+                    effectiveTarget ?? string.Empty,
                     failedCandidates,
                     maxRounds: globalPolicy.MaxAutoRetryRounds,
                     excludedFiles: effectiveExcludedFiles,
@@ -564,7 +564,7 @@ namespace RoboBackupStudio.Core
                 else if (exitCode >= 0 && exitCode <= 7)
                 {
                     var policy = globalPolicy.ToRetentionPolicyConfig();
-                    var plan = RoboSnapshotRetentionService.PreviewRepositoryRetentionAsync(targetPath, policy).GetAwaiter().GetResult();
+                    var plan = RoboSnapshotRetentionService.PreviewRepositoryRetentionAsync(targetPath ?? string.Empty, policy).GetAwaiter().GetResult();
                     if (!plan.IsRepoValid && !string.IsNullOrWhiteSpace(plan.ValidationError))
                     {
                         App.LogAppEvent($"[CLI:{profile.Name}] [Prune Validation Error] {plan.ValidationError}");
@@ -601,8 +601,8 @@ namespace RoboBackupStudio.Core
             {
                 TriggerSource = "cli",
                 ProfileName = profile.Name,
-                SourcePath = sourcePath,
-                TargetPath = effectiveTarget,
+                SourcePath = sourcePath ?? string.Empty,
+                TargetPath = effectiveTarget ?? string.Empty,
                 SnapshotPath = snapshotPath,
                 IsDryRun = opts.DryRun,
                 ExitCode = exitCode,

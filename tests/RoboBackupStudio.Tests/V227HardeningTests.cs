@@ -725,9 +725,10 @@ namespace RoboBackupStudio.Tests
             using var cts = new System.Threading.CancellationTokenSource();
             cts.Cancel();
 
-            var crawl = await RoboDirectoryCrawler.CrawlAsync(
+            var crawler = new RoboDirectoryCrawler();
+            var crawl = await crawler.CrawlAsync(
                 root,
-                new CrawlOptions { IncludeSubdirectories = true },
+                new RoboDirectoryCrawler.CrawlOptions { IncludeSubdirectories = true },
                 cancellationToken: cts.Token);
 
             Assert.True(crawl.IsCancelled);

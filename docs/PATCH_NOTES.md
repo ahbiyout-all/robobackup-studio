@@ -18,6 +18,9 @@
    - 실행 중 틱의 로그를 `[DRY-RUN /L]` 미리보기로 출력하고 실시간 상태 및 `telemetryHistory`의 `copiedFiles`/`copiedBytes`/`copiedDirs`/`speedMbps`를 `0`으로 유지해 완료 요약과 100% 일치시켰습니다.
 7. **예약 백업 트레이 알림 안내 문구 명확화 (`MainWindow.xaml`, `src/components/TaskScheduler.tsx`)**:
    - Windows 작업 스케줄러의 무인 CLI(`--run-profile`) 실행은 트레이 아이콘 대신 로그와 웹훅 알림을 사용함을 라벨과 툴팁에 명시하고, `v2.28.5` 버전 동기화 및 회귀 테스트(`TS-87`)를 추가했습니다.
+8. **CI 테스트 컴파일 오류 및 CLI nullable 경고 제거 (`tests/RoboBackupStudio.Tests/V227HardeningTests.cs`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - `V227HardeningTests.cs`에서 중첩 타입 `RoboDirectoryCrawler.CrawlOptions` 미수식(`CS0246`) 및 인스턴스 메서드 `CrawlAsync` 정적 호출(`CS0120` 잠재 오류)을 수정했습니다.
+   - `Core/RoboHeadlessCliRunner.cs`의 `CS8601`/`CS8604` nullable 경고 11건(WPF 임시 빌드 포함 22건)을 `?? string.Empty`로 모두 해소했습니다.
 
 ## 📌 [v2.28.4] - 2027-01-02
 ### 🛠️ CI·스케줄러·드라이런·트레이 알림·다국어 정밀 수정 (듀얼 동기화)
