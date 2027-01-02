@@ -123,7 +123,7 @@ namespace RoboBackupStudio.Core
                 _ => new
                 {
                     app = "RoboBackup Studio",
-                    version = "v2.28.1",
+                    version = "v2.28.5",
                     status,
                     title = ev.Title,
                     jobName = ev.JobName,

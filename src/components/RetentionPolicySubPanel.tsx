@@ -21,8 +21,11 @@ import {
   normalizeRetentionPolicy,
 } from '../utils/snapshotRetention';
 
+import { UiMode } from '../utils/integritySummary';
+
 export interface RetentionPolicySubPanelProps {
   language: AppLanguage;
+  uiMode?: UiMode;
   repoPath: string;
   policy: RetentionPolicy;
   livePlan: RetentionPlanSummary;
@@ -39,6 +42,7 @@ const DAYS_PRESETS = [7, 14, 30, 90, 180, 0] as const;
 
 export const RetentionPolicySubPanel: React.FC<RetentionPolicySubPanelProps> = ({
   language,
+  uiMode = 'simple',
   repoPath,
   policy,
   livePlan,
@@ -49,6 +53,7 @@ export const RetentionPolicySubPanel: React.FC<RetentionPolicySubPanelProps> = (
   onOpenDryRunModal,
   onResetDefaults,
 }) => {
+  const isExpertMode = uiMode === 'expert';
   const [showAdvancedGfs, setShowAdvancedGfs] = useState(false);
 
   const updateField = (field: keyof RetentionPolicy, rawValue: number) => {
@@ -494,18 +499,20 @@ export const RetentionPolicySubPanel: React.FC<RetentionPolicySubPanelProps> = (
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAdvancedGfs((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 font-semibold cursor-pointer"
-        >
-          <span>{t(language, 'retention.subpanel_toggle_advanced')}</span>
-          {showAdvancedGfs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
+        {isExpertMode && (
+          <button
+            type="button"
+            onClick={() => setShowAdvancedGfs((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 font-semibold cursor-pointer"
+          >
+            <span>{t(language, 'retention.subpanel_toggle_advanced')}</span>
+            {showAdvancedGfs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        )}
       </div>
 
-      {/* Collapsible Advanced GFS Buckets & Size Cap */}
-      {showAdvancedGfs && (
+      {/* Collapsible Advanced GFS Buckets & Size Cap (Expert Mode only) */}
+      {isExpertMode && showAdvancedGfs && (
         <div className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-3 tm-panel-enter">
           {(
             [

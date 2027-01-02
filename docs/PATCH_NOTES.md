@@ -1,5 +1,79 @@
 # RoboBackup Studio 패치 & 릴리즈 노트 (Patch Notes)
 
+## 📌 [v2.28.5] - 2027-01-02
+### 🛠️ 실제 스케줄러 등록·설치 관리자·빌드 스크립트·드라이런·UI 상태 안정화 (듀얼 동기화)
+1. **백업 스케줄 실제 `schtasks.exe` 등록 인자 일치화 (`ViewModels/MainViewModel.cs`)**:
+   - `BuildBackupScheduleCliArgs`와 실제 `schtasks.exe` 호출부(`psi.ArgumentList`)에서 `INTERVAL` `1440`분을 모두 `/sc DAILY`로 변환하도록 일치시켰습니다.
+   - `HOURLY` 선택 시 기존 `ScheduleIntervalMinutes` 값과 무관하게 항상 고정 `/sc HOURLY /mo 1`로 등록되도록 수정했습니다.
+2. **자동정리 `HOURLY` 간격 상한 `1~23` 제한 (`ViewModels/MainViewModel.cs`, `src/utils/cleanup.ts`, `src/components/AutoCleanup.tsx`)**:
+   - Windows `schtasks.exe /sc HOURLY /mo` 규격(`1~23`)을 초과하던 `24` 값을 차단하도록 C# 프로퍼티/등록 인자와 웹 프리뷰 스크립트·XML 빌더를 모두 `1~23`으로 통일했습니다.
+3. **Inno Setup 설치 스크립트 호환성 및 권한 충돌 수정 (`installer.iss`)**:
+   - 기본 Inno Setup 6 설치(CI 포함)에 `Korean.isl`이 없을 경우 컴파일이 실패하지 않도록 `#if FileExists(AddBackslash(CompilerPath) + "Languages\Korean.isl")` 조건부 포함을 적용했습니다.
+   - `app.manifest`(`requireAdministrator`)와 충돌하던 `[Run]`의 `runascurrentuser` 플래그를 제거해 관리자 설치 직후 앱이 동일한 관리자 토큰으로 실행되도록 수정했습니다.
+4. **PowerShell 빌드 스크립트 버전 파싱 보정 (`build.ps1`)**:
+   - `Get-Content -Encoding UTF8` 지정 및 이모지 비의존 정규식(`^##.*\[(v[0-9]+\.[0-9]+\.[0-9]+)\]`)을 적용해 Windows PowerShell 5.1에서도 `docs/PATCH_NOTES.md` 최신 버전을 정확히 파싱합니다.
+5. **AutoCleanup 상태 초기화 방지 (`src/components/AutoCleanup.tsx`)**:
+   - 프로필 동기화 `useEffect` 의존성에서 `cleanupFolder`·`isEn`·`isRealFilesLoaded`를 ref로 분리해 경로 수동 입력이나 언어 전환 시 선택 상태(`selected`)와 스캔 안내 메시지가 초기화되지 않도록 개선했습니다.
+6. **LiveRunner `/L` 드라이런 중 로그·텔레메트리 수치 일치화 (`src/components/LiveRunner.tsx`)**:
+   - 실행 중 틱의 로그를 `[DRY-RUN /L]` 미리보기로 출력하고 실시간 상태 및 `telemetryHistory`의 `copiedFiles`/`copiedBytes`/`copiedDirs`/`speedMbps`를 `0`으로 유지해 완료 요약과 100% 일치시켰습니다.
+7. **예약 백업 트레이 알림 안내 문구 명확화 (`MainWindow.xaml`, `src/components/TaskScheduler.tsx`)**:
+   - Windows 작업 스케줄러의 무인 CLI(`--run-profile`) 실행은 트레이 아이콘 대신 로그와 웹훅 알림을 사용함을 라벨과 툴팁에 명시하고, `v2.28.5` 버전 동기화 및 회귀 테스트(`TS-87`)를 추가했습니다.
+
+## 📌 [v2.28.4] - 2027-01-02
+### 🛠️ CI·스케줄러·드라이런·트레이 알림·다국어 정밀 수정 (듀얼 동기화)
+1. **GitHub Actions CI 테스트 프로젝트 복원·빌드 누락 수정 (`.github/workflows/build.yml`, `.github/workflows/build_release.yml`)**:
+   - `tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj`가 복원·빌드되지 않은 상태에서 `dotnet test --no-build`가 호출되어 실패하던 문제를 해결했습니다.
+2. **예약 백업 알림(`IsScheduledBackupNotifyEnabled`) 실제 연동 및 XAML UI 추가 (`Core/SystemTrayNotifier.cs`, `ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.V225Features.cs`, `MainWindow.xaml`)**:
+   - `SystemTrayNotifier`에 `ShowScheduledNotifications`를 추가해 예약 백업 알림 발송 여부를 제어하고, `MainViewModel`과 전역 정책 로드 시 즉시 동기화했습니다.
+   - `MainWindow.xaml`에 누락되어 있던 5번째 체크박스(`예약 스케줄 무인 백업 실행 알림 (트레이)`)를 추가해 웹 프리뷰와 1:1 일치시켰습니다.
+3. **스케줄러 반복 주기(`interval`) `1440`분 처리 오류 수정 (C# WPF + React 듀얼 동기화)**:
+   - `ViewModels/MainViewModel.cs`와 `src/utils/robocopy.ts`에서 `1440`분(24시간) 입력 시 `/sc DAILY`로 정확히 변환하고, `1~1439`분 비정각 주기는 `/sc MINUTE /mo 1..1439`, 60분 배수(`60~1380`)는 `/sc HOURLY /mo 1..23`으로 일관 변환하도록 수정했습니다.
+   - `Core/RoboProfileQueueService.cs`와 `src/utils/profileQueue.ts`의 프로필 `intervalMinutes` 클램핑 상한도 UI·`schtasks` 기준(`1~1440`)으로 통일했습니다.
+4. **웹 프리뷰 `/L` 드라이런 완료 로그표·이력 오표기 수정 (`src/components/LiveRunner.tsx`)**:
+   - `isDryRunFlag` 판정을 원시 로그 요약표(`summaryHeader`) 생성 전으로 이동해 드라이런 시 복사 0건/건너뜀 표기와 `[DRY-RUN /L]` 헤더를 일관 출력하며, 실행 이력·작업 상태의 `copiedFiles`/`copiedBytes`/`copiedDirs` 및 완료 문구도 드라이런 기준으로 정확히 기록합니다.
+5. **자동정리 탭 사용자 폴더 보호 및 안전한 PowerShell 명령 저장 (`src/components/AutoCleanup.tsx`)**:
+   - `isUserLoadedFolderRef`를 도입해 사용자가 자동정리 탭에서 직접 로컬 폴더를 불러온 경우 프로필 `realFiles` 갱신이 선택 목록을 덮어쓰지 않도록 보호했습니다.
+   - 등록 작업의 `powershellCommand` 필드를 큰따옴표 `-Command` 대신 `-EncodedCommand` 형식으로 저장해 콘솔 붙여넣기 시 변수 치환/파싱 오류를 제거했습니다.
+6. **C# WPF ↔ React 다국어 키 100% 일치화 및 nullable 경고 정리 (`Core/LocalizationService.cs`, `src/utils/i18n.ts`, `Core/RoboHeadlessCliRunner.cs`)**:
+   - TS 전용 74개 키를 `Core/LocalizationService.cs`에, C# 전용 16개 키를 `src/utils/i18n.ts`에 상호 반영해 193개 키 1:1 동등성을 확보했습니다.
+   - `Core/RoboHeadlessCliRunner.cs`의 `sourcePath`/`targetPath` nullable 경고(`CS8601`/`CS8604`)를 해소하고 `v2.28.4` 버전 메타데이터 및 회귀 테스트(`TS-86`)를 추가했습니다.
+
+## 📌 [v2.28.3] - 2027-01-02
+### 🛠️ 정밀 점검 결함 일괄 수정 (스케줄러·자동정리·드라이런·전역 정책·CI 듀얼 동기화)
+1. **시스템 트레이·알림 설정 영구 저장 및 실시간 감시 경로 동기화 (C# WPF + React 듀얼 동기화)**:
+   - `Core/GlobalAutomationPolicyService.cs`와 `src/utils/operationsHub.ts`의 `GlobalAutomationPolicy`에 트레이/알림 5종 플래그(`IsMinimizeToTrayEnabled`, `IsTrayNotificationEnabled`, `IsBackupTriggerNotifyEnabled`, `IsBackupCompleteNotifyEnabled`, `IsScheduledBackupNotifyEnabled`)를 추가하고 `MainViewModel.cs`·`MainViewModel.V225Features.cs`·`TaskScheduler.tsx`에서 즉시 영구 저장/복원하도록 통합했습니다.
+   - `MainViewModel.cs`의 `SourcePath` 변경 시 유휴 상태(`!IsSyncWatchRunning`)에서 기존 원본 경로를 따르던 `SyncWatchPath`를 자동 갱신하고, `TaskScheduler.tsx`의 `watchFolderPath`도 동일하게 프로필/경로 전환을 반영하도록 수정했습니다.
+2. **작업 스케줄러 CLI·XML 일치화, 경로 검증 가드 및 로컬 날짜 정규화 (`src/utils/robocopy.ts`, `src/utils/operationsHub.ts`, `src/components/TaskScheduler.tsx`)**:
+   - `splitCommandLineForTaskXml`과 `generateTaskSchedulerXml(..., actionOverride)`를 추가해 CLI(`schtasks`) 탭과 XML(`taskschd.msc`) 탭이 동일한 헤드리스 CLI/`.bat` 폴백 액션을 출력하도록 일치시켰습니다.
+   - `validateBackupPaths`를 추가해 빈 경로·동일 경로·자기 포함(상하위 중첩) 경로의 스케줄 등록을 차단하고(`MainViewModel.RegisterTaskAsync`의 `BackupSafetyValidator.ValidatePaths`와 동등), 실행 데모 타이머 언마운트 정리를 추가했습니다.
+   - `formatLocalDateIso`를 도입해 UTC 기준(`toISOString().split('T')[0]`) 날짜 밀림을 제거했습니다.
+3. **자동정리 탭 프로필 전환 동기화·스크립트 단일화·웹 프리뷰 안내 보강 (`src/utils/cleanup.ts`, `src/components/AutoCleanup.tsx`)**:
+   - 프로필/대상 경로 전환 시 `cleanupFolder`, `retentionRepoPath`, `realFiles` 목록이 잔류 없이 갱신되도록 수정했습니다.
+   - `resolveCleanupScriptFileName`을 공용화해 `.ps1` 다운로드 파일명을 `schtasks` 호출 경로(`C:\ProgramData\RoboBackupStudio\tasks\<taskName>.ps1`)와 일치시키고, `downloadPowerShellScript`가 `buildCleanupPowerShellBody`를 재사용하도록 중복 코드를 제거했습니다.
+   - 등록 작업의 `powershellCommand` 필드에 실제 PowerShell 실행 명령을 저장하고, 새로고침/즉시 실행 버튼에 `[웹 레이아웃 미리보기]` 안내를 명확히 표시했습니다.
+4. **간편/전문가 모드(`uiMode`) 듀얼 동기화·다국어 클로저·드라이런(`/L`) 리포트 수정 (`src/App.tsx`, `src/components/RetentionPolicySubPanel.tsx`, `src/components/LiveRunner.tsx`)**:
+   - `App.tsx`에서 `<AutoCleanup uiMode={uiMode} />`를 전달하고 `RetentionPolicySubPanel`의 고급 GFS 영역을 전문가 모드 전용으로 제한해 `MainWindow.xaml`(`IsExpertMode`)과 1:1 동기화했습니다.
+   - `handleRetryFailedQueue`의 `useCallback` 의존성 배열에 `language`를 추가해 언어 전환 후 빈 큐 경고 오표기를 수정했습니다.
+   - `LiveRunner.tsx`에서 `/L`(드라이런) 플래그 활성 시 완료 요약을 `ExitCode: 0`, `시뮬레이션(/L) 완료 (드라이런)`, 복사 0건으로 구분 표시합니다.
+5. **CI 워크플로 강화 및 버전 메타데이터 일괄 동기화 (`v2.28.3`)**:
+   - `.github/workflows/build_release.yml`의 릴리스 배포 전에 `npm run lint`, `npm test`, `dotnet build`/`dotnet test` 검증을 추가하고, `.github/workflows/build.yml` 잡 이름을 `Node 22 LTS`로 정정했습니다.
+   - `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `package.json`, `README.md`, `docs/README.md`, C# Core/ViewModel/XAML/React UI 및 테스트 전체를 `v2.28.3`으로 일괄 동기화했습니다.
+
+---
+
+## 📌 [v2.28.2] - 2027-01-01
+### 🌐 전 UI 다국어(KO/EN) 일괄 완결 · 운영/자동정리/도움말 번역 통합 · 버전 및 회귀 테스트 일괄 동기화
+1. **React 전 탭·패널 KO/EN 다국어 일괄 완결 (`src/components/*.tsx`, `src/utils/operationsHub.ts`)**:
+   - `TaskScheduler.tsx`, `LiveRunner.tsx`, `JobDesigner.tsx`, `AdvancedRobocopyMenu.tsx`, `EasyBackupWizardModal.tsx`, `NasAuthManager.tsx`의 미번역 잔여 문자열을 모두 `language === 'en'` 분기로 정규화했습니다.
+   - `OperationsHubPanel.tsx`의 전역 자동화 정책·헤드리스 CLI·자동 스냅샷/디스크 가드·DPAPI·실패 파일 재시도·실행 이력 원장을 한/영 전환 가능하도록 통합하고, `operationsHub.ts`의 `evaluateDiskSpaceThresholds`·`exportHistoryToCsv`에 `language?: 'ko' | 'en'` 파라미터를 추가했습니다.
+   - `AutoCleanup.tsx`의 상단 허브 배너, 레거시 PowerShell 정리 마법사·스케줄러(1~3단계)·샘플 작업 목록·경고/상태 메시지를 한/영 전환 가능하게 완결했으며, `HelpAndLicense.tsx`의 5대 코어 엔진 상세 카드 및 OS 유틸리티 안내를 영문/국문으로 완벽히 동기화했습니다.
+2. **회귀 테스트 정합성 복구 (`tests/operationsHub.test.ts`, `tests/*.test.ts`, `tests/RoboBackupStudio.Tests/*.cs`)**:
+   - `MainViewModel.V225Features.cs`의 다중 행 `ApplyIntegritySummary(...)` 호출 형식에 맞게 `TS-84` 검증 식을 정규화하고, `TS-78` 및 C#·TS 리포트/웹훅/프로필 내보내기 버전 단언을 `v2.28.2`로 일치시켰습니다.
+3. **버전 메타데이터 일괄 동기화 (`v2.28.2`)**:
+   - `.csproj`, `build.bat`, `build.ps1`, `installer.iss`, `.github/workflows/build_release.yml`, `README.md`, `package.json`, `package-lock.json`, C# Core/ViewModel/XAML/React UI 및 테스트 전체를 `v2.28.2`로 일괄 동기화했습니다.
+
+---
+
 ## 📌 [v2.28.1] - 2027-01-01
 ### 🔧 GitHub Actions CI 오류(11건)·경고(10건) 전면 수정 및 `package-lock.json` 동기화
 1. **xUnit 테스트 가시성 오류 수정 (`Core/RoboDirectoryCrawler.cs`, `ViewModels/MainViewModel.cs`)**:

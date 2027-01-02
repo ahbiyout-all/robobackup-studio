@@ -134,6 +134,8 @@ function serializeProfileCore(job: BackupJob) {
     flags: job.flags,
     schedule: job.schedule,
     nasAuth: sanitizeNasAuthForStorage(job.nasAuth),
+    autoVerifyAfterBackup: job.autoVerifyAfterBackup !== false,
+    autoVssPreflight: Boolean(job.autoVssPreflight),
   };
 }
 
@@ -176,7 +178,7 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
   if (!autoSaveEnabled) return fallback;
 
   try {
-    // 1. Prefer v2.28.1 multi-profile storage
+    // 1. Prefer v2.28.5 multi-profile storage
     const multiRaw = localStorage.getItem(PROFILES_STORAGE_KEY);
     if (multiRaw) {
       const parsed = JSON.parse(multiRaw);
@@ -220,6 +222,8 @@ function loadInitialProfilesState(autoSaveEnabled: boolean): InitialProfilesStat
             flags: { ...DEFAULT_FLAGS, ...(parsed.flags && typeof parsed.flags === 'object' ? parsed.flags : {}) },
             schedule: { ...defaultJob.schedule, ...(parsed.schedule && typeof parsed.schedule === 'object' ? parsed.schedule : {}) },
             nasAuth: parsed.nasAuth && typeof parsed.nasAuth === 'object' ? parsed.nasAuth : undefined,
+            autoVerifyAfterBackup: parsed.autoVerifyAfterBackup !== false,
+            autoVssPreflight: Boolean(parsed.autoVssPreflight),
           },
           []
         );
@@ -687,7 +691,7 @@ export default function App() {
       return;
     }
     void handleRunQueue(failedIds);
-  }, [queueItemResults, handleRunQueue, showToast]);
+  }, [queueItemResults, handleRunQueue, showToast, language]);
 
   const handleStopQueue = useCallback(() => {
     abortQueueRef.current = true;
@@ -785,12 +789,13 @@ export default function App() {
           <TaskScheduler
             currentJob={currentJob}
             setCurrentJob={setCurrentJob}
+            language={language}
           />
         )}
 
-        {activeTab === 'cleanup' && <AutoCleanup currentJob={currentJob} language={language} />}
+        {activeTab === 'cleanup' && <AutoCleanup currentJob={currentJob} language={language} uiMode={uiMode} />}
 
-        {activeTab === 'help_license' && <HelpAndLicense />}
+        {activeTab === 'help_license' && <HelpAndLicense language={language} />}
       </main>
 
       {/* Easy Backup Wizard Modal Overlay */}
@@ -799,6 +804,7 @@ export default function App() {
         onClose={() => setIsEasyWizardOpen(false)}
         currentJob={currentJob}
         setCurrentJob={setCurrentJob}
+        language={language}
         onStartJob={handleStartJobFromDesigner}
         onOpenScheduler={() => setActiveTab('scheduler')}
       />
@@ -830,7 +836,7 @@ export default function App() {
             </a>
           </div>
           <div className="flex items-center space-x-3 shrink-0">
-            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.28.1</span>
+            <span className="font-mono text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60 font-semibold">v2.28.5</span>
           </div>
         </div>
       </footer>

@@ -37,6 +37,7 @@ namespace RoboBackupStudio.Core
         public string Frequency { get; set; } = "daily";
         public int IntervalMinutes { get; set; } = 60;
         public string DailyTime { get; set; } = "03:00";
+        public List<string> WeeklyDays { get; set; } = new List<string> { "Mon", "Wed", "Fri" };
         public bool RunWithHighestPrivileges { get; set; } = true;
     }
 
@@ -73,7 +74,7 @@ namespace RoboBackupStudio.Core
         public int SchemaVersion { get; set; } = 1;
 
         [JsonPropertyName("appVersion")]
-        public string AppVersion { get; set; } = "v2.28.1";
+        public string AppVersion { get; set; } = "v2.28.5";
 
         [JsonPropertyName("exportedAt")]
         public string ExportedAt { get; set; } = DateTime.UtcNow.ToString("O");
@@ -164,8 +165,9 @@ namespace RoboBackupStudio.Core
                 {
                     Enabled = source.Schedule?.Enabled ?? false,
                     Frequency = NormalizeScheduleFrequency(source.Schedule?.Frequency),
-                    IntervalMinutes = Math.Clamp(source.Schedule?.IntervalMinutes ?? 60, 1, 10080),
+                    IntervalMinutes = Math.Clamp(source.Schedule?.IntervalMinutes ?? 60, 1, 1440),
                     DailyTime = NormalizeDailyTime(source.Schedule?.DailyTime),
+                    WeeklyDays = NormalizeWeeklyDays(source.Schedule?.WeeklyDays),
                     RunWithHighestPrivileges = source.Schedule?.RunWithHighestPrivileges ?? true
                 }
             };
@@ -174,8 +176,42 @@ namespace RoboBackupStudio.Core
         private static readonly HashSet<string> AllowedFrequencies =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "interval", "daily", "weekly", "logon", "hourly"
+                "interval", "daily", "weekly", "monthly", "logon", "hourly"
             };
+
+        private static readonly Dictionary<string, string> CanonicalWeekdayMap =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["mon"] = "Mon", ["monday"] = "Mon",
+                ["tue"] = "Tue", ["tuesday"] = "Tue",
+                ["wed"] = "Wed", ["wednesday"] = "Wed",
+                ["thu"] = "Thu", ["thursday"] = "Thu",
+                ["fri"] = "Fri", ["friday"] = "Fri",
+                ["sat"] = "Sat", ["saturday"] = "Sat",
+                ["sun"] = "Sun", ["sunday"] = "Sun"
+            };
+
+        public static List<string> NormalizeWeeklyDays(IEnumerable<string>? rawDays)
+        {
+            var result = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (rawDays != null)
+            {
+                foreach (var raw in rawDays)
+                {
+                    var key = StripControlChars(raw);
+                    if (CanonicalWeekdayMap.TryGetValue(key, out var canonical) && seen.Add(canonical))
+                    {
+                        result.Add(canonical);
+                    }
+                }
+            }
+            if (result.Count == 0)
+            {
+                result.AddRange(new[] { "Mon", "Wed", "Fri" });
+            }
+            return result;
+        }
 
         public static string NormalizeScheduleFrequency(string? raw)
         {
@@ -216,7 +252,7 @@ namespace RoboBackupStudio.Core
             return true;
         }
 
-        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.28.1")
+        public static string ExportToJson(IEnumerable<BackupProfileItem> profiles, string appVersion = "v2.28.5")
         {
             var sanitized = (profiles ?? Array.Empty<BackupProfileItem>())
                 .Select((p, idx) =>
@@ -230,7 +266,7 @@ namespace RoboBackupStudio.Core
             var envelope = new ProfileExportEnvelope
             {
                 SchemaVersion = 1,
-                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.28.1" : appVersion.Trim(),
+                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? "v2.28.5" : appVersion.Trim(),
                 ExportedAt = DateTime.UtcNow.ToString("O"),
                 Profiles = sanitized
             };

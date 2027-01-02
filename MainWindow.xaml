@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RoboBackupStudio.ViewModels"
         mc:Ignorable="d"
-        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.28.1 - High Performance Robocopy Studio'}" Height="880" Width="1160"
+        Title="{Binding WindowTitle, FallbackValue='RoboBackup Studio v2.28.5 - High Performance Robocopy Studio'}" Height="880" Width="1160"
         Icon="robocopy.png"
         WindowStartupLocation="CenterScreen" Background="{Binding ThemeWindowBackground}">
 
@@ -141,7 +141,7 @@
                             <TextBlock Text="RoboBackup" Foreground="{Binding ThemeHeaderForeground}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                             <TextBlock Text="Studio" Foreground="#60a5fa" FontSize="20" FontWeight="Bold" Margin="4,0,0,0"/>
                             <Border Background="#10b981" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.1 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.5 (Dual)'}" Foreground="White" FontSize="11" FontWeight="Bold"/>
                             </Border>
                             <!-- GitHub Update Check Button (v2.16.0) -->
                             <Button Command="{Binding CheckUpdateCommand}" Height="24" Padding="8,1" Margin="8,0,0,0" Background="#1e293b" Foreground="#38bdf8" BorderBrush="#0284c7" BorderThickness="1.2" VerticalAlignment="Center" Cursor="Hand" ToolTip="GitHub Releases 실시간 업데이트 확인">
@@ -192,10 +192,10 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- [v2.28.1] Progressive Disclosure UI Mode Switcher [간편 / 전문가] -->
-                    <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="4,3" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}" ToolTip="간편 모드는 핵심 백업 설정만 깔끔하게 표시하고, 전문가 모드는 세부 플래그·CLI 빌더·고급 진단표를 표시합니다.">
+                    <!-- [v2.28.5] Progressive Disclosure UI Mode Switcher [간편 / 전문가] -->
+                    <Border Background="{Binding ThemeInnerBackground}" CornerRadius="8" Padding="4,3" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding ThemeBorderBrush}" ToolTip="{Binding UiModeSimpleBannerDescText}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Command="{Binding SetUiModeCommand}" CommandParameter="simple" Content="간편" Height="25" Padding="8,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="핵심 설정 중심 간편 모드">
+                            <Button Command="{Binding SetUiModeCommand}" CommandParameter="simple" Content="{Binding UiModeSimpleButtonText, FallbackValue='간편'}" Height="25" Padding="8,0" Margin="0,0,2,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="{Binding UiModeLabel}">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Background" Value="Transparent"/>
@@ -210,7 +210,7 @@
                                     </Style>
                                 </Button.Style>
                             </Button>
-                            <Button Command="{Binding SetUiModeCommand}" CommandParameter="expert" Content="전문가" Height="25" Padding="8,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="전체 고급 옵션 및 CLI/통계표 표시">
+                            <Button Command="{Binding SetUiModeCommand}" CommandParameter="expert" Content="{Binding UiModeExpertButtonText, FallbackValue='전문가'}" Height="25" Padding="8,0" FontSize="11" FontWeight="Bold" Cursor="Hand" ToolTip="{Binding UiModeLabel}">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Background" Value="Transparent"/>
@@ -238,10 +238,10 @@
                                     Height="25" Padding="7,0" Margin="0,0,3,0"
                                     Background="{Binding ThemeDarkButtonBg}" Foreground="{Binding ThemeDarkButtonFg}" 
                                     BorderBrush="{Binding ThemeDarkButtonBorder}" BorderThickness="1" 
-                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="다크 (Dark) 테마 적용">
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="Dark Theme">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="🌙 " FontSize="10" VerticalAlignment="Center"/>
-                                    <TextBlock Text="다크" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ThemeDarkLabelText, FallbackValue='다크'}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
@@ -250,10 +250,10 @@
                                     Height="25" Padding="7,0" Margin="0,0,3,0"
                                     Background="{Binding ThemeGrayButtonBg}" Foreground="{Binding ThemeGrayButtonFg}" 
                                     BorderBrush="{Binding ThemeGrayButtonBorder}" BorderThickness="1" 
-                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="회색 (Cool Grey) 테마 적용">
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="Cool Grey Theme">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="🌫️ " FontSize="10" VerticalAlignment="Center"/>
-                                    <TextBlock Text="회색" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ThemeGreyLabelText, FallbackValue='회색'}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
@@ -262,10 +262,10 @@
                                     Height="25" Padding="7,0" Margin="0,0,3,0"
                                     Background="{Binding ThemeWhiteButtonBg}" Foreground="{Binding ThemeWhiteButtonFg}" 
                                     BorderBrush="{Binding ThemeWhiteButtonBorder}" BorderThickness="1" 
-                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="화이트 (Clean White) 테마 적용">
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="Clean White Theme">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="☀️ " FontSize="10" VerticalAlignment="Center"/>
-                                    <TextBlock Text="화이트" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ThemeWhiteLabelText, FallbackValue='화이트'}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
@@ -274,24 +274,24 @@
                                     Height="25" Padding="7,0" Margin="0,0,2,0"
                                     Background="{Binding ThemeBeigeButtonBg}" Foreground="{Binding ThemeBeigeButtonFg}" 
                                     BorderBrush="{Binding ThemeBeigeButtonBorder}" BorderThickness="1" 
-                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="베이지 (Warm Beige) 테마 적용">
+                                    FontSize="11" FontWeight="SemiBold" Cursor="Hand" ToolTip="Warm Beige Theme">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="🌾 " FontSize="10" VerticalAlignment="Center"/>
-                                    <TextBlock Text="베이지" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ThemeBeigeLabelText, FallbackValue='베이지'}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
                     </Border>
 
                     <!-- Easy Backup Wizard (v2.12.0) -->
-                    <Button Command="{Binding OpenEasyWizardCommand}" Height="30" Padding="10,2" Margin="0,0,10,0" Background="#065f46" Foreground="#a7f3d0" BorderBrush="#10b981" BorderThickness="1.5" Cursor="Hand" ToolTip="어려운 옵션 없이 5단계로 백업을 설정하는 초보자 마법사">
+                    <Button Command="{Binding OpenEasyWizardCommand}" Height="30" Padding="10,2" Margin="0,0,10,0" Background="#065f46" Foreground="#a7f3d0" BorderBrush="#10b981" BorderThickness="1.5" Cursor="Hand" ToolTip="{Binding EasyWizardButtonText}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🧙‍♂️ 초보자 마법사" FontSize="12" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding EasyWizardButtonText, FallbackValue='🧙‍♂️ 초보자 마법사'}" FontSize="12" FontWeight="Bold"/>
                         </StackPanel>
                     </Button>
 
                     <!-- Admin Status Badge & Restart Button -->
-                    <Button Command="{Binding RestartAsAdminCommand}" Height="30" Padding="10,2" Margin="0,0,10,0" Background="#1e1b4b" Foreground="#a5b4fc" BorderBrush="#6366f1" BorderThickness="1" Cursor="Hand" ToolTip="UAC 관리자 권한으로 앱을 다시 시작합니다">
+                    <Button Command="{Binding RestartAsAdminCommand}" Height="30" Padding="10,2" Margin="0,0,10,0" Background="#1e1b4b" Foreground="#a5b4fc" BorderBrush="#6366f1" BorderThickness="1" Cursor="Hand" ToolTip="UAC">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding AdminStatusText}" FontSize="12" FontWeight="SemiBold"/>
                         </StackPanel>
@@ -299,7 +299,7 @@
 
                     <Border Background="#0f172a" CornerRadius="8" Padding="12,6" BorderThickness="1" BorderBrush="#334155">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="상태: " Foreground="#94a3b8" FontSize="12"/>
+                            <TextBlock Text="{Binding StatusPrefixText, FallbackValue='상태: '}" Foreground="#94a3b8" FontSize="12"/>
                             <TextBlock Text="{Binding StatusText}" Foreground="#38bdf8" FontSize="12" FontWeight="Bold"/>
                         </StackPanel>
                     </Border>
@@ -311,18 +311,18 @@
         <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Background="Transparent" BorderThickness="0">
             
             <!-- TAB 1: 작업 설계기 (Job Designer) -->
-            <TabItem Header="🎯 백업 프로필 설계">
+            <TabItem Header="{Binding TabDesignerHeaderText, FallbackValue='🎯 백업 프로필 설계'}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,16,0,0">
 
-                        <!-- [v2.28.1] Simple Mode Notice Banner -->
+                        <!-- [v2.28.5] Simple Mode Notice Banner -->
                         <Border Visibility="{Binding IsSimpleMode, Converter={StaticResource BooleanToVisibilityConverter}}"
                                 Background="#0b241d" CornerRadius="10" Padding="12,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#10b981">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Command="{Binding SetUiModeCommand}" CommandParameter="expert" Content="전문가 모드로 전환 →" Background="#059669" Foreground="White" Padding="10,4" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
+                                <Button DockPanel.Dock="Right" Command="{Binding SetUiModeCommand}" CommandParameter="expert" Content="{Binding UiModeSwitchToExpertText, FallbackValue='전문가 모드로 전환 →'}" Background="#059669" Foreground="White" Padding="10,4" FontSize="11" FontWeight="Bold" Cursor="Hand"/>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="✨ 간편 모드 활성화 · " Foreground="#6ee7b7" FontSize="12" FontWeight="Bold"/>
-                                    <TextBlock Text="핵심 백업 설정과 자동 무결성 검증만 간결하게 표시 중입니다. 세부 플래그·CLI 명령·고급 보존 규칙은 전문가 모드에서 확인할 수 있습니다." Foreground="#d1fae5" FontSize="11" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding UiModeSimpleBannerTitleText, FallbackValue='✨ 간편 모드 활성화 · '}" Foreground="#6ee7b7" FontSize="12" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding UiModeSimpleBannerDescText, FallbackValue='핵심 백업 설정과 자동 무결성 검증만 간결하게 표시 중입니다. 세부 플래그·CLI 명령·고급 보존 규칙은 전문가 모드에서 확인할 수 있습니다.'}" Foreground="#d1fae5" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -850,7 +850,7 @@
                                     <CheckBox Content="/L (실제 복사 없이 시뮬레이션 전용)" IsChecked="{Binding IsListOnly}" Foreground="#38bdf8" ToolTip="실제 파일 복사나 삭제 없이 예정된 작업 목록만 계산하여 출력합니다."/>
                                     <CheckBox Content="🛡️ /MIR 삭제 사전검증" IsChecked="{Binding EnableMirrorDryRunGuard}" Foreground="#fbbf24" FontWeight="SemiBold" ToolTip="/MIR 미러링 실행 전 /L 드라이런으로 대상 폴더 삭제 목록을 먼저 스캔하고 사용자 승인을 받습니다."/>
                                     <CheckBox Content="🛡️ Auto VSS (열린 파일/DB 섀도 스냅샷 자동 생성)" IsChecked="{Binding IsServiceAutoVssEnabled}" Foreground="#38bdf8" FontWeight="SemiBold" ToolTip="백업 시작 전 볼륨 섀도 복사본(VSS)을 생성하여 Excel, Word, Outlook PST, SQL Server MDF 등 사용 중인 파일의 잠금 에러를 100% 방지하고 완료 후 자동 환수합니다."/>
-                                    <CheckBox Content="✅ 백업 후 SHA-256 자동 검증" IsChecked="{Binding AutoVerifyHashAfterBackup}" Foreground="#34d399" FontWeight="SemiBold" ToolTip="백업 완료 직후 변경된 파일을 우선 샘플링하여 SHA-256 무결성 검증 요약 및 경보를 표시합니다."/>
+                                    <CheckBox Content="{Binding UiModeAutoVerifyLabelText, FallbackValue='✅ 백업 후 SHA-256 자동 검증'}" IsChecked="{Binding AutoVerifyHashAfterBackup}" Foreground="#34d399" FontWeight="SemiBold" ToolTip="{Binding UiModeAutoVerifyLabelText}"/>
                                 </WrapPanel>
 
                                 <Grid Visibility="{Binding IsExpertMode, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,8,0,0">
@@ -895,6 +895,15 @@
                                         </WrapPanel>
                                     </StackPanel>
                                 </Grid>
+
+                                <!-- Custom Extra Robocopy Flags (Expert Mode) -->
+                                <StackPanel Visibility="{Binding IsExpertMode, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,10,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock Text="{Binding CustomFlagsLabelText, FallbackValue='🧩 추가 사용자 지정 Robocopy 플래그 (Custom Flags)'}" Foreground="{Binding ThemeCardHeaderForeground}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                                        <TextBlock Text="{Binding CustomFlagsHintText, FallbackValue='예: /COPY:DATSOU /XD old_cache (프로필·CLI·사전 검증에 모두 반영됨)'}" Foreground="{Binding ThemeTextSecondary}" FontSize="10.5" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBox Text="{Binding CustomFlags, UpdateSourceTrigger=PropertyChanged}" Background="{Binding ThemeInputBackground}" Foreground="{Binding ThemeInputForeground}" FontFamily="Consolas" Padding="8" BorderThickness="1" BorderBrush="{Binding ThemeInputBorder}"/>
+                                </StackPanel>
 
                                 <!-- Collapsible Robocopy Enterprise Advanced Flags Section (Placed Directly Under Core Options) -->
                                 <Border Visibility="{Binding IsAdvancedFlagsOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#0f172a" CornerRadius="10" Padding="14" Margin="0,14,0,0" BorderThickness="1" BorderBrush="#581c87">
@@ -1086,9 +1095,9 @@
             <TabItem>
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="⚡ 라이브 동기화" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TabRunnerHeaderText, FallbackValue='⚡ 라이브 동기화'}" VerticalAlignment="Center"/>
                         <Border Visibility="{Binding IsRobocopyRunning, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#ef4444" CornerRadius="8" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="진행 중..." Foreground="White" FontSize="10" FontWeight="Bold"/>
+                            <TextBlock Text="LIVE" Foreground="White" FontSize="10" FontWeight="Bold"/>
                         </Border>
                     </StackPanel>
                 </TabItem.Header>
@@ -1286,9 +1295,9 @@
                                                     <TextBlock Text="{Binding IntegritySummaryHeadline}" Foreground="#f8fafc" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Command="{Binding RetryExtractedFailedFilesCommand}" Visibility="{Binding CanRetryIntegrityMismatches, Converter={StaticResource BooleanToVisibilityConverter}}" Content="🔁 실패 파일 재시도" Background="#d97706" Foreground="White" Padding="9,3" Margin="0,0,6,0" FontSize="10.5" FontWeight="Bold" Cursor="Hand"/>
-                                                    <Button Command="{Binding JumpToIntegrityHubCommand}" Content="🔎 상세 허브" Background="#1e293b" Foreground="#7dd3fc" BorderBrush="#334155" BorderThickness="1" Padding="8,3" Margin="0,0,6,0" FontSize="10.5" FontWeight="SemiBold" Cursor="Hand"/>
-                                                    <Button Command="{Binding DismissIntegrityAlertCommand}" Content="✕" Background="#334155" Foreground="#f1f5f9" Padding="7,3" FontSize="10.5" Cursor="Hand" ToolTip="무결성 요약 카드 닫기"/>
+                                                    <Button Command="{Binding RetryExtractedFailedFilesCommand}" Visibility="{Binding CanRetryIntegrityMismatches, Converter={StaticResource BooleanToVisibilityConverter}}" Content="{Binding IntegrityRetryButtonText, FallbackValue='🔁 실패 파일 재시도'}" Background="#d97706" Foreground="White" Padding="9,3" Margin="0,0,6,0" FontSize="10.5" FontWeight="Bold" Cursor="Hand"/>
+                                                    <Button Command="{Binding JumpToIntegrityHubCommand}" Content="{Binding IntegrityOpenHubButtonText, FallbackValue='🔎 상세 허브'}" Background="#1e293b" Foreground="#7dd3fc" BorderBrush="#334155" BorderThickness="1" Padding="8,3" Margin="0,0,6,0" FontSize="10.5" FontWeight="SemiBold" Cursor="Hand"/>
+                                                    <Button Command="{Binding DismissIntegrityAlertCommand}" Content="✕" Background="#334155" Foreground="#f1f5f9" Padding="7,3" FontSize="10.5" Cursor="Hand" ToolTip="{Binding IntegrityDismissButtonText, FallbackValue='닫기'}"/>
                                                 </StackPanel>
                                             </DockPanel>
                                             <TextBlock Text="{Binding IntegritySummaryAlertMessage}" Foreground="#e2e8f0" FontSize="11" Margin="0,5,0,2" TextWrapping="Wrap"/>
@@ -1557,11 +1566,11 @@
             </TabItem>
 
             <!-- TAB 3: 백업 작업 스케줄러 (Task Scheduler & Auto VSS Pre-flight) -->
-            <TabItem Header="⏰ 백업 스케줄러">
+            <TabItem Header="{Binding TabSchedulerHeaderText, FallbackValue='⏰ 백업 스케줄러'}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Border Background="#1e293b" CornerRadius="12" Padding="24" Margin="0,16,0,0" BorderThickness="1" BorderBrush="#334155">
                         <StackPanel MaxWidth="850">
-                            <!-- Auto VSS Pre-flight & Cleanup Integration (Active in v2.28.1; dead Windows Service/Firewall cards removed) -->
+                            <!-- Auto VSS Pre-flight & Cleanup Integration (Active in v2.28.5; dead Windows Service/Firewall cards removed) -->
                             <Border Background="#0f172a" CornerRadius="12" Padding="16" Margin="0,0,0,20" BorderThickness="1.5" BorderBrush="#3b82f6">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -1680,6 +1689,7 @@
                                                 <ComboBoxItem Content="🗓️ 매주 실행 (Weekly)" Tag="weekly"/>
                                                 <ComboBoxItem Content="📆 매월 실행 (Monthly)" Tag="monthly"/>
                                                 <ComboBoxItem Content="⏱️ 매시간 실행 (Hourly)" Tag="hourly"/>
+                                                <ComboBoxItem Content="🔁 반복 간격 (Interval Minutes)" Tag="interval"/>
                                             </ComboBox>
                                         </StackPanel>
 
@@ -1689,6 +1699,30 @@
                                             <DatePicker SelectedDate="{Binding ScheduleStartDate}" Height="36" VerticalContentAlignment="Center" FontSize="12"/>
                                         </StackPanel>
                                     </Grid>
+
+                                    <!-- Weekly Days Selector (Visible when Weekly) -->
+                                    <Border Visibility="{Binding IsWeeklyScheduleSelected, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#1e293b" CornerRadius="8" Padding="10,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#334155">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SchedulerWeeklyDaysLabelText, FallbackValue='📆 매주 실행 요일 선택'}" Foreground="#93c5fd" FontSize="11.5" FontWeight="Bold" Margin="0,0,0,6"/>
+                                            <WrapPanel>
+                                                <CheckBox Content="Mon (월)" IsChecked="{Binding ScheduleMon}" Foreground="#f8fafc" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Tue (화)" IsChecked="{Binding ScheduleTue}" Foreground="#f8fafc" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Wed (수)" IsChecked="{Binding ScheduleWed}" Foreground="#f8fafc" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Thu (목)" IsChecked="{Binding ScheduleThu}" Foreground="#f8fafc" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Fri (금)" IsChecked="{Binding ScheduleFri}" Foreground="#f8fafc" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Sat (토)" IsChecked="{Binding ScheduleSat}" Foreground="#93c5fd" Margin="0,0,14,4"/>
+                                                <CheckBox Content="Sun (일)" IsChecked="{Binding ScheduleSun}" Foreground="#fca5a5" Margin="0,0,4,4"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Interval Minutes Selector (Visible when Interval or Hourly) -->
+                                    <Border Visibility="{Binding IsIntervalOrHourlyScheduleSelected, Converter={StaticResource BooleanToVisibilityConverter}}" Background="#1e293b" CornerRadius="8" Padding="10,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#334155">
+                                        <DockPanel>
+                                            <TextBox DockPanel.Dock="Right" Width="90" Text="{Binding ScheduleIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#38bdf8" FontFamily="Consolas" FontWeight="Bold" Padding="8,4" BorderThickness="1" BorderBrush="#475569" TextAlignment="Center"/>
+                                            <TextBlock Text="{Binding SchedulerIntervalMinutesLabelText, FallbackValue='⏱️ 반복 간격 (분 · 1~1440분)'}" Foreground="#93c5fd" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </Border>
 
                                     <!-- Clock Time Selection (Hour & Minute) -->
                                     <Border Background="#1e293b" CornerRadius="8" Padding="12" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#334155">
@@ -1837,13 +1871,16 @@
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto"/>
                                                     <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
 
                                                 <CheckBox Grid.Row="0" Grid.Column="0" IsChecked="{Binding IsMinimizeToTrayEnabled, Mode=TwoWay}" Content="최소화 / 닫기 버튼 클릭 시 시스템 트레이 백그라운드 구동" Foreground="#f8fafc" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                                 <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding IsTrayNotificationEnabled, Mode=TwoWay}" Content="시스템 트레이 알림 (풍선 팝업) 전체 활성화" Foreground="#f8fafc" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
-                                                <CheckBox Grid.Row="1" Grid.Column="0" IsChecked="{Binding IsBackupTriggerNotifyEnabled, Mode=TwoWay}" Content="백업 시작 시 시스템 트레이 알림 표시 (예약/수동)" Foreground="#38bdf8" FontSize="12" Margin="0,0,0,6"/>
-                                                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding IsBackupCompleteNotifyEnabled, Mode=TwoWay}" Content="백업 완료 / 오류 시 시스템 트레이 알림 표시" Foreground="#34d399" FontSize="12" Margin="0,0,0,6"/>
+                                                <CheckBox Grid.Row="1" Grid.Column="0" IsChecked="{Binding IsBackupTriggerNotifyEnabled, Mode=TwoWay}" Content="백업 시작 시 시스템 트레이 알림 표시 (예약/수동)" Foreground="#38bdf8" FontSize="12" Margin="0,0,0,8"/>
+                                                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding IsBackupCompleteNotifyEnabled, Mode=TwoWay}" Content="백업 완료 / 오류 시 시스템 트레이 알림 표시" Foreground="#34d399" FontSize="12" Margin="0,0,0,8"/>
+
+                                                <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding IsScheduledBackupNotifyEnabled, Mode=TwoWay}" Content="예약 백업 트레이 알림 (무인 CLI 실행은 로그/웹훅 사용)" ToolTip="데스크탑 트레이 호스트를 통한 예약 실행 시 표시됩니다. Windows 작업 스케줄러의 무인 CLI(--run-profile) 실행은 트레이 아이콘 없이 로그와 웹훅 알림을 사용합니다." Foreground="#fbbf24" FontSize="12" Margin="0,2,0,0"/>
                                             </Grid>
                                         </StackPanel>
                                     </Border>
@@ -1855,7 +1892,7 @@
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <TextBlock Text="⌨️ 헤드리스 CLI 무인 백업 명령 빌더 (Headless CLI)" Foreground="#ffffff" FontSize="14" FontWeight="Bold"/>
                                                     <Border Background="#0284c7" CornerRadius="8" Padding="6,2" Margin="8,0,0,0">
-                                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                        <TextBlock Text="v2.28.5" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -1888,8 +1925,8 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 4: 타임머신 통합 허브 · 운영/자동 복구 · 오래된 파일 자동정리 (v2.28.1) -->
-            <TabItem Header="🕰️ 타임머신 &amp; 자동정리">
+            <!-- TAB 4: 타임머신 통합 허브 · 운영/자동 복구 · 오래된 파일 자동정리 (v2.28.5) -->
+            <TabItem Header="{Binding TabCleanupHeaderText, FallbackValue='🕰️ 스냅샷 복원 &amp; 자동정리'}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,16,0,0" MaxWidth="900">
 
@@ -1899,7 +1936,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <TextBlock Text="🕰️ 타임머신 통합 허브 · 운영/자동 복구 · 파일 자동정리" Foreground="#ffffff" FontSize="16" FontWeight="Bold"/>
                                     <Border Background="#0284c7" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                        <TextBlock Text="v2.28.5" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="스냅샷 생성·공유 전역 GFS 보존 정책, 백업 완료 후 자동 SHA-256 검증·제한 재시도·이력 원장을 상단에 통합하고, 기존 PowerShell 파일 자동정리 도구는 하단 접이식 섹션에 정돈했습니다." Foreground="#94a3b8" FontSize="12" TextWrapping="Wrap"/>
@@ -1941,7 +1978,7 @@
                                     <TextBox Text="{Binding SnapshotRepositoryPath, UpdateSourceTrigger=PropertyChanged}" Background="#0f172a" Foreground="#7dd3fc" FontFamily="Consolas" Padding="8,7" BorderThickness="1" BorderBrush="#334155" FontSize="12"/>
                                 </StackPanel>
 
-                                <!-- Canonical Time Machine Snapshot Browser, Restore Wizard & A⇄B Compare (v2.28.1) -->
+                                <!-- Canonical Time Machine Snapshot Browser, Restore Wizard & A⇄B Compare (v2.28.5) -->
                                 <Border Background="#0f172a" CornerRadius="10" Padding="10,8" Margin="0,0,0,12" BorderThickness="1" BorderBrush="#6d28d9">
                                     <Expander IsExpanded="False" Background="Transparent" Foreground="#f8fafc" BorderThickness="0">
                                         <Expander.Header>
@@ -2133,13 +2170,13 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- SECTION 2: 운영 안정화 & 자동 복구 허브 (v2.28.1) -->
+                        <!-- SECTION 2: 운영 안정화 & 자동 복구 허브 (v2.28.5) -->
                         <Border Background="#1e293b" CornerRadius="12" Padding="20" Margin="0,0,0,16" BorderThickness="1" BorderBrush="#06b6d4">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <TextBlock Text="🛠️ 운영 안정화 &amp; 자동 복구 허브 (전역 정책 · 용량/로그 · SHA-256 · 이력)" Foreground="#ffffff" FontSize="14" FontWeight="Bold"/>
                                     <Border Background="#0891b2" CornerRadius="8" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="v2.28.1" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                        <TextBlock Text="v2.28.5" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                     </Border>
                                 </StackPanel>
 
@@ -2476,7 +2513,7 @@
             </TabItem>
 
             <!-- TAB 5: 도움말 및 오픈소스 라이선스 고지 (Help & Licenses) -->
-            <TabItem Header="📜 도움말 &amp; 라이선스">
+            <TabItem Header="{Binding TabHelpHeaderText, FallbackValue='📜 도움말 &amp; 라이선스'}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,16,0,0" MaxWidth="880">
                         
@@ -2487,7 +2524,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="🧩 5대 활성 코어 엔진 아키텍처 &amp; 세부 동작 원리" Foreground="#c084fc" FontSize="14" FontWeight="Bold"/>
                                         <Border Background="#581c87" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="v2.28.1 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="v2.28.5 Core &amp; Safety Suite" Foreground="#e9d5ff" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <Button Command="{Binding OpenUrlCommand}" CommandParameter="docs/CORE_DLL_ARCHITECTURE.md" Background="#6b21a8" Foreground="White" Padding="10,4" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2632,20 +2669,20 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="RoboBackup Studio © 2026" Foreground="#64748b" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock Text=" • " Foreground="#475569" FontSize="11" VerticalAlignment="Center"/>
-                <TextBlock Text="개발자: " Foreground="#64748b" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding FooterDeveloperLabelText, FallbackValue='개발자: '}" Foreground="#64748b" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock Text="AhBiYout" Foreground="#94a3b8" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock Text=" • " Foreground="#475569" FontSize="11" VerticalAlignment="Center"/>
                 <Button Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/AhBiYout-all/robobackup-studio"
                         Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" VerticalAlignment="Center">
-                    <TextBlock Text="GitHub 저장소" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
+                    <TextBlock Text="{Binding FooterGithubText, FallbackValue='GitHub 저장소'}" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
                 <TextBlock Text=" • " Foreground="#475569" FontSize="11" VerticalAlignment="Center"/>
                 <Button Command="{Binding OpenUrlCommand}" CommandParameter="https://ahbiyoutvibe.blogspot.com/"
                         Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" VerticalAlignment="Center">
-                    <TextBlock Text="공식블로그" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
+                    <TextBlock Text="{Binding FooterBlogText, FallbackValue='공식블로그'}" Foreground="#60a5fa" FontSize="11" TextDecorations="Underline"/>
                 </Button>
             </StackPanel>
-            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.1 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding AppVersionBadgeText, FallbackValue='v2.28.5 (Dual)'}" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
 
         <!-- /MIR & /L Dry-Run Safety Confirmation Modal Overlay (v2.20.0) -->
@@ -2711,7 +2748,7 @@
             </Border>
         </Grid>
 
-        <!-- Time Machine Snapshot Retention Policy Dry-Run Preview Modal Overlay (v2.28.1) -->
+        <!-- Time Machine Snapshot Retention Policy Dry-Run Preview Modal Overlay (v2.28.5) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsRetentionPreviewModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
             <Border Background="#0f172a" BorderBrush="#f59e0b" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="820" MaxHeight="700">
                 <Grid>
@@ -3293,7 +3330,7 @@
             </Border>
         </Grid>
 
-        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.28.1) -->
+        <!-- GitHub Releases Auto-Update & Self-Update Modal Overlay (v2.16.0 ~ v2.28.5) -->
         <Grid Grid.RowSpan="3" Background="#d9000000" Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BooleanToVisibilityConverter}}" Panel.ZIndex="9998">
             <Border Background="#0f172a" BorderBrush="#0284c7" BorderThickness="2" CornerRadius="16" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" Width="710" MaxHeight="690">
                 <Grid>
@@ -3332,7 +3369,7 @@
                             <Border Grid.Column="0" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#334155">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="현재 실행 중인 버전" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding CurrentAppVersionLabel, Mode=OneWay, FallbackValue='v2.28.1'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding CurrentAppVersionLabel, Mode=OneWay, FallbackValue='v2.28.5'}" Foreground="#34d399" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
 
@@ -3341,7 +3378,7 @@
                             <Border Grid.Column="2" Background="#0f172a" CornerRadius="8" Padding="12,10" BorderThickness="1" BorderBrush="#0284c7">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock Text="GitHub 최신 릴리스" Foreground="#94a3b8" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.28.1'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LatestReleaseVersion, Mode=OneWay, FallbackValue='v2.28.5'}" Foreground="#38bdf8" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>

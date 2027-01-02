@@ -3,7 +3,7 @@ import { DEFAULT_FLAGS } from './robocopy';
 
 export const PROFILES_STORAGE_KEY = 'robobackup_profiles_v1';
 export const PROFILE_EXPORT_SCHEMA_VERSION = 1;
-export const PROFILE_EXPORT_APP_VERSION = 'v2.28.1';
+export const PROFILE_EXPORT_APP_VERSION = 'v2.28.5';
 
 export type QueueItemStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped';
 
@@ -16,6 +16,8 @@ export interface StoredProfileItem {
   flags: RobocopyFlags;
   schedule: ScheduleConfig;
   nasAuth?: NasAuthConfig;
+  autoVerifyAfterBackup?: boolean;
+  autoVssPreflight?: boolean;
   queueEnabled?: boolean;
   order?: number;
 }
@@ -135,7 +137,7 @@ function sanitizeSchedule(raw?: Partial<ScheduleConfig>): ScheduleConfig {
     enabled: Boolean(raw?.enabled),
     taskName: raw?.taskName ? stripControlChars(String(raw.taskName)) : undefined,
     frequency: normalizeScheduleFrequency(raw?.frequency),
-    intervalMinutes: Number.isFinite(rawInterval) ? Math.min(10080, Math.max(1, Math.round(rawInterval))) : 60,
+    intervalMinutes: Number.isFinite(rawInterval) ? Math.min(1440, Math.max(1, Math.round(rawInterval))) : 60,
     dailyTime: normalizeDailyTime(raw?.dailyTime),
     weeklyDays: Array.isArray(raw?.weeklyDays)
       ? raw.weeklyDays.map((d) => stripControlChars(String(d))).filter(Boolean)
@@ -158,6 +160,8 @@ export function serializeJobToStoredProfile(
     flags: sanitizeFlags(job.flags),
     schedule: sanitizeSchedule(job.schedule),
     nasAuth: sanitizeNasAuthForStorage(job.nasAuth),
+    autoVerifyAfterBackup: job.autoVerifyAfterBackup !== false,
+    autoVssPreflight: Boolean(job.autoVssPreflight),
     queueEnabled,
     order,
   };
@@ -176,6 +180,8 @@ export function hydrateStoredProfileToJob(
     flags: sanitizeFlags(item.flags),
     schedule: sanitizeSchedule(item.schedule),
     nasAuth: sanitizeNasAuthForStorage(item.nasAuth),
+    autoVerifyAfterBackup: item.autoVerifyAfterBackup !== false,
+    autoVssPreflight: Boolean(item.autoVssPreflight),
     status: 'idle',
     totalFiles: 0,
     copiedFiles: 0,
@@ -318,6 +324,8 @@ export function importProfilesFromJson(
               runWithHighestPrivileges: true,
             },
       nasAuth: obj.nasAuth && typeof obj.nasAuth === 'object' ? sanitizeNasAuthForStorage(obj.nasAuth) : undefined,
+      autoVerifyAfterBackup: obj.autoVerifyAfterBackup !== false,
+      autoVssPreflight: Boolean(obj.autoVssPreflight),
       queueEnabled: obj.queueEnabled !== false,
       order: i,
     });

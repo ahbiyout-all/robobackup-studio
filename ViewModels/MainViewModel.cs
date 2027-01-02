@@ -24,7 +24,7 @@ using RoboBackupStudio.Core;
 namespace RoboBackupStudio.ViewModels
 {
     /// <summary>
-    /// RoboBackup Studio MainViewModel (v2.28.1 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
+    /// RoboBackup Studio MainViewModel (v2.28.5 - High Performance Robocopy GUI, Multi-Profile Queue & i18n)
     /// Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
     /// </summary>
     public partial class MainViewModel : ViewModelBase
@@ -46,6 +46,7 @@ namespace RoboBackupStudio.ViewModels
         private int _waitTime = 5;
         private string _excludedFiles = "*.tmp, thumbs.db, *.bak, *.log, desktop.ini";
         private string _excludedDirs = "$RECYCLE.BIN, System Volume Information, node_modules, .git, Temp, Cache";
+        private string _customFlags = "";
 
         // Enterprise & Advanced Flags (v1.5.0)
         private bool _isCopyAll = false;
@@ -272,6 +273,14 @@ namespace RoboBackupStudio.ViewModels
         // Backup Task Scheduler Properties
         private string _backupTaskName = "RoboBackupStudio_AutoSync";
         private string _scheduleFrequency = "daily";
+        private int _scheduleIntervalMinutes = 60;
+        private bool _scheduleMon = true;
+        private bool _scheduleTue = false;
+        private bool _scheduleWed = true;
+        private bool _scheduleThu = false;
+        private bool _scheduleFri = true;
+        private bool _scheduleSat = false;
+        private bool _scheduleSun = false;
         private DateTime _scheduleStartDate = DateTime.Today;
         private int _scheduleHour = 3;
         private int _scheduleMinute = 0;
@@ -341,7 +350,7 @@ namespace RoboBackupStudio.ViewModels
         public bool IsMinimizeToTrayEnabled
         {
             get => _isMinimizeToTrayEnabled;
-            set { _isMinimizeToTrayEnabled = value; OnPropertyChanged(); }
+            set { _isMinimizeToTrayEnabled = value; OnPropertyChanged(); PersistGlobalPolicySafe(); }
         }
 
         public bool IsTrayNotificationEnabled
@@ -352,6 +361,7 @@ namespace RoboBackupStudio.ViewModels
                 _isTrayNotificationEnabled = value;
                 OnPropertyChanged();
                 if (TrayNotifier != null) TrayNotifier.IsTrayEnabled = value;
+                PersistGlobalPolicySafe();
             }
         }
 
@@ -363,6 +373,7 @@ namespace RoboBackupStudio.ViewModels
                 _isBackupTriggerNotifyEnabled = value;
                 OnPropertyChanged();
                 if (TrayNotifier != null) TrayNotifier.ShowStartNotifications = value;
+                PersistGlobalPolicySafe();
             }
         }
 
@@ -374,13 +385,20 @@ namespace RoboBackupStudio.ViewModels
                 _isBackupCompleteNotifyEnabled = value;
                 OnPropertyChanged();
                 if (TrayNotifier != null) TrayNotifier.ShowCompletionNotifications = value;
+                PersistGlobalPolicySafe();
             }
         }
 
         public bool IsScheduledBackupNotifyEnabled
         {
             get => _isScheduledBackupNotifyEnabled;
-            set { _isScheduledBackupNotifyEnabled = value; OnPropertyChanged(); }
+            set
+            {
+                _isScheduledBackupNotifyEnabled = value;
+                OnPropertyChanged();
+                if (TrayNotifier != null) TrayNotifier.ShowScheduledNotifications = value;
+                PersistGlobalPolicySafe();
+            }
         }
 
         public RoboBackupStudio.Core.SystemTrayNotifier? TrayNotifier { get; private set; }
@@ -403,7 +421,8 @@ namespace RoboBackupStudio.ViewModels
                 {
                     IsTrayEnabled = IsTrayNotificationEnabled,
                     ShowStartNotifications = IsBackupTriggerNotifyEnabled,
-                    ShowCompletionNotifications = IsBackupCompleteNotifyEnabled
+                    ShowCompletionNotifications = IsBackupCompleteNotifyEnabled,
+                    ShowScheduledNotifications = IsScheduledBackupNotifyEnabled
                 };
             }
         }
@@ -655,8 +674,15 @@ namespace RoboBackupStudio.ViewModels
             get => _sourcePath;
             set 
             { 
+                string previousSource = _sourcePath;
                 _sourcePath = value; 
                 OnPropertyChanged(); 
+                if (!IsSyncWatchRunning && !string.IsNullOrWhiteSpace(value) &&
+                    (string.IsNullOrWhiteSpace(_syncWatchPath) ||
+                     string.Equals(_syncWatchPath, previousSource, StringComparison.OrdinalIgnoreCase)))
+                {
+                    SyncWatchPath = value;
+                }
                 CheckNasDetection();
                 UpdateCommand(); 
             }
@@ -823,6 +849,12 @@ namespace RoboBackupStudio.ViewModels
         {
             get => _excludedDirs;
             set { _excludedDirs = value; OnPropertyChanged(); UpdateCommand(); }
+        }
+
+        public string CustomFlags
+        {
+            get => _customFlags;
+            set { _customFlags = value ?? string.Empty; OnPropertyChanged(); UpdateCommand(); }
         }
 
         // Enterprise & Advanced Flags Properties (v1.5.0)
@@ -1342,7 +1374,108 @@ namespace RoboBackupStudio.ViewModels
         public string ScheduleFrequency
         {
             get => _scheduleFrequency;
-            set { _scheduleFrequency = value; OnPropertyChanged(); }
+            set
+            {
+                _scheduleFrequency = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsWeeklyScheduleSelected));
+                OnPropertyChanged(nameof(IsIntervalOrHourlyScheduleSelected));
+            }
+        }
+
+        public bool IsWeeklyScheduleSelected =>
+            string.Equals(ScheduleFrequency, "weekly", StringComparison.OrdinalIgnoreCase);
+
+        public bool IsIntervalOrHourlyScheduleSelected =>
+            string.Equals(ScheduleFrequency, "interval", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(ScheduleFrequency, "hourly", StringComparison.OrdinalIgnoreCase);
+
+        public int ScheduleIntervalMinutes
+        {
+            get => _scheduleIntervalMinutes;
+            set { _scheduleIntervalMinutes = Math.Clamp(value, 1, 1440); OnPropertyChanged(); }
+        }
+
+        public bool ScheduleMon { get => _scheduleMon; set { _scheduleMon = value; OnPropertyChanged(); } }
+        public bool ScheduleTue { get => _scheduleTue; set { _scheduleTue = value; OnPropertyChanged(); } }
+        public bool ScheduleWed { get => _scheduleWed; set { _scheduleWed = value; OnPropertyChanged(); } }
+        public bool ScheduleThu { get => _scheduleThu; set { _scheduleThu = value; OnPropertyChanged(); } }
+        public bool ScheduleFri { get => _scheduleFri; set { _scheduleFri = value; OnPropertyChanged(); } }
+        public bool ScheduleSat { get => _scheduleSat; set { _scheduleSat = value; OnPropertyChanged(); } }
+        public bool ScheduleSun { get => _scheduleSun; set { _scheduleSun = value; OnPropertyChanged(); } }
+
+        public List<string> GetSelectedScheduleWeeklyDaysList()
+        {
+            var list = new List<string>();
+            if (ScheduleMon) list.Add("Mon");
+            if (ScheduleTue) list.Add("Tue");
+            if (ScheduleWed) list.Add("Wed");
+            if (ScheduleThu) list.Add("Thu");
+            if (ScheduleFri) list.Add("Fri");
+            if (ScheduleSat) list.Add("Sat");
+            if (ScheduleSun) list.Add("Sun");
+            if (list.Count == 0)
+            {
+                list.AddRange(new[] { "Mon", "Wed", "Fri" });
+            }
+            return list;
+        }
+
+        public void ApplyScheduleWeeklyDays(IEnumerable<string>? days)
+        {
+            var norm = RoboProfileQueueService.NormalizeWeeklyDays(days);
+            var set = new HashSet<string>(norm, StringComparer.OrdinalIgnoreCase);
+            _scheduleMon = set.Contains("Mon");
+            _scheduleTue = set.Contains("Tue");
+            _scheduleWed = set.Contains("Wed");
+            _scheduleThu = set.Contains("Thu");
+            _scheduleFri = set.Contains("Fri");
+            _scheduleSat = set.Contains("Sat");
+            _scheduleSun = set.Contains("Sun");
+            OnPropertyChanged(nameof(ScheduleMon));
+            OnPropertyChanged(nameof(ScheduleTue));
+            OnPropertyChanged(nameof(ScheduleWed));
+            OnPropertyChanged(nameof(ScheduleThu));
+            OnPropertyChanged(nameof(ScheduleFri));
+            OnPropertyChanged(nameof(ScheduleSat));
+            OnPropertyChanged(nameof(ScheduleSun));
+        }
+
+        public string BuildWeeklyDaysArgument()
+        {
+            return string.Join(",", GetSelectedScheduleWeeklyDaysList().Select(d => d.ToUpperInvariant()));
+        }
+
+        public static string BuildBackupScheduleCliArgs(
+            string? frequency,
+            int intervalMinutes,
+            string? weeklyDaysArg,
+            int monthDay,
+            string startDateStr,
+            bool includeStartDate,
+            string timeStr)
+        {
+            string freqUpper = string.IsNullOrWhiteSpace(frequency) ? "DAILY" : frequency.Trim().ToUpperInvariant();
+            string sdArg = includeStartDate ? $" /sd \"{startDateStr}\"" : string.Empty;
+            int clampedMinutes = Math.Clamp(intervalMinutes <= 0 ? 60 : intervalMinutes, 1, 1440);
+            string safeDays = string.IsNullOrWhiteSpace(weeklyDaysArg) ? "MON,WED,FRI" : weeklyDaysArg.Trim();
+
+            return freqUpper switch
+            {
+                "INTERVAL" when clampedMinutes >= 1440 && clampedMinutes % 1440 == 0
+                    => $"/sc DAILY{sdArg} /st {timeStr}",
+                "INTERVAL" when clampedMinutes < 60 || (clampedMinutes % 60 != 0)
+                    => $"/sc MINUTE /mo {Math.Clamp(clampedMinutes, 1, 1439)}{sdArg} /st {timeStr}",
+                "INTERVAL"
+                    => $"/sc HOURLY /mo {Math.Clamp(clampedMinutes / 60, 1, 23)}{sdArg} /st {timeStr}",
+                "HOURLY"
+                    => $"/sc HOURLY /mo 1{sdArg} /st {timeStr}",
+                "WEEKLY" => $"/sc WEEKLY /d {safeDays}{sdArg} /st {timeStr}",
+                "MONTHLY" => $"/sc MONTHLY /d {Math.Clamp(monthDay, 1, 28)}{sdArg} /st {timeStr}",
+                "LOGON" or "ONLOGON" => "/sc ONLOGON",
+                "ONSTART" => "/sc ONSTART",
+                _ => $"/sc DAILY{sdArg} /st {timeStr}"
+            };
         }
 
         public DateTime ScheduleStartDate
@@ -1449,7 +1582,7 @@ namespace RoboBackupStudio.ViewModels
         public int CleanupScheduleHourlyInterval
         {
             get => _cleanupScheduleHourlyInterval;
-            set { _cleanupScheduleHourlyInterval = Math.Clamp(value, 1, 24); OnPropertyChanged(); }
+            set { _cleanupScheduleHourlyInterval = Math.Clamp(value, 1, 23); OnPropertyChanged(); }
         }
 
         public DateTime CleanupScheduleStartDate
@@ -1849,7 +1982,7 @@ namespace RoboBackupStudio.ViewModels
             set { _autoSaveStatusText = value; OnPropertyChanged(); }
         }
 
-        #region Dynamic Application Version (v2.28.1)
+        #region Dynamic Application Version (v2.28.5)
 
         private static string ResolveAppVersion()
         {
@@ -1870,7 +2003,7 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
             catch { }
-            return "v2.28.1";
+            return "v2.28.5";
         }
 
         public static string CurrentAppVersion => ResolveAppVersion();
@@ -2559,6 +2692,7 @@ namespace RoboBackupStudio.ViewModels
                 WaitTime = WaitTime,
                 ExcludedFiles = ExcludedFiles,
                 ExcludedDirs = ExcludedDirs,
+                CustomFlags = CustomFlags,
                 IsListOnly = forceListOnly ?? IsListOnly
             };
         }
@@ -2621,6 +2755,7 @@ namespace RoboBackupStudio.ViewModels
                         _waitTime = Math.Max(0, snap.WaitTime);
                         if (snap.ExcludedFiles != null) _excludedFiles = snap.ExcludedFiles;
                         if (snap.ExcludedDirs != null) _excludedDirs = snap.ExcludedDirs;
+                        if (snap.CustomFlags != null) _customFlags = snap.CustomFlags;
                         _isCopyAll = snap.IsCopyAll;
                         _isCopySec = snap.IsCopySec;
                         _isSecFix = snap.IsSecFix;
@@ -2792,6 +2927,7 @@ namespace RoboBackupStudio.ViewModels
                 WaitTime = WaitTime,
                 ExcludedFiles = ExcludedFiles,
                 ExcludedDirs = ExcludedDirs,
+                CustomFlags = CustomFlags,
                 IsCopyAll = IsCopyAll,
                 IsCopySec = IsCopySec,
                 IsSecFix = IsSecFix,
@@ -4108,7 +4244,21 @@ namespace RoboBackupStudio.ViewModels
                 else
                 {
                     Logs.Add($"[{DateTime.Now:HH:mm:ss}] [Snapshot Auto-Create Failed] {snapRes.Message}");
-                    StatusText = "스냅샷 생성 실패";
+                    StatusText = IsEnglishLanguage ? "Snapshot creation failed" : "스냅샷 생성 실패";
+                    ProgressPercent = 0;
+                    EstimatedRemainingTimeText = "-";
+                    CurrentActiveFile = IsEnglishLanguage ? "Snapshot creation failed" : "스냅샷 생성 실패";
+                    CurrentActiveFileDetail = snapRes.Message;
+                    RecordBackupHistoryFromVm(
+                        triggerSource: "gui",
+                        exitCode: 16,
+                        isDryRun: IsListOnly,
+                        durationSeconds: 0,
+                        summaryMessage: $"[Snapshot Auto-Create Failed] {snapRes.Message}",
+                        filesCopied: 0,
+                        filesFailed: 0,
+                        bytesCopied: 0,
+                        isCancelled: false);
                     if (autoVss != null)
                     {
                         try { await autoVss.ReleaseSnapshotAsync(); } catch { }
@@ -5676,17 +5826,17 @@ namespace RoboBackupStudio.ViewModels
                     string startDateStr = ScheduleStartDate.ToString("d", System.Globalization.CultureInfo.CurrentCulture);
                     bool includeStartDate = ScheduleStartDate.Date > DateTime.Today;
                     string timeStr = $"{ScheduleHour:D2}:{ScheduleMinute:D2}";
+                    string weeklyDaysArg = BuildWeeklyDaysArgument();
+                    int clampedIntervalMinutes = Math.Clamp(ScheduleIntervalMinutes <= 0 ? 60 : ScheduleIntervalMinutes, 1, 1440);
 
-                    string sdArg = includeStartDate ? $" /sd \"{startDateStr}\"" : "";
-                    string scheduleArg = freqUpper switch
-                    {
-                        "HOURLY" or "INTERVAL" => $"/sc HOURLY /mo 1{sdArg} /st {timeStr}",
-                        "WEEKLY" => $"/sc WEEKLY /d MON,WED,FRI{sdArg} /st {timeStr}",
-                        "MONTHLY" => $"/sc MONTHLY /d {Math.Clamp(ScheduleStartDate.Day, 1, 28)}{sdArg} /st {timeStr}",
-                        "LOGON" or "ONLOGON" => "/sc ONLOGON",
-                        "ONSTART" => "/sc ONSTART",
-                        _ => $"/sc DAILY{sdArg} /st {timeStr}"
-                    };
+                    string scheduleArg = BuildBackupScheduleCliArgs(
+                        freqUpper,
+                        clampedIntervalMinutes,
+                        weeklyDaysArg,
+                        ScheduleStartDate.Day,
+                        startDateStr,
+                        includeStartDate,
+                        timeStr);
 
                     string exePath = Environment.ProcessPath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "RoboBackupStudio.exe");
                     if (SelectedProfile != null)
@@ -5743,7 +5893,21 @@ namespace RoboBackupStudio.ViewModels
                         psi.ArgumentList.Add(taskName);
                         psi.ArgumentList.Add("/tr");
                         psi.ArgumentList.Add(scheduledAction);
-                        if (freqUpper == "HOURLY" || freqUpper == "INTERVAL")
+                        if (freqUpper == "INTERVAL" && clampedIntervalMinutes >= 1440 && clampedIntervalMinutes % 1440 == 0)
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("DAILY");
+                        }
+                        else if (freqUpper == "INTERVAL" && (clampedIntervalMinutes < 60 || clampedIntervalMinutes % 60 != 0))
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("MINUTE");
+                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add(Math.Clamp(clampedIntervalMinutes, 1, 1439).ToString());
+                        }
+                        else if (freqUpper == "INTERVAL")
+                        {
+                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("HOURLY");
+                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add(Math.Clamp(clampedIntervalMinutes / 60, 1, 23).ToString());
+                        }
+                        else if (freqUpper == "HOURLY")
                         {
                             psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("HOURLY");
                             psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add("1");
@@ -5751,7 +5915,7 @@ namespace RoboBackupStudio.ViewModels
                         else if (freqUpper == "WEEKLY")
                         {
                             psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("WEEKLY");
-                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add("MON,WED,FRI");
+                            psi.ArgumentList.Add("/d"); psi.ArgumentList.Add(weeklyDaysArg);
                         }
                         else if (freqUpper == "MONTHLY")
                         {
@@ -6342,7 +6506,7 @@ namespace RoboBackupStudio.ViewModels
                     }
                     else if (freqUpper == "HOURLY")
                     {
-                        scheduleArg += $" /mo {CleanupScheduleHourlyInterval}{sdArg} /st {timeStr}";
+                        scheduleArg += $" /mo {Math.Clamp(CleanupScheduleHourlyInterval, 1, 23)}{sdArg} /st {timeStr}";
                     }
                     else if (freqUpper == "DAILY")
                     {
@@ -6380,7 +6544,7 @@ namespace RoboBackupStudio.ViewModels
                         }
                         else if (freqUpper == "HOURLY")
                         {
-                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add(CleanupScheduleHourlyInterval.ToString());
+                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add(Math.Clamp(CleanupScheduleHourlyInterval, 1, 23).ToString());
                         }
                         bool cleanupRequiresTimeArgs = freqUpper != "ONLOGON" && freqUpper != "ONSTART";
                         if (cleanupRequiresTimeArgs)
@@ -10612,6 +10776,7 @@ namespace RoboBackupStudio.ViewModels
         public int WaitTime { get; set; } = 5;
         public string ExcludedFiles { get; set; } = "";
         public string ExcludedDirs { get; set; } = "";
+        public string CustomFlags { get; set; } = "";
         public bool IsCopyAll { get; set; } = false;
         public bool IsCopySec { get; set; } = false;
         public bool IsSecFix { get; set; } = false;

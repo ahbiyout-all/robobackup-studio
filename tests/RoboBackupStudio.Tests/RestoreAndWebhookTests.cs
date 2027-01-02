@@ -122,7 +122,7 @@ namespace RoboBackupStudio.Tests
             cfg.Provider = "generic";
             var json = WebhookNotificationService.BuildPayloadJson(cfg, failEv);
             using var doc = JsonDocument.Parse(json);
-            Assert.Equal("v2.28.1", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal("v2.28.5", doc.RootElement.GetProperty("version").GetString());
             Assert.Equal("FAILED", doc.RootElement.GetProperty("status").GetString());
         }
 

@@ -19,6 +19,7 @@ namespace RoboBackupStudio.ViewModels
     public partial class MainViewModel
     {
         private string _currentLanguage = "ko";
+        private string? _savedActiveProfileId;
         private BackupProfileItem? _selectedProfile;
         private bool _isQueueRunning;
         private bool _isSwitchingProfile;
@@ -67,7 +68,7 @@ namespace RoboBackupStudio.ViewModels
                     OnPropertyChanged(nameof(IsKoreanLanguage));
                     OnPropertyChanged(nameof(IsEnglishLanguage));
                     NotifyLocalizedTextsChanged();
-                    SaveUiLanguagePreferenceSafe(normalized);
+                    SaveUiPreferencesSafe(normalized, _selectedProfile?.Id ?? _savedActiveProfileId);
                 }
             }
         }
@@ -104,6 +105,11 @@ namespace RoboBackupStudio.ViewModels
                 if (_selectedProfile != null && !_isSwitchingProfile)
                 {
                     ApplyProfileToCurrentJob(_selectedProfile);
+                }
+                if (_isViewModelInitialized && _selectedProfile != null)
+                {
+                    _savedActiveProfileId = _selectedProfile.Id;
+                    SaveUiPreferencesSafe(_currentLanguage, _savedActiveProfileId);
                 }
             }
         }
@@ -151,9 +157,10 @@ namespace RoboBackupStudio.ViewModels
             OnPropertyChanged(nameof(QueueContinueOnErrorText));
             OnPropertyChanged(nameof(QueueStopButtonText));
             NotifyRestoreAndAlertsLocalizedTexts();
+            NotifyV225LocalizedTexts();
         }
 
-        private void LoadUiLanguagePreferenceSafe()
+        private void LoadUiPreferencesSafe()
         {
             try
             {
@@ -167,6 +174,10 @@ namespace RoboBackupStudio.ViewModels
                     OnPropertyChanged(nameof(IsEnglishLanguage));
                     NotifyLocalizedTextsChanged();
                 }
+                if (doc.RootElement.TryGetProperty("activeProfileId", out var profEl) && profEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    _savedActiveProfileId = profEl.GetString();
+                }
             }
             catch
             {
@@ -174,11 +185,15 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        private void SaveUiLanguagePreferenceSafe(string lang)
+        private void SaveUiPreferencesSafe(string lang, string? activeProfileId = null)
         {
             try
             {
-                var json = System.Text.Json.JsonSerializer.Serialize(new { language = lang });
+                var json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    language = lang,
+                    activeProfileId = activeProfileId ?? _selectedProfile?.Id ?? _savedActiveProfileId ?? string.Empty
+                });
                 WriteTextAtomically(UiPrefsFilePath, json);
             }
             catch
@@ -208,7 +223,7 @@ namespace RoboBackupStudio.ViewModels
 
         private void InitializeProfilesAndLanguage()
         {
-            LoadUiLanguagePreferenceSafe();
+            LoadUiPreferencesSafe();
 
             ChangeLanguageCommand = new RelayCommand(param =>
             {
@@ -245,10 +260,36 @@ namespace RoboBackupStudio.ViewModels
                 createdInitialProfile = true;
             }
 
+            BackupProfileItem targetSelection = Profiles[0];
+            if (!string.IsNullOrWhiteSpace(_savedActiveProfileId))
+            {
+                var matched = Profiles.FirstOrDefault(p => string.Equals(p.Id, _savedActiveProfileId, StringComparison.OrdinalIgnoreCase));
+                if (matched != null) targetSelection = matched;
+            }
+
+            bool keepLoadedAutoSave = false;
+            if (!createdInitialProfile && IsAutoSaveEnabled)
+            {
+                try
+                {
+                    string autoPath = GetAutoSaveFilePath();
+                    if (File.Exists(autoPath) &&
+                        (!File.Exists(ProfilesStoreFilePath) || File.GetLastWriteTimeUtc(autoPath) > File.GetLastWriteTimeUtc(ProfilesStoreFilePath)))
+                    {
+                        keepLoadedAutoSave = true;
+                    }
+                }
+                catch { }
+            }
+
             _isSwitchingProfile = true;
-            SelectedProfile = Profiles[0];
+            SelectedProfile = targetSelection;
             _isSwitchingProfile = false;
-            if (!createdInitialProfile && SelectedProfile != null)
+            if (keepLoadedAutoSave && SelectedProfile != null)
+            {
+                CaptureCurrentJobIntoProfile(SelectedProfile);
+            }
+            else if (!createdInitialProfile && SelectedProfile != null)
             {
                 ApplyProfileToCurrentJob(SelectedProfile);
             }
@@ -268,8 +309,9 @@ namespace RoboBackupStudio.ViewModels
             target.WaitTime = Math.Max(0, WaitTime);
             target.ExcludeFiles = ExcludedFiles ?? string.Empty;
             target.ExcludeDirs = ExcludedDirs ?? string.Empty;
+            target.CustomFlags = RoboProfileQueueService.StripControlChars(CustomFlags);
 
-            // [v2.27.4] Persist all 43 RobocopyCommandOptions flags losslessly (prevents silent flag drops on profile switch / CLI)
+            // [v2.27.4] Persist all RobocopyCommandOptions flags losslessly (prevents silent flag drops on profile switch / CLI)
             try
             {
                 target.RobocopyOptionsJson = RobocopyCommandBuilder.SerializeOptions(BuildCommandOptions());
@@ -304,9 +346,10 @@ namespace RoboBackupStudio.ViewModels
             {
                 Enabled = target.Schedule?.Enabled ?? false,
                 Frequency = RoboProfileQueueService.NormalizeScheduleFrequency(ScheduleFrequency),
-                IntervalMinutes = Math.Clamp(target.Schedule?.IntervalMinutes ?? 60, 1, 10080),
+                IntervalMinutes = Math.Clamp(ScheduleIntervalMinutes, 1, 1440),
                 DailyTime = RoboProfileQueueService.NormalizeDailyTime($"{ScheduleHour:D2}:{ScheduleMinute:D2}"),
-                RunWithHighestPrivileges = true
+                WeeklyDays = GetSelectedScheduleWeeklyDaysList(),
+                RunWithHighestPrivileges = RunWithHighestPrivileges
             };
         }
 
@@ -360,6 +403,9 @@ namespace RoboBackupStudio.ViewModels
                     WaitTime = Math.Max(0, fullOpts.WaitTime);
                     ExcludedFiles = fullOpts.ExcludedFiles ?? string.Empty;
                     ExcludedDirs = fullOpts.ExcludedDirs ?? string.Empty;
+                    CustomFlags = !string.IsNullOrWhiteSpace(fullOpts.CustomFlags)
+                        ? fullOpts.CustomFlags
+                        : (profile.CustomFlags ?? string.Empty);
                     IsListOnly = fullOpts.IsListOnly;
                 }
                 else
@@ -373,6 +419,7 @@ namespace RoboBackupStudio.ViewModels
                     WaitTime = Math.Max(0, profile.WaitTime);
                     ExcludedFiles = profile.ExcludeFiles ?? string.Empty;
                     ExcludedDirs = profile.ExcludeDirs ?? string.Empty;
+                    CustomFlags = profile.CustomFlags ?? string.Empty;
                 }
 
                 if (profile.NasAuth != null)
@@ -403,6 +450,8 @@ namespace RoboBackupStudio.ViewModels
                 if (profile.Schedule != null)
                 {
                     ScheduleFrequency = RoboProfileQueueService.NormalizeScheduleFrequency(profile.Schedule.Frequency);
+                    ScheduleIntervalMinutes = Math.Clamp(profile.Schedule.IntervalMinutes <= 0 ? 60 : profile.Schedule.IntervalMinutes, 1, 1440);
+                    ApplyScheduleWeeklyDays(profile.Schedule.WeeklyDays);
                     var normalizedTime = RoboProfileQueueService.NormalizeDailyTime(profile.Schedule.DailyTime);
                     var parts = normalizedTime.Split(':');
                     if (parts.Length == 2 &&

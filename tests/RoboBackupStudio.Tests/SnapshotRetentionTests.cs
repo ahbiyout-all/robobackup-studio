@@ -138,7 +138,7 @@ namespace RoboBackupStudio.Tests
                 string json = RoboSnapshotRetentionService.ExportReportToJson(plan);
                 using var doc = JsonDocument.Parse(json);
                 Assert.Equal("robobackup-retention-report", doc.RootElement.GetProperty("schema").GetString());
-                Assert.Equal("v2.28.1", doc.RootElement.GetProperty("version").GetString());
+                Assert.Equal("v2.28.5", doc.RootElement.GetProperty("version").GetString());
 
                 // Confirmed execution deletes ONLY expired unprotected snapshot
                 var executed = await RoboSnapshotRetentionService.ExecutePruneAsync(plan, userConfirmed: true);
@@ -438,7 +438,7 @@ namespace RoboBackupStudio.Tests
             Assert.Empty(RoboSnapshotRetentionService.FilterDecisions(plan.Decisions, "prune", "no-such-snapshot"));
 
             using var doc = JsonDocument.Parse(RoboSnapshotRetentionService.ExportReportToJson(plan));
-            Assert.Equal("v2.28.1", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal("v2.28.5", doc.RootElement.GetProperty("version").GetString());
         }
     }
 }

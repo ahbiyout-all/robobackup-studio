@@ -41,6 +41,13 @@ namespace RoboBackupStudio.Core
         // [v2.28.0] Progressive Disclosure UI Mode (false = Simple Mode default, true = Expert Mode)
         public bool PreferExpertMode { get; set; }
 
+        // [v2.28.3] System Tray & Background Notification preferences
+        public bool IsMinimizeToTrayEnabled { get; set; } = true;
+        public bool IsTrayNotificationEnabled { get; set; } = true;
+        public bool IsBackupTriggerNotifyEnabled { get; set; } = true;
+        public bool IsBackupCompleteNotifyEnabled { get; set; } = true;
+        public bool IsScheduledBackupNotifyEnabled { get; set; } = true;
+
         public string UpdatedAtUtc { get; set; } = DateTime.UtcNow.ToString("O");
 
         public GlobalAutomationPolicy Normalized()
@@ -68,6 +75,11 @@ namespace RoboBackupStudio.Core
                 RetentionMaxAgeDays = Math.Clamp(RetentionMaxAgeDays, 0, 3650),
                 RetentionMaxTotalSizeMb = Math.Clamp(RetentionMaxTotalSizeMb, 0, 10_000_000),
                 PreferExpertMode = PreferExpertMode,
+                IsMinimizeToTrayEnabled = IsMinimizeToTrayEnabled,
+                IsTrayNotificationEnabled = IsTrayNotificationEnabled,
+                IsBackupTriggerNotifyEnabled = IsBackupTriggerNotifyEnabled,
+                IsBackupCompleteNotifyEnabled = IsBackupCompleteNotifyEnabled,
+                IsScheduledBackupNotifyEnabled = IsScheduledBackupNotifyEnabled,
                 UpdatedAtUtc = string.IsNullOrWhiteSpace(UpdatedAtUtc) ? DateTime.UtcNow.ToString("O") : UpdatedAtUtc
             };
         }

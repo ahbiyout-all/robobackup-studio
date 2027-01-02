@@ -136,6 +136,7 @@ export interface BackupJob {
   nasAuth?: NasAuthConfig;
   status: BackupStatus;
   autoVerifyAfterBackup?: boolean;
+  autoVssPreflight?: boolean;
   lastRun?: string;
   lastRunStatus?: 'success' | 'failed' | 'partial';
   totalFiles: number;

@@ -617,7 +617,7 @@ namespace RoboBackupStudio.Tests
         public void V2279VersionMetadataAndProviderDispose_StayConsistent()
         {
             var env = new ProfileExportEnvelope();
-            Assert.Equal("v2.28.1", env.AppVersion);
+            Assert.Equal("v2.28.5", env.AppVersion);
 
             using var vss = new RoboVssProvider();
             vss.Dispose(); // Safe idempotent dispose with no active snapshot

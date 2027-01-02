@@ -20,11 +20,13 @@ import {
   Gauge
 } from 'lucide-react';
 import { RobocopyFlags } from '../types';
+import { AppLanguage } from '../utils/i18n';
 
 interface AdvancedRobocopyMenuProps {
   flags: RobocopyFlags;
   onUpdateFlag: <K extends keyof RobocopyFlags>(key: K, value: RobocopyFlags[K]) => void;
   onApplyPresetFlags?: (partialFlags: Partial<RobocopyFlags>) => void;
+  language?: AppLanguage;
 }
 
 type AdvancedCategory = 'all' | 'security' | 'performance' | 'filter' | 'realtime' | 'nas' | 'logging';
@@ -33,7 +35,9 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
   flags,
   onUpdateFlag,
   onApplyPresetFlags,
+  language = 'ko',
 }) => {
+  const isEn = language === 'en';
   const [activeCategory, setActiveCategory] = useState<AdvancedCategory>('all');
   const [selectedQuickPreset, setSelectedQuickPreset] = useState<string | null>(null);
   const [searchKeyword, setSearchKeyword] = useState<string>('');
@@ -118,16 +122,20 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h3 className="text-base font-bold text-white">Robocopy 고급 명령어 &amp; 엔터프라이즈 옵션</h3>
+              <h3 className="text-base font-bold text-white">
+                {isEn ? 'Advanced Robocopy Switches & Enterprise Options' : 'Robocopy 고급 명령어 & 엔터프라이즈 옵션'}
+              </h3>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                고급 설정 허브
+                {isEn ? 'Expert Hub' : '고급 설정 허브'}
               </span>
               <span className="text-xs px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50">
-                {isMenuExpanded ? '클릭하여 접기 ▲' : '클릭하여 펼치기 ▼'}
+                {isMenuExpanded ? (isEn ? 'Collapse ▲' : '클릭하여 접기 ▲') : (isEn ? 'Expand ▼' : '클릭하여 펼치기 ▼')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              서버 마이그레이션, NTFS ACL 권한 복제, 멀티스레드 대역폭 조절, 정밀 필터링 및 실시간 감시 옵션을 분류별로 설정합니다.
+              {isEn
+                ? 'Configure server migration, NTFS ACL cloning, multithread throttling, precision filtering, and real-time monitoring options.'
+                : '서버 마이그레이션, NTFS ACL 권한 복제, 멀티스레드 대역폭 조절, 정밀 필터링 및 실시간 감시 옵션을 분류별로 설정합니다.'}
             </p>
           </div>
         </div>
@@ -136,7 +144,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
           <button
             type="button"
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-            title={isMenuExpanded ? "메뉴 접기" : "메뉴 펼치기"}
+            title={isMenuExpanded ? (isEn ? 'Collapse menu' : '메뉴 접기') : (isEn ? 'Expand menu' : '메뉴 펼치기')}
           >
             {isMenuExpanded ? <ChevronUp className="w-5 h-5 text-purple-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
           </button>
@@ -156,7 +164,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                   activeCategory === 'all' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                전체보기
+                {isEn ? 'All' : '전체보기'}
               </button>
               <button
                 type="button"
@@ -166,7 +174,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>1. 보안/권한</span>
+                <span>{isEn ? '1. Security/ACL' : '1. 보안/권한'}</span>
               </button>
               <button
                 type="button"
@@ -176,7 +184,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 }`}
               >
                 <Gauge className="w-3.5 h-3.5" />
-                <span>2. 성능/대역폭</span>
+                <span>{isEn ? '2. Perf/Bandwidth' : '2. 성능/대역폭'}</span>
               </button>
               <button
                 type="button"
@@ -186,7 +194,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 }`}
               >
                 <Filter className="w-3.5 h-3.5" />
-                <span>3. 정밀필터</span>
+                <span>{isEn ? '3. Filters' : '3. 정밀필터'}</span>
               </button>
               <button
                 type="button"
@@ -196,7 +204,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />
-                <span>4. 실시간감시</span>
+                <span>{isEn ? '4. Real-Time' : '4. 실시간감시'}</span>
               </button>
               <button
                 type="button"
@@ -206,7 +214,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 }`}
               >
                 <HardDrive className="w-3.5 h-3.5" />
-                <span>5. NAS/로깅</span>
+                <span>{isEn ? '5. NAS/Logging' : '5. NAS/로깅'}</span>
               </button>
             </div>
 
@@ -217,7 +225,7 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                 type="text"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="플래그 또는 기능 검색 (예: COPYALL, IPG)..."
+                placeholder={isEn ? 'Search flag or feature (e.g. COPYALL, IPG)...' : '플래그 또는 기능 검색 (예: COPYALL, IPG)...'}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-purple-500 font-mono"
               />
               {searchKeyword && (
@@ -239,19 +247,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-purple-300">
                   <ShieldCheck className="w-4 h-4 text-purple-400" />
-                  <h4>1. 보안, 권한 및 특수 모드 (Security &amp; Advanced Modes)</h4>
+                  <h4>{isEn ? '1. Security, ACL Permissions & Special Modes' : '1. 보안, 권한 및 특수 모드 (Security & Advanced Modes)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {/* /ZB */}
                   <div 
-                    title="백업 모드 + 재시작 가능 (/ZB): 접근 거부(Access Denied) 시 Windows 백업 연산자 권한(SeBackupPrivilege)을 발동하여 잠긴 파일까지 강제 복사하며, 네트워크 끊김 시 이어서 복사합니다."
+                    title={isEn ? 'Restartable + Backup Mode (/ZB): Uses SeBackupPrivilege on Access Denied and supports resuming interrupted network transfers.' : '백업 모드 + 재시작 가능 (/ZB): 접근 거부(Access Denied) 시 Windows 백업 연산자 권한(SeBackupPrivilege)을 발동하여 잠긴 파일까지 강제 복사하며, 네트워크 끊김 시 이어서 복사합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.restartableBackupMode ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/ZB</code>
-                        <span className="text-xs font-bold text-white">백업 모드 + 재시작 가능</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Backup + Restartable Mode' : '백업 모드 + 재시작 가능'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -270,13 +278,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /COPYALL */}
                   <div 
-                    title="전체 메타데이터 복제 (/COPYALL): 데이터, 속성, 시간, NTFS 보안 권한(ACL), 소유자, 감사 정보를 100% 원본 그대로 복제합니다 (/COPY:DATSOU 와 동일, 서버 이전 필수)."
+                    title={isEn ? 'Copy All Metadata (/COPYALL): Clones Data, Attributes, Timestamps, NTFS ACLs, Ownership, and Auditing (/COPY:DATSOU).' : '전체 메타데이터 복제 (/COPYALL): 데이터, 속성, 시간, NTFS 보안 권한(ACL), 소유자, 감사 정보를 100% 원본 그대로 복제합니다 (/COPY:DATSOU 와 동일, 서버 이전 필수).'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.copyAll ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/COPYALL</code>
-                        <span className="text-xs font-bold text-white">전체 메타데이터 복제 (/COPY:DATSOU)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Copy All Metadata (/COPY:DATSOU)' : '전체 메타데이터 복제 (/COPY:DATSOU)'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -292,13 +300,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /SEC */}
                   <div 
-                    title="보안 권한(NTFS ACL) 복사 (/SEC): 기본 속성에 추가로 NTFS 보안 권한(ACL)을 대상 파일 및 폴더에 복제합니다 (/COPY:DATS 와 동일)."
+                    title={isEn ? 'Copy NTFS Security (/SEC): Copies file data, attributes, timestamps, and NTFS ACLs (/COPY:DATS).' : '보안 권한(NTFS ACL) 복사 (/SEC): 기본 속성에 추가로 NTFS 보안 권한(ACL)을 대상 파일 및 폴더에 복제합니다 (/COPY:DATS 와 동일).'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.copySec ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/SEC</code>
-                        <span className="text-xs font-bold text-white">보안 권한(NTFS ACL) 복사</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Copy Security (NTFS ACL)' : '보안 권한(NTFS ACL) 복사'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -312,13 +320,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /SECFIX */}
                   <div 
-                    title="보안 권한만 강제 갱신 (/SECFIX): 파일 본문 데이터는 재전송하지 않고 기존 대상 파일의 NTFS 보안 권한(ACL)만 새로고침하여 동기화합니다."
+                    title={isEn ? 'Fix Security Only (/SECFIX): Refreshes NTFS security on destination files without re-transferring data.' : '보안 권한만 강제 갱신 (/SECFIX): 파일 본문 데이터는 재전송하지 않고 기존 대상 파일의 NTFS 보안 권한(ACL)만 새로고침하여 동기화합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.secFix ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/SECFIX</code>
-                        <span className="text-xs font-bold text-white">보안 권한만 강제 갱신</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Fix ACLs Only' : '보안 권한만 강제 갱신'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -331,13 +339,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /TIMFIX */}
                   <div 
-                    title="타임스탬프만 강제 동기화 (/TIMFIX): 파일 본문을 다시 복사하지 않고 원본과 대상의 생성/수정 날짜·시간 메타데이터만 동일하게 맞춥니다."
+                    title={isEn ? 'Fix Timestamps Only (/TIMFIX): Syncs file creation/modification timestamps without recopying file contents.' : '타임스탬프만 강제 동기화 (/TIMFIX): 파일 본문을 다시 복사하지 않고 원본과 대상의 생성/수정 날짜·시간 메타데이터만 동일하게 맞춥니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.timFix ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/TIMFIX</code>
-                        <span className="text-xs font-bold text-white">타임스탬프만 강제 동기화</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Fix Timestamps Only' : '타임스탬프만 강제 동기화'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -350,13 +358,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /NOOFFLOAD */}
                   <div 
-                    title="ODX 복사 오프로드 비활성화 (/NOOFFLOAD): 스토리지 하드웨어 오프로드 호환성 문제가 있을 때 순수 네트워크 전송으로 강제하여 끊김을 방지합니다."
+                    title={isEn ? 'Disable ODX Offload (/NOOFFLOAD): Forces standard host-driven copy when hardware ODX offload has compatibility issues.' : 'ODX 복사 오프로드 비활성화 (/NOOFFLOAD): 스토리지 하드웨어 오프로드 호환성 문제가 있을 때 순수 네트워크 전송으로 강제하여 끊김을 방지합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.noOffload ? 'bg-purple-950/40 border-purple-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-purple-300 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/60">/NOOFFLOAD</code>
-                        <span className="text-xs font-bold text-white">ODX 복사 오프로드 비활성화</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Disable ODX Copy Offload' : 'ODX 복사 오프로드 비활성화'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -375,19 +383,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-blue-300">
                   <Gauge className="w-4 h-4 text-blue-400" />
-                  <h4>2. 성능 및 I/O 대역폭 제어 (Performance &amp; Throttling)</h4>
+                  <h4>{isEn ? '2. Performance & I/O Bandwidth Throttling' : '2. 성능 및 I/O 대역폭 제어 (Performance & Throttling)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {/* /MT:n Threads */}
                   <div 
-                    title="멀티스레드 병렬 복사 (/MT:n): 동시에 여러 파일을 병렬 복사합니다 (1~64 스레드, NVMe/SSD: 16~32 스레드 권장)."
+                    title={isEn ? 'Multithreaded Copy (/MT:n): Copies multiple files concurrently (1–64 threads; 16–32 recommended for NVMe/SSD).' : '멀티스레드 병렬 복사 (/MT:n): 동시에 여러 파일을 병렬 복사합니다 (1~64 스레드, NVMe/SSD: 16~32 스레드 권장).'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-blue-300 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/60">/MT:{flags.threads}</code>
-                        <span className="text-xs font-bold text-white">멀티스레드 병렬 복사</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Multithreaded Copy' : '멀티스레드 병렬 복사'}</span>
                       </div>
                       <span className="text-xs font-mono font-bold text-blue-400">{flags.threads} Threads</span>
                     </div>
@@ -403,13 +411,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /IPG:n Inter-Packet Gap */}
                   <div 
-                    title="패킷 간 지연 (/IPG:n): 업무 시간 중 네트워크 독점을 방지하기 위해 64KB 패킷마다 밀리초 단위로 대기합니다 (0 = 최대 속도)."
+                    title={isEn ? 'Inter-Packet Gap (/IPG:n): Waits n ms between 64KB packets to avoid saturating office networks (0 = full speed).' : '패킷 간 지연 (/IPG:n): 업무 시간 중 네트워크 독점을 방지하기 위해 64KB 패킷마다 밀리초 단위로 대기합니다 (0 = 최대 속도).'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-blue-300 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/60">/IPG:{flags.ipg || 0}</code>
-                        <span className="text-xs font-bold text-white">패킷 간 지연 (대역폭 조절)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Inter-Packet Gap (Throttle)' : '패킷 간 지연 (대역폭 조절)'}</span>
                       </div>
                       <span className="text-xs font-mono font-bold text-amber-400">{flags.ipg || 0} ms</span>
                     </div>
@@ -426,13 +434,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /XJ Exclude Junctions */}
                   <div 
-                    title="Junction 포인트 제외 (/XJ): Windows의 디렉터리 링크(Junction)를 제외하여 바로가기로 인한 무한 재귀 참조 탐색 오류를 차단합니다."
+                    title={isEn ? 'Exclude Junction Points (/XJ): Skips Windows junction points to prevent infinite directory recursion loops.' : 'Junction 포인트 제외 (/XJ): Windows의 디렉터리 링크(Junction)를 제외하여 바로가기로 인한 무한 재귀 참조 탐색 오류를 차단합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.excludeJunctions ? 'bg-blue-950/40 border-blue-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-blue-300 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/60">/XJ</code>
-                        <span className="text-xs font-bold text-white">Junction 포인트 제외 (무한루프 차단)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Exclude Junction Points' : 'Junction 포인트 제외 (무한루프 차단)'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -445,13 +453,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /SL Symbolic Link */}
                   <div 
-                    title="심볼릭 링크 자체 복제 (/SL): 링크가 가리키는 실제 원본 데이터 대신 심볼릭 링크(바로가기 정보) 자체를 복제합니다."
+                    title={isEn ? 'Copy Symbolic Links (/SL): Copies the symbolic link itself instead of following its target.' : '심볼릭 링크 자체 복제 (/SL): 링크가 가리키는 실제 원본 데이터 대신 심볼릭 링크(바로가기 정보) 자체를 복제합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.copySymlink ? 'bg-blue-950/40 border-blue-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-blue-300 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/60">/SL</code>
-                        <span className="text-xs font-bold text-white">심볼릭 링크 자체 복제</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Copy Symbolic Link As-Is' : '심볼릭 링크 자체 복제'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -464,13 +472,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /SJ Directory Junction */}
                   <div 
-                    title="디렉터리 Junction 링크 복제 (/SJ): 디렉터리 교차점(Junction)을 실제 파일로 펼치지 않고 Junction 링크 자체로 복사합니다."
+                    title={isEn ? 'Copy Junctions As-Is (/SJ): Copies directory junctions as junction links rather than expanding target files.' : '디렉터리 Junction 링크 복제 (/SJ): 디렉터리 교차점(Junction)을 실제 파일로 펼치지 않고 Junction 링크 자체로 복사합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.copyJunction ? 'bg-blue-950/40 border-blue-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-blue-300 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/60">/SJ</code>
-                        <span className="text-xs font-bold text-white">디렉터리 Junction 링크 복제</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Copy Directory Junction As-Is' : '디렉터리 Junction 링크 복제'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -489,19 +497,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-emerald-300">
                   <Filter className="w-4 h-4 text-emerald-400" />
-                  <h4>3. 정밀 파일 필터링 및 조건부 복사 (Advanced Filtering)</h4>
+                  <h4>{isEn ? '3. Precision File Filtering & Conditional Copy' : '3. 정밀 파일 필터링 및 조건부 복사 (Advanced Filtering)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {/* /XO Exclude Older */}
                   <div 
-                    title="오래된 파일 덮어쓰기 방지 (/XO): 대상 위치에 이미 더 최신 파일이 존재하면 원본의 오래된 파일로 덮어쓰지 않고 건너뜁니다."
+                    title={isEn ? 'Exclude Older (/XO): Skips source files if destination already has a newer version.' : '오래된 파일 덮어쓰기 방지 (/XO): 대상 위치에 이미 더 최신 파일이 존재하면 원본의 오래된 파일로 덮어쓰지 않고 건너뜁니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.excludeOlder ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/XO</code>
-                        <span className="text-xs font-bold text-white">오래된 파일 덮어쓰기 방지</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Exclude Older Files' : '오래된 파일 덮어쓰기 방지'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -514,13 +522,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /XN Exclude Newer */}
                   <div 
-                    title="최신 파일 복사 제외 (/XN): 대상 위치의 파일보다 원본 파일이 더 최신인 경우 복사를 건너뜁니다."
+                    title={isEn ? 'Exclude Newer (/XN): Skips source files that are newer than the destination copy.' : '최신 파일 복사 제외 (/XN): 대상 위치의 파일보다 원본 파일이 더 최신인 경우 복사를 건너뜁니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.excludeNewer ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/XN</code>
-                        <span className="text-xs font-bold text-white">최신 파일 복사 제외</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Exclude Newer Files' : '최신 파일 복사 제외'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -533,13 +541,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /XC Exclude Changed */}
                   <div 
-                    title="변경된 파일 제외 (/XC): 동일한 타임스탬프를 가졌으나 파일 크기가 달라진 변경된 파일을 건너뜁니다."
+                    title={isEn ? 'Exclude Changed (/XC): Skips files that have the same timestamp but different file sizes.' : '변경된 파일 제외 (/XC): 동일한 타임스탬프를 가졌으나 파일 크기가 달라진 변경된 파일을 건너뜁니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.excludeChanged ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/XC</code>
-                        <span className="text-xs font-bold text-white">변경된 파일 제외</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Exclude Changed Files' : '변경된 파일 제외'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -552,20 +560,24 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /MIN:n (Min File Size) */}
                   <div 
-                    title="최소 파일 크기 제한 (/MIN:n): 지정한 크기보다 작은 0바이트 빈 파일이나 소용량 로그를 복사에서 건너뜁니다."
+                    title={isEn ? 'Min File Size (/MIN:n): Skips empty 0-byte files or small logs below the specified threshold.' : '최소 파일 크기 제한 (/MIN:n): 지정한 크기보다 작은 0바이트 빈 파일이나 소용량 로그를 복사에서 건너뜁니다.'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/MIN</code>
-                        <span className="text-xs font-bold text-white">최소 파일 크기 (MB)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Min File Size (MB)' : '최소 파일 크기 (MB)'}</span>
                       </div>
-                      <span className="text-xs font-mono text-emerald-400">{flags.minFileSizeMb && flags.minFileSizeMb > 0 ? `${flags.minFileSizeMb} MB 이상` : '제한 없음'}</span>
+                      <span className="text-xs font-mono text-emerald-400">
+                        {flags.minFileSizeMb && flags.minFileSizeMb > 0
+                          ? (isEn ? `>= ${flags.minFileSizeMb} MB` : `${flags.minFileSizeMb} MB 이상`)
+                          : (isEn ? 'No limit' : '제한 없음')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (제한 없음)"
+                      placeholder={isEn ? '0 (No limit)' : '0 (제한 없음)'}
                       value={flags.minFileSizeMb !== undefined && !isNaN(flags.minFileSizeMb) ? flags.minFileSizeMb : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -577,20 +589,24 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /MAX:n (Max File Size) */}
                   <div 
-                    title="최대 파일 크기 제한 (/MAX:n): 지정한 크기를 초과하는 대용량 ISO나 동영상 파일을 복사에서 제외합니다."
+                    title={isEn ? 'Max File Size (/MAX:n): Excludes oversized ISO images or videos above the threshold.' : '최대 파일 크기 제한 (/MAX:n): 지정한 크기를 초과하는 대용량 ISO나 동영상 파일을 복사에서 제외합니다.'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/MAX</code>
-                        <span className="text-xs font-bold text-white">최대 파일 크기 (MB)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Max File Size (MB)' : '최대 파일 크기 (MB)'}</span>
                       </div>
-                      <span className="text-xs font-mono text-emerald-400">{flags.maxFileSizeMb && flags.maxFileSizeMb > 0 ? `${flags.maxFileSizeMb} MB 이하` : '제한 없음'}</span>
+                      <span className="text-xs font-mono text-emerald-400">
+                        {flags.maxFileSizeMb && flags.maxFileSizeMb > 0
+                          ? (isEn ? `<= ${flags.maxFileSizeMb} MB` : `${flags.maxFileSizeMb} MB 이하`)
+                          : (isEn ? 'No limit' : '제한 없음')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (제한 없음)"
+                      placeholder={isEn ? '0 (No limit)' : '0 (제한 없음)'}
                       value={flags.maxFileSizeMb !== undefined && !isNaN(flags.maxFileSizeMb) ? flags.maxFileSizeMb : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -602,20 +618,24 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /MINAGE:n (Min Age Days) */}
                   <div 
-                    title="최소 파일 연령 (/MINAGE:n): 지정한 일수보다 오래된 파일만 복사/아카이빙합니다 (예: 30일 이상 지난 로그)."
+                    title={isEn ? 'Min File Age (/MINAGE:n): Copies/archives only files older than N days (e.g., logs > 30 days).' : '최소 파일 연령 (/MINAGE:n): 지정한 일수보다 오래된 파일만 복사/아카이빙합니다 (예: 30일 이상 지난 로그).'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/MINAGE</code>
-                        <span className="text-xs font-bold text-white">최소 파일 연령 (경과일)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Min File Age (Days)' : '최소 파일 연령 (경과일)'}</span>
                       </div>
-                      <span className="text-xs font-mono text-emerald-400">{flags.minAgeDays && flags.minAgeDays > 0 ? `${flags.minAgeDays}일 이상` : '제한 없음'}</span>
+                      <span className="text-xs font-mono text-emerald-400">
+                        {flags.minAgeDays && flags.minAgeDays > 0
+                          ? (isEn ? `>= ${flags.minAgeDays}d` : `${flags.minAgeDays}일 이상`)
+                          : (isEn ? 'No limit' : '제한 없음')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (제한 없음)"
+                      placeholder={isEn ? '0 (No limit)' : '0 (제한 없음)'}
                       value={flags.minAgeDays !== undefined && !isNaN(flags.minAgeDays) ? flags.minAgeDays : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -627,20 +647,24 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /MAXAGE:n (Max Age Days) */}
                   <div 
-                    title="최대 파일 연령 (/MAXAGE:n): 지정한 일수 이내에 생성/수정된 최신 파일만 골라서 복사합니다."
+                    title={isEn ? 'Max File Age (/MAXAGE:n): Copies only recently modified files within the last N days.' : '최대 파일 연령 (/MAXAGE:n): 지정한 일수 이내에 생성/수정된 최신 파일만 골라서 복사합니다.'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/60">/MAXAGE</code>
-                        <span className="text-xs font-bold text-white">최대 파일 연령 (최근일)</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Max File Age (Days)' : '최대 파일 연령 (최근일)'}</span>
                       </div>
-                      <span className="text-xs font-mono text-emerald-400">{flags.maxAgeDays && flags.maxAgeDays > 0 ? `${flags.maxAgeDays}일 이내` : '제한 없음'}</span>
+                      <span className="text-xs font-mono text-emerald-400">
+                        {flags.maxAgeDays && flags.maxAgeDays > 0
+                          ? (isEn ? `<= ${flags.maxAgeDays}d` : `${flags.maxAgeDays}일 이내`)
+                          : (isEn ? 'No limit' : '제한 없음')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (제한 없음)"
+                      placeholder={isEn ? '0 (No limit)' : '0 (제한 없음)'}
                       value={flags.maxAgeDays !== undefined && !isNaN(flags.maxAgeDays) ? flags.maxAgeDays : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -658,26 +682,30 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-amber-300">
                   <RefreshCw className="w-4 h-4 text-amber-400" />
-                  <h4>4. 실시간 감시 및 연속 동기화 (Real-time Sync &amp; Time Window)</h4>
+                  <h4>{isEn ? '4. Real-Time Monitoring & Time Window' : '4. 실시간 감시 및 연속 동기화 (Real-time Sync & Time Window)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   {/* /MON:n */}
                   <div 
-                    title="실시간 변경 감시 (/MON:n): 원본 폴더에서 지정한 개수 이상의 파일 변경이 감지되면 즉시 다시 동기화를 시작합니다."
+                    title={isEn ? 'Monitor Changes (/MON:n): Triggers a new sync pass whenever n or more file changes occur.' : '실시간 변경 감시 (/MON:n): 원본 폴더에서 지정한 개수 이상의 파일 변경이 감지되면 즉시 다시 동기화를 시작합니다.'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-amber-300 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/60">/MON:n</code>
-                        <span className="text-xs font-bold text-white">실시간 변경 감시</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Monitor Changes' : '실시간 변경 감시'}</span>
                       </div>
-                      <span className="text-xs font-mono text-amber-400">{flags.monitorChangesCount && flags.monitorChangesCount > 0 ? `${flags.monitorChangesCount}개 변경 시` : '비활성'}</span>
+                      <span className="text-xs font-mono text-amber-400">
+                        {flags.monitorChangesCount && flags.monitorChangesCount > 0
+                          ? (isEn ? `>= ${flags.monitorChangesCount} changes` : `${flags.monitorChangesCount}개 변경 시`)
+                          : (isEn ? 'Off' : '비활성')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (비활성화)"
+                      placeholder={isEn ? '0 (Disabled)' : '0 (비활성화)'}
                       value={flags.monitorChangesCount !== undefined && !isNaN(flags.monitorChangesCount) ? flags.monitorChangesCount : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -689,20 +717,24 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /MOT:m */}
                   <div 
-                    title="변경 대기 시간 (/MOT:m): 파일이 수정된 후 지정한 시간(분) 동안 추가 수정이 없는지 대기 후 안전하게 백업합니다."
+                    title={isEn ? 'Monitor Wait Time (/MOT:m): Waits m minutes after edits settle before copying safely.' : '변경 대기 시간 (/MOT:m): 파일이 수정된 후 지정한 시간(분) 동안 추가 수정이 없는지 대기 후 안전하게 백업합니다.'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-amber-300 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/60">/MOT:m</code>
-                        <span className="text-xs font-bold text-white">변경 대기 시간</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Monitor Wait (min)' : '변경 대기 시간'}</span>
                       </div>
-                      <span className="text-xs font-mono text-amber-400">{flags.monitorWaitMinutes && flags.monitorWaitMinutes > 0 ? `${flags.monitorWaitMinutes}분 대기` : '비활성'}</span>
+                      <span className="text-xs font-mono text-amber-400">
+                        {flags.monitorWaitMinutes && flags.monitorWaitMinutes > 0
+                          ? (isEn ? `${flags.monitorWaitMinutes}m wait` : `${flags.monitorWaitMinutes}분 대기`)
+                          : (isEn ? 'Off' : '비활성')}
+                      </span>
                     </div>
                     <input
                       type="number"
                       min="0"
-                      placeholder="0 (비활성화)"
+                      placeholder={isEn ? '0 (Disabled)' : '0 (비활성화)'}
                       value={flags.monitorWaitMinutes !== undefined && !isNaN(flags.monitorWaitMinutes) ? flags.monitorWaitMinutes : ''}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
@@ -714,19 +746,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /RH:hhmm-hhmm */}
                   <div 
-                    title="복사 허용 시간대 (/RH): 지정한 시간대에만 복사가 실행됩니다 (예: 2200-0600 = 야간 22시~익일 06시)."
+                    title={isEn ? 'Run Hours (/RH:hhmm-hhmm): Runs copies only within the specified time window (e.g. 2200-0600).' : '복사 허용 시간대 (/RH): 지정한 시간대에만 복사가 실행됩니다 (예: 2200-0600 = 야간 22시~익일 06시).'}
                     className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-amber-300 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/60">/RH</code>
-                        <span className="text-xs font-bold text-white">복사 허용 시간대</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Allowed Run Hours' : '복사 허용 시간대'}</span>
                       </div>
-                      <span className="text-xs font-mono text-amber-400">{flags.runHours || '제한 없음'}</span>
+                      <span className="text-xs font-mono text-amber-400">{flags.runHours || (isEn ? 'No limit' : '제한 없음')}</span>
                     </div>
                     <input
                       type="text"
-                      placeholder="예: 2200-0600 (밤 10시~아침 6시)"
+                      placeholder={isEn ? 'e.g. 2200-0600 (10 PM–6 AM)' : '예: 2200-0600 (밤 10시~아침 6시)'}
                       value={flags.runHours || ''}
                       onChange={(e) => {
                         const val = e.target.value.trim();
@@ -740,20 +772,20 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
                         onClick={() => onUpdateFlag('runHours', '2200-0600')}
                         className="text-[10px] text-amber-300 underline hover:text-amber-200"
                       >
-                        야간(22:00~06:00) 적용
+                        {isEn ? 'Apply Night Window (22:00–06:00)' : '야간(22:00~06:00) 적용'}
                       </button>
                     </div>
                   </div>
 
                   {/* /PF Per-File Check */}
                   <div 
-                    title="파일 단위 시간대 체크 (/PF): 패스 단위가 아닌 각 파일 복사 직전마다 /RH 시간대를 재검사하여 작업 마감 시간을 정확하게 준수합니다."
+                    title={isEn ? 'Per-File Time Check (/PF): Re-checks /RH window before every file rather than once per pass.' : '파일 단위 시간대 체크 (/PF): 패스 단위가 아닌 각 파일 복사 직전마다 /RH 시간대를 재검사하여 작업 마감 시간을 정확하게 준수합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.perFileTimeCheck ? 'bg-amber-950/40 border-amber-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-amber-300 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/60">/PF</code>
-                        <span className="text-xs font-bold text-white">파일 단위 시간대 체크</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Per-File Time Check' : '파일 단위 시간대 체크'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -772,19 +804,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-indigo-300">
                   <HardDrive className="w-4 h-4 text-indigo-400" />
-                  <h4>5. NAS 및 이기종 파일시스템 호환성 (NAS &amp; Cross-Platform)</h4>
+                  <h4>{isEn ? '5. NAS & Cross-Platform Filesystem Compatibility' : '5. NAS 및 이기종 파일시스템 호환성 (NAS & Cross-Platform)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {/* /FFT */}
                   <div 
-                    title="FAT 시간 2초 공차 허용 (/FFT): Linux 기반 NAS(Synology, QNAP) 전송 시 타임스탬프 오차로 인해 매번 모든 파일이 재복사되는 현상을 완벽 방지합니다."
+                    title={isEn ? 'Assume FAT 2-Second Granularity (/FFT): Prevents redundant full recopies when syncing to Linux-based NAS (Synology, QNAP).' : 'FAT 시간 2초 공차 허용 (/FFT): Linux 기반 NAS(Synology, QNAP) 전송 시 타임스탬프 오차로 인해 매번 모든 파일이 재복사되는 현상을 완벽 방지합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.fft ? 'bg-indigo-950/40 border-indigo-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-indigo-300 bg-indigo-950 px-1.5 py-0.5 rounded border border-indigo-800/60">/FFT</code>
-                        <span className="text-xs font-bold text-white">FAT 시간 2초 공차 허용</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'FAT 2-Sec Time Tolerance' : 'FAT 시간 2초 공차 허용'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -797,13 +829,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /FAT */}
                   <div 
-                    title="8.3 단축 파일명 강제 (/FAT): 구형 FAT 파일시스템과의 호환성을 위해 긴 파일 이름을 DOS 8.3 형식으로 변환하여 생성합니다."
+                    title={isEn ? '8.3 Short Filenames (/FAT): Forces DOS 8.3 filenames for legacy FAT filesystems.' : '8.3 단축 파일명 강제 (/FAT): 구형 FAT 파일시스템과의 호환성을 위해 긴 파일 이름을 DOS 8.3 형식으로 변환하여 생성합니다.'}
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer ${flags.fatFileNames ? 'bg-indigo-950/40 border-indigo-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <code className="text-xs font-mono font-bold text-indigo-300 bg-indigo-950 px-1.5 py-0.5 rounded border border-indigo-800/60">/FAT</code>
-                        <span className="text-xs font-bold text-white">8.3 단축 파일명 강제</span>
+                        <span className="text-xs font-bold text-white">{isEn ? 'Force 8.3 Short Names' : '8.3 단축 파일명 강제'}</span>
                       </div>
                       <input
                         type="checkbox"
@@ -822,19 +854,19 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center space-x-2 text-sm font-bold text-cyan-300">
                   <Terminal className="w-4 h-4 text-cyan-400" />
-                  <h4>6. 로깅, 출력 및 진단 포맷 (Logging &amp; Output)</h4>
+                  <h4>{isEn ? '6. Logging, Output & Diagnostic Formats' : '6. 로깅, 출력 및 진단 포맷 (Logging & Output)'}</h4>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   {/* /NP */}
                   <div 
-                    title="진행률(%) 출력 억제 (/NP): 화면 인쇄 오버헤드를 줄여 대량 파일 복사 속도를 최대화합니다."
+                    title={isEn ? 'No Progress (/NP): Suppresses percentage output overhead to maximize bulk transfer speed.' : '진행률(%) 출력 억제 (/NP): 화면 인쇄 오버헤드를 줄여 대량 파일 복사 속도를 최대화합니다.'}
                     className={`p-3 rounded-xl border transition-all cursor-pointer ${flags.noProgress ? 'bg-cyan-950/40 border-cyan-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <code className="text-xs font-mono font-bold text-cyan-300 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800/60">/NP</code>
-                        <div className="text-xs font-bold text-white mt-1">진행률(%) 출력 억제</div>
+                        <div className="text-xs font-bold text-white mt-1">{isEn ? 'Suppress Progress (%)' : '진행률(%) 출력 억제'}</div>
                       </div>
                       <input
                         type="checkbox"
@@ -847,13 +879,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /BYTES */}
                   <div 
-                    title="바이트 단위 정확 출력 (/BYTES): 로그에 파일 크기를 KB/MB 대신 정확한 Byte 정수로 기록합니다."
+                    title={isEn ? 'Print Sizes in Bytes (/BYTES): Logs exact integer byte sizes instead of rounded KB/MB.' : '바이트 단위 정확 출력 (/BYTES): 로그에 파일 크기를 KB/MB 대신 정확한 Byte 정수로 기록합니다.'}
                     className={`p-3 rounded-xl border transition-all cursor-pointer ${flags.bytesLogging ? 'bg-cyan-950/40 border-cyan-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <code className="text-xs font-mono font-bold text-cyan-300 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800/60">/BYTES</code>
-                        <div className="text-xs font-bold text-white mt-1">바이트 단위 정확 출력</div>
+                        <div className="text-xs font-bold text-white mt-1">{isEn ? 'Exact Byte Sizes' : '바이트 단위 정확 출력'}</div>
                       </div>
                       <input
                         type="checkbox"
@@ -866,13 +898,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /TS */}
                   <div 
-                    title="타임스탬프 포함 (/TS): 로그에 원본 파일의 수정 일시 정보를 함께 출력합니다."
+                    title={isEn ? 'Include Timestamps (/TS): Includes source file timestamps in the output log.' : '타임스탬프 포함 (/TS): 로그에 원본 파일의 수정 일시 정보를 함께 출력합니다.'}
                     className={`p-3 rounded-xl border transition-all cursor-pointer ${flags.includeTimestamps ? 'bg-cyan-950/40 border-cyan-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <code className="text-xs font-mono font-bold text-cyan-300 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800/60">/TS</code>
-                        <div className="text-xs font-bold text-white mt-1">타임스탬프 포함</div>
+                        <div className="text-xs font-bold text-white mt-1">{isEn ? 'Include Timestamps' : '타임스탬프 포함'}</div>
                       </div>
                       <input
                         type="checkbox"
@@ -885,13 +917,13 @@ export const AdvancedRobocopyMenu: React.FC<AdvancedRobocopyMenuProps> = ({
 
                   {/* /FP */}
                   <div 
-                    title="전체 경로(Full Path) (/FP): 로그에 파일명 대신 전체 디렉터리 경로를 출력합니다."
+                    title={isEn ? 'Include Full Path (/FP): Prints full directory path names instead of filenames only.' : '전체 경로(Full Path) (/FP): 로그에 파일명 대신 전체 디렉터리 경로를 출력합니다.'}
                     className={`p-3 rounded-xl border transition-all cursor-pointer ${flags.fullPathNames ? 'bg-cyan-950/40 border-cyan-500/50' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <code className="text-xs font-mono font-bold text-cyan-300 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800/60">/FP</code>
-                        <div className="text-xs font-bold text-white mt-1">전체 경로(Full Path)</div>
+                        <div className="text-xs font-bold text-white mt-1">{isEn ? 'Full Path Names' : '전체 경로(Full Path)'}</div>
                       </div>
                       <input
                         type="checkbox"

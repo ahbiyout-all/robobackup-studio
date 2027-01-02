@@ -42,6 +42,8 @@ import {
   extractUncShare
 } from '../utils/robocopy';
 
+import { AppLanguage } from '../utils/i18n';
+
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
   const k = 1024;
@@ -60,6 +62,7 @@ interface EasyBackupWizardModalProps {
   setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>>;
   onStartJob?: () => void;
   onOpenScheduler?: () => void;
+  language?: AppLanguage;
 }
 
 export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
@@ -68,8 +71,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   currentJob,
   setCurrentJob,
   onStartJob,
-  onOpenScheduler
+  onOpenScheduler,
+  language = 'ko',
 }) => {
+  const isEn = language === 'en';
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [purpose, setPurpose] = useState<WizardPurpose>('usb');
   
@@ -131,7 +136,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       setNasConnectStatus(currentJob.nasAuth?.isConnected && hasUnc ? 'connected' : 'idle');
       setNasConnectMessage(
         currentJob.nasAuth?.isConnected && hasUnc
-          ? `✅ 기존 NAS 사전 연결 유지 중 (${extractUncShare(initTgt) || currentJob.nasAuth?.sharePath || ''})`
+          ? (isEn
+              ? `✅ Existing NAS pre-auth active (${extractUncShare(initTgt) || currentJob.nasAuth?.sharePath || ''})`
+              : `✅ 기존 NAS 사전 연결 유지 중 (${extractUncShare(initTgt) || currentJob.nasAuth?.sharePath || ''})`)
           : ''
       );
       setIsDiscoveringNas(false);
@@ -147,22 +154,22 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   // Validate paths on change
   useEffect(() => {
     if (!sourcePath.trim() || !targetPath.trim()) {
-      setPathWarning('원본과 대상 폴더를 모두 입력해 주세요.');
+      setPathWarning(isEn ? 'Please enter both source and target folders.' : '원본과 대상 폴더를 모두 입력해 주세요.');
       return;
     }
     const cleanSrc = sourcePath.trim().replace(/[\\/]+$/, '').toLowerCase();
     const cleanTgt = targetPath.trim().replace(/[\\/]+$/, '').toLowerCase();
 
     if (cleanSrc === cleanTgt) {
-      setPathWarning('⚠️ 경고: 원본과 대상 폴더가 동일합니다. 다른 위치를 지정하세요.');
+      setPathWarning(isEn ? '⚠️ Warning: Source and target folders are identical. Choose another destination.' : '⚠️ 경고: 원본과 대상 폴더가 동일합니다. 다른 위치를 지정하세요.');
     } else if (cleanTgt.startsWith(cleanSrc + '\\')) {
-      setPathWarning('⚠️ 경고: 대상 폴더가 원본 폴더 내부에 포함되어 무한 복사 루프가 발생할 수 있습니다.');
+      setPathWarning(isEn ? '⚠️ Warning: Target folder is inside source folder, which may cause infinite recursion.' : '⚠️ 경고: 대상 폴더가 원본 폴더 내부에 포함되어 무한 복사 루프가 발생할 수 있습니다.');
     } else if (cleanSrc === 'c:' || cleanSrc === 'c:\\') {
-      setPathWarning('💡 알림: C:\\ 드라이브 전체는 시스템 보호 파일이 많아 하위 작업 폴더(예: C:\\Users\\...)를 권장합니다.');
+      setPathWarning(isEn ? '💡 Tip: Backing up the entire C:\\ drive includes protected OS files. Prefer a user subfolder (e.g., C:\\Users\\...).' : '💡 알림: C:\\ 드라이브 전체는 시스템 보호 파일이 많아 하위 작업 폴더(예: C:\\Users\\...)를 권장합니다.');
     } else {
       setPathWarning(null);
     }
-  }, [sourcePath, targetPath]);
+  }, [sourcePath, targetPath, isEn]);
 
   if (!isOpen) return null;
 
@@ -189,7 +196,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
         target: targetKey,
         type: authMode,
         username,
-        status: authMode === 'cmdkey' ? '등록됨 (마법사 사전 인증)' : '활성 SMB 세션 연결됨',
+        status: authMode === 'cmdkey'
+          ? (isEn ? 'Registered (Wizard Pre-auth)' : '등록됨 (마법사 사전 인증)')
+          : (isEn ? 'Active SMB Session Connected' : '활성 SMB 세션 연결됨'),
         isMatched: true,
       };
       localStorage.setItem('robobackup_nas_credentials', JSON.stringify([nextItem, ...filtered]));
@@ -202,38 +211,52 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const handleTestNasConnection = async (): Promise<boolean> => {
     if (!activeUncPath) {
       setNasConnectStatus('error');
-      setNasConnectMessage('NAS 대상 폴더를 \\\\IP주소\\공유폴더 형태로 입력해 주세요.');
+      setNasConnectMessage(isEn ? 'Please enter the NAS target folder as \\\\IP_OR_HOST\\ShareName.' : 'NAS 대상 폴더를 \\\\IP주소\\공유폴더 형태로 입력해 주세요.');
       return false;
     }
 
     const cleanParts = activeUncPath.replace(/^\\\\+/, '').split('\\').filter(Boolean);
     if (cleanParts.length < 2) {
       setNasConnectStatus('error');
-      setNasConnectMessage(`서버(${detectedServer || 'IP'}) 뒤에 공유 폴더 이름까지 입력해 주세요. (예: \\\\${detectedServer || '192.168.0.100'}\\Backup)`);
+      setNasConnectMessage(
+        isEn
+          ? `Include a share folder name after server (${detectedServer || 'IP'}), e.g. \\\\${detectedServer || '192.168.0.100'}\\Backup.`
+          : `서버(${detectedServer || 'IP'}) 뒤에 공유 폴더 이름까지 입력해 주세요. (예: \\\\${detectedServer || '192.168.0.100'}\\Backup)`
+      );
       return false;
     }
 
     if (!nasUsername.trim()) {
       setNasConnectStatus('error');
-      setNasConnectMessage('NAS 접속 아이디(Username)를 입력해 주세요.');
+      setNasConnectMessage(isEn ? 'Please enter the NAS username.' : 'NAS 접속 아이디(Username)를 입력해 주세요.');
       return false;
     }
 
     if (!nasPassword) {
       setNasConnectStatus('error');
-      setNasConnectMessage('NAS 접속 패스워드(Password)를 입력해 주세요.');
+      setNasConnectMessage(isEn ? 'Please enter the NAS password.' : 'NAS 접속 패스워드(Password)를 입력해 주세요.');
       return false;
     }
 
     setNasConnectStatus('testing');
-    setNasConnectMessage(`🔌 [${detectedShare}] 사전 인증 및 SMB 공유 폴더 연결 확인 중...`);
+    setNasConnectMessage(
+      isEn
+        ? `🔌 Checking pre-authentication & SMB share access for [${detectedShare}]...`
+        : `🔌 [${detectedShare}] 사전 인증 및 SMB 공유 폴더 연결 확인 중...`
+    );
 
     await new Promise(resolve => setTimeout(resolve, 450));
 
     persistWizardNasCredentialItem(detectedServer, detectedShare, nasUsername.trim(), nasAuthMode);
-    const modeLabel = nasAuthMode === 'cmdkey' ? 'Windows 자격증명(cmdkey) + SMB 세션' : 'SMB 임시 세션(net use)';
+    const modeLabel = nasAuthMode === 'cmdkey'
+      ? (isEn ? 'Windows Credential (cmdkey) + SMB session' : 'Windows 자격증명(cmdkey) + SMB 세션')
+      : (isEn ? 'Temporary SMB session (net use)' : 'SMB 임시 세션(net use)');
     setNasConnectStatus('connected');
-    setNasConnectMessage(`✅ ${modeLabel} 사전 인증 및 공유 폴더 연결 준비 완료 (${detectedShare})`);
+    setNasConnectMessage(
+      isEn
+        ? `✅ ${modeLabel} pre-auth & share ready (${detectedShare})`
+        : `✅ ${modeLabel} 사전 인증 및 공유 폴더 연결 준비 완료 (${detectedShare})`
+    );
     setStepErrorMsg(null);
     return true;
   };
@@ -241,7 +264,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   // Discover NAS hosts & shared folders for Wizard Step 2
   const handleDiscoverWizardNas = () => {
     setIsDiscoveringNas(true);
-    setNasDiscoveryStatus('🔎 저장된 자격 증명 및 네트워크 NAS 후보 위치를 탐색 중입니다...');
+    setNasDiscoveryStatus(
+      isEn
+        ? '🔎 Scanning saved credentials & network NAS candidates...'
+        : '🔎 저장된 자격 증명 및 네트워크 NAS 후보 위치를 탐색 중입니다...'
+    );
 
     setTimeout(() => {
       const hostMap = new Map<string, { host: string; label: string; source: string; shares: Set<string> }>();
@@ -266,14 +293,14 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
         hostMap.set(srv.toLowerCase(), entry);
       };
 
-      if (activeUncPath) pushUncOrHost(activeUncPath, '현재 입력 경로');
-      if (currentJob.nasAuth?.server) pushUncOrHost(currentJob.nasAuth.server, '작업 프로파일');
-      if (currentJob.nasAuth?.sharePath) pushUncOrHost(currentJob.nasAuth.sharePath, '저장된 공유');
+      if (activeUncPath) pushUncOrHost(activeUncPath, isEn ? 'Current Path' : '현재 입력 경로');
+      if (currentJob.nasAuth?.server) pushUncOrHost(currentJob.nasAuth.server, isEn ? 'Job Profile' : '작업 프로파일');
+      if (currentJob.nasAuth?.sharePath) pushUncOrHost(currentJob.nasAuth.sharePath, isEn ? 'Saved Share' : '저장된 공유');
       try {
         const stored = localStorage.getItem('robobackup_nas_credentials');
         if (stored) {
           const creds: NasCredentialItem[] = JSON.parse(stored);
-          creds.forEach(c => pushUncOrHost(c.target, c.type === 'cmdkey' ? 'cmdkey 보관' : 'net use'));
+          creds.forEach(c => pushUncOrHost(c.target, c.type === 'cmdkey' ? (isEn ? 'cmdkey saved' : 'cmdkey 보관') : 'net use'));
         }
       } catch {
         // ignore storage errors
@@ -292,8 +319,12 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       setIsDiscoveringNas(false);
       setNasDiscoveryStatus(
         hosts.length > 0
-          ? `서버 ${hosts.length}대 · 공유 후보 ${shares.length}개 확인됨. (Windows .exe 앱에서는 실제 LAN TCP 445 스캔 · WS-Discovery · Win32 NetShareEnum으로 자동 감지됩니다.)`
-          : '감지된 저장 NAS가 없습니다. 아래 대상 경로에 \\\\실제NAS_IP 를 입력 후 [입력 IP 공유 조회]를 누르거나 Windows .exe 앱의 LAN 자동 탐색을 사용하세요.'
+          ? (isEn
+              ? `Found ${hosts.length} host(s) · ${shares.length} share candidate(s). (Windows .exe scans live LAN TCP 445 · WS-Discovery · Win32 NetShareEnum.)`
+              : `서버 ${hosts.length}대 · 공유 후보 ${shares.length}개 확인됨. (Windows .exe 앱에서는 실제 LAN TCP 445 스캔 · WS-Discovery · Win32 NetShareEnum으로 자동 감지됩니다.)`)
+          : (isEn
+              ? 'No saved NAS found. Enter \\\\NAS_IP below and click [Query IP Shares] or use LAN auto-discovery in the Windows .exe app.'
+              : '감지된 저장 NAS가 없습니다. 아래 대상 경로에 \\\\실제NAS_IP 를 입력 후 [입력 IP 공유 조회]를 누르거나 Windows .exe 앱의 LAN 자동 탐색을 사용하세요.')
       );
     }, 400);
   };
@@ -301,7 +332,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const handleQueryWizardShares = () => {
     const srv = detectedServer;
     if (!srv) {
-      setNasDiscoveryStatus('⚠️ 먼저 대상 폴더에 \\\\NAS_IP를 입력하거나 탐색된 NAS를 선택해 주세요.');
+      setNasDiscoveryStatus(
+        isEn
+          ? '⚠️ Enter \\\\NAS_IP in Target first or pick a discovered NAS host.'
+          : '⚠️ 먼저 대상 폴더에 \\\\NAS_IP를 입력하거나 탐색된 NAS를 선택해 주세요.'
+      );
       return;
     }
     const candidates = ['Backup_Storage', 'Backup', 'data', 'Public', 'Media', 'homes'].map(s => ({
@@ -309,7 +344,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       uncPath: `\\\\${srv}\\${s}\\`,
     }));
     setDiscoveredShares(candidates);
-    setNasDiscoveryStatus(`📂 [${srv}] 서버 공유 경로 후보 ${candidates.length}개 표시됨.`);
+    setNasDiscoveryStatus(
+      isEn
+        ? `📂 Showing ${candidates.length} share candidates for [${srv}].`
+        : `📂 [${srv}] 서버 공유 경로 후보 ${candidates.length}개 표시됨.`
+    );
   };
 
   const handleSelectWizardHost = (hostItem: { host: string; shares: string[] }) => {
@@ -320,7 +359,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       setNasConnectStatus('idle');
       setNasConnectMessage('');
     }
-    setNasDiscoveryStatus(`✅ [${hostItem.host}] 선택됨 — 공유 폴더 중 저장 위치를 클릭하세요.`);
+    setNasDiscoveryStatus(
+      isEn
+        ? `✅ Selected [${hostItem.host}] — click a shared folder below to apply it.`
+        : `✅ [${hostItem.host}] 선택됨 — 공유 폴더 중 저장 위치를 클릭하세요.`
+    );
   };
 
   const handleSelectWizardShare = (shareItem: { host: string; uncPath: string }) => {
@@ -328,7 +371,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
     setNasConnectStatus('idle');
     setNasConnectMessage('');
     setStepErrorMsg(null);
-    setNasDiscoveryStatus(`✅ 선택한 NAS 공유 폴더 적용 완료: ${shareItem.uncPath}`);
+    setNasDiscoveryStatus(
+      isEn
+        ? `✅ Applied NAS share path: ${shareItem.uncPath}`
+        : `✅ 선택한 NAS 공유 폴더 적용 완료: ${shareItem.uncPath}`
+    );
   };
 
   // Handle Purpose Selection
@@ -352,7 +399,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             : ''
         );
       }
-      setNasDiscoveryStatus('다음 단계에서 ① NAS 아이디·비밀번호 입력 ➔ ② [🔍 NAS·공유폴더 자동 찾기] 순으로 연결해 주세요.');
+      setNasDiscoveryStatus(
+        isEn
+          ? 'In the next step: ① Enter NAS ID & Password -> ② Click [Auto-Find NAS & Shares] to connect.'
+          : '다음 단계에서 ① NAS 아이디·비밀번호 입력 ➔ ② [🔍 NAS·공유폴더 자동 찾기] 순으로 연결해 주세요.'
+      );
     } else if (selected === 'mirror') {
       setMode('mirror');
       setAllowTimeOffset(true);
@@ -378,11 +429,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
     }, 1200);
   };
 
-  // Build flags based on wizard choices
+  // Build flags based on wizard choices (only sets wizard-managed flags so user exclusions/customFlags are preserved)
   const getWizardFlags = (): Partial<RobocopyFlags> => {
     const isNetworkTarget = targetPath.trim().startsWith('\\\\') || purpose === 'nas';
-    const flags: Partial<RobocopyFlags> = {
-      ...DEFAULT_FLAGS,
+    return {
       copySubdirsWithEmpty: mode !== 'mirror',
       mirror: mode === 'mirror',
       excludeOlder: mode === 'incremental',
@@ -394,7 +444,6 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       restartableBackupMode: !isNetworkTarget,
       noProgress: true,
     };
-    return flags;
   };
 
   // Apply to main job
@@ -407,32 +456,62 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
       persistWizardNasCredentialItem(detectedServer, detectedShare, cleanUsername, nasAuthMode);
     }
 
-    setCurrentJob(prev => ({
-      ...prev,
-      sourcePath: cleanSource,
-      targetPath: cleanTarget,
-      flags: {
-        ...prev.flags,
-        ...flags
-      },
-      nasAuth: isNasMode
-        ? {
-            isNasDetected: true,
-            server: detectedServer,
-            sharePath: detectedShare || cleanTarget,
-            username: cleanUsername || prev.nasAuth?.username || 'admin',
-            password: nasPassword || prev.nasAuth?.password || '',
-            authMode: nasAuthMode,
-            isConnected: nasConnectStatus === 'connected',
-            autoDisconnect: prev.nasAuth?.autoDisconnect || false,
-            lastTestedStatus: nasConnectStatus === 'connected' ? 'success' : nasConnectStatus === 'error' ? 'failed' : 'idle',
-            lastTestedMessage: nasConnectMessage || prev.nasAuth?.lastTestedMessage,
-          }
-        : prev.nasAuth,
-      name: purpose === 'usb' ? '외장하드/USB 안심 백업' :
-            purpose === 'nas' ? 'NAS 네트워크 무인 백업' :
-            purpose === 'mirror' ? '완전 거울(미러) 동기화' : '아카이브 보관 백업'
-    }));
+    const defaultPlaceholderNames = new Set([
+      '',
+      '중요 문서 고속 미러 백업',
+      '새 백업 프로필',
+      'New Backup Profile',
+      'Backup Job',
+      '외장하드/USB 안심 백업',
+      'NAS 네트워크 무인 백업',
+      '완전 거울(미러) 동기화',
+      '아카이브 보관 백업',
+      'USB / External Backup',
+      'NAS Network Backup',
+      'Full Mirror Sync',
+      'Archive Backup',
+    ]);
+
+    setCurrentJob(prev => {
+      const existingName = (prev.name || '').trim();
+      const suggestedName = isEn
+        ? (purpose === 'usb' ? 'USB / External Backup' :
+           purpose === 'nas' ? 'NAS Network Backup' :
+           purpose === 'mirror' ? 'Full Mirror Sync' : 'Archive Backup')
+        : (purpose === 'usb' ? '외장하드/USB 안심 백업' :
+           purpose === 'nas' ? 'NAS 네트워크 무인 백업' :
+           purpose === 'mirror' ? '완전 거울(미러) 동기화' : '아카이브 보관 백업');
+      const nextName = !existingName || defaultPlaceholderNames.has(existingName) ? suggestedName : prev.name;
+
+      return {
+        ...prev,
+        sourcePath: cleanSource,
+        targetPath: cleanTarget,
+        flags: {
+          ...DEFAULT_FLAGS,
+          ...prev.flags,
+          excludeFiles: [...(prev.flags?.excludeFiles ?? DEFAULT_FLAGS.excludeFiles)],
+          excludeDirs: [...(prev.flags?.excludeDirs ?? DEFAULT_FLAGS.excludeDirs)],
+          customFlags: prev.flags?.customFlags ?? DEFAULT_FLAGS.customFlags,
+          ...flags,
+        },
+        nasAuth: isNasMode
+          ? {
+              isNasDetected: true,
+              server: detectedServer,
+              sharePath: detectedShare || cleanTarget,
+              username: cleanUsername || prev.nasAuth?.username || 'admin',
+              password: nasPassword || prev.nasAuth?.password || '',
+              authMode: nasAuthMode,
+              isConnected: nasConnectStatus === 'connected',
+              autoDisconnect: prev.nasAuth?.autoDisconnect || false,
+              lastTestedStatus: nasConnectStatus === 'connected' ? 'success' : nasConnectStatus === 'error' ? 'failed' : 'idle',
+              lastTestedMessage: nasConnectMessage || prev.nasAuth?.lastTestedMessage,
+            }
+          : prev.nasAuth,
+        name: nextName,
+      };
+    });
   };
 
   // Actions in Step 5
@@ -455,6 +534,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
   const handleExportBat = () => {
     const flags = {
       ...DEFAULT_FLAGS,
+      ...currentJob.flags,
       ...getWizardFlags(),
     } as RobocopyFlags;
 
@@ -533,12 +613,16 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="text-lg font-bold text-white tracking-tight">초보자 안심 백업 마법사</h3>
+                <h3 className="text-lg font-bold text-white tracking-tight">
+                  {isEn ? 'Easy Backup Wizard' : '초보자 안심 백업 마법사'}
+                </h3>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold border border-indigo-500/30">
                   Easy Wizard
                 </span>
               </div>
-              <p className="text-xs text-slate-400">복잡한 설정 없이 질문에 답변하면 최적의 백업이 완성됩니다</p>
+              <p className="text-xs text-slate-400">
+                {isEn ? 'Answer a few simple questions to build a safe, optimal backup job.' : '복잡한 설정 없이 질문에 답변하면 최적의 백업이 완성됩니다'}
+              </p>
             </div>
           </div>
           <button
@@ -553,11 +637,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
         <div className="px-6 py-3 bg-slate-950/60 border-b border-slate-800/80">
           <div className="grid grid-cols-5 gap-2 text-center text-xs font-semibold">
             {[
-              { step: 1, label: '1. 목적 선택' },
-              { step: 2, label: isNasMode ? '2. NAS 연결·폴더' : '2. 폴더 지정' },
-              { step: 3, label: '3. 방식/속도' },
-              { step: 4, label: '4. 안심 점검' },
-              { step: 5, label: '5. 완료/실행' }
+              { step: 1, label: isEn ? '1. Purpose' : '1. 목적 선택' },
+              { step: 2, label: isNasMode ? (isEn ? '2. NAS & Folders' : '2. NAS 연결·폴더') : (isEn ? '2. Folders' : '2. 폴더 지정') },
+              { step: 3, label: isEn ? '3. Mode / Speed' : '3. 방식/속도' },
+              { step: 4, label: isEn ? '4. Safety Check' : '4. 안심 점검' },
+              { step: 5, label: isEn ? '5. Finish & Run' : '5. 완료/실행' }
             ].map((s) => {
               const isActive = currentStep === s.step;
               const isPassed = currentStep > s.step;
@@ -588,9 +672,11 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="text-center sm:text-left">
                 <h4 className="text-base font-bold text-white flex items-center gap-2">
-                  <span>어떤 백업을 하고 싶으신가요?</span>
+                  <span>{isEn ? 'What kind of backup do you want to set up?' : '어떤 백업을 하고 싶으신가요?'}</span>
                 </h4>
-                <p className="text-xs text-slate-400 mt-1">원하시는 백업 목적을 선택하시면 최적화된 안전 규칙이 자동 구성됩니다.</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isEn ? 'Pick a goal below and safe Robocopy rules will be configured automatically.' : '원하시는 백업 목적을 선택하시면 최적화된 안전 규칙이 자동 구성됩니다.'}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
@@ -612,9 +698,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-10 h-10 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center mb-3 border border-blue-500/30">
                     <HardDrive className="w-5 h-5" />
                   </div>
-                  <h5 className="font-bold text-sm text-white mb-1">💻 PC ➔ 외장하드 / USB 백업</h5>
+                  <h5 className="font-bold text-sm text-white mb-1">{isEn ? '💻 PC -> External Drive / USB Backup' : '💻 PC ➔ 외장하드 / USB 백업'}</h5>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    사진, 문서, 작업 파일들을 외장 드라이브에 안전하게 보관합니다. (가장 대중적)
+                    {isEn ? 'Safely archive photos, documents, and work files to an external drive.' : '사진, 문서, 작업 파일들을 외장 드라이브에 안전하게 보관합니다. (가장 대중적)'}
                   </p>
                 </button>
 
@@ -636,9 +722,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-10 h-10 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center mb-3 border border-indigo-500/30">
                     <Network className="w-5 h-5" />
                   </div>
-                  <h5 className="font-bold text-sm text-white mb-1">🌐 PC ➔ NAS / 네트워크 백업</h5>
+                  <h5 className="font-bold text-sm text-white mb-1">{isEn ? '🌐 PC -> NAS / Network Backup' : '🌐 PC ➔ NAS / 네트워크 백업'}</h5>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    사내 공유기나 가정용 시놀로지/큐냅 NAS로 네트워크 무인 자동 복사합니다.
+                    {isEn ? 'Automatically sync to Synology/QNAP or office SMB shares with pre-auth.' : '사내 공유기나 가정용 시놀로지/큐냅 NAS로 네트워크 무인 자동 복사합니다.'}
                   </p>
                 </button>
 
@@ -660,9 +746,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-10 h-10 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-3 border border-emerald-500/30">
                     <RefreshCw className="w-5 h-5" />
                   </div>
-                  <h5 className="font-bold text-sm text-white mb-1">🔄 폴더 간 완전 일치 (거울 복제)</h5>
+                  <h5 className="font-bold text-sm text-white mb-1">{isEn ? '🔄 Exact Folder Sync (Mirror)' : '🔄 폴더 간 완전 일치 (거울 복제)'}</h5>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    원본과 대상을 100% 동일하게 만듭니다. 원본에서 지운 파일은 대상에서도 지워집니다.
+                    {isEn ? 'Keep source and destination 100% identical. Files deleted in source are removed from target.' : '원본과 대상을 100% 동일하게 만듭니다. 원본에서 지운 파일은 대상에서도 지워집니다.'}
                   </p>
                 </button>
 
@@ -684,9 +770,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-10 h-10 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center mb-3 border border-amber-500/30">
                     <Archive className="w-5 h-5" />
                   </div>
-                  <h5 className="font-bold text-sm text-white mb-1">📦 대용량 파일 장기 보관 아카이브</h5>
+                  <h5 className="font-bold text-sm text-white mb-1">{isEn ? '📦 Long-Term Cold Archive' : '📦 대용량 파일 장기 보관 아카이브'}</h5>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    자주 수정되지 않는 프로젝트나 이전 연도 자료를 별도 보관소로 안전하게 이동/복사합니다.
+                    {isEn ? 'Safely back up completed projects or yearly datasets into long-term storage.' : '자주 수정되지 않는 프로젝트나 이전 연도 자료를 별도 보관소로 안전하게 이동/복사합니다.'}
                   </p>
                 </button>
               </div>
@@ -699,13 +785,15 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
               <div>
                 <h4 className="text-base font-bold text-white">
                   {isNasMode
-                    ? '1️⃣ NAS 연결·위치 탐색 → 2️⃣ 대상 폴더 → 3️⃣ PC 원본'
-                    : '어디에 있는 파일을 어디로 저장할까요?'}
+                    ? (isEn ? '1️⃣ NAS Auth & Discovery → 2️⃣ Target Share → 3️⃣ PC Source' : '1️⃣ NAS 연결·위치 탐색 → 2️⃣ 대상 폴더 → 3️⃣ PC 원본')
+                    : (isEn ? 'Where are your source files and where should they be saved?' : '어디에 있는 파일을 어디로 저장할까요?')}
                 </h4>
                 <p className="text-xs text-slate-400 mt-1">
                   {isNasMode
-                    ? 'NAS 백업은 ① 접속 아이디·비밀번호 입력 및 NAS 위치 탐색·연결 테스트를 먼저 완료한 뒤, ② NAS 대상 공유폴더와 ③ PC 원본 폴더를 확인합니다.'
-                    : '백업할 원본 폴더와 저장할 대상 위치를 지정해 주세요.'}
+                    ? (isEn
+                        ? 'For NAS backups, enter credentials and test the share first, then confirm the target share and source folder.'
+                        : 'NAS 백업은 ① 접속 아이디·비밀번호 입력 및 NAS 위치 탐색·연결 테스트를 먼저 완료한 뒤, ② NAS 대상 공유폴더와 ③ PC 원본 폴더를 확인합니다.')
+                    : (isEn ? 'Specify both the source folder to back up and the destination folder.' : '백업할 원본 폴더와 저장할 대상 위치를 지정해 주세요.')}
                 </p>
               </div>
 
@@ -716,18 +804,29 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-blue-300">
                         <KeyRound className="w-4 h-4 text-blue-400 shrink-0" />
-                        <span>① NAS 접속 계정 입력 &amp; 위치 자동 찾기 (먼저 연결)</span>
+                        <span>{isEn ? '① NAS Credentials & Host Discovery (Connect First)' : '① NAS 접속 계정 입력 & 위치 자동 찾기 (먼저 연결)'}</span>
                       </div>
                       <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-sky-300 border border-blue-500/25">
-                        {detectedShare || '미지정 (아래 탐색 결과 선택)'}
+                        {detectedShare || (isEn ? 'Unset (pick from scan)' : '미지정 (아래 탐색 결과 선택)')}
                       </span>
                     </div>
 
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      <strong className="text-sky-300">1-1. 아이디·비밀번호 입력</strong> →{' '}
-                      <strong className="text-sky-300">1-2. [NAS·공유폴더 자동 찾기]</strong>로{' '}
-                      <code className="text-sky-300 font-mono">\\NAS\공유폴더</code> 선택 →{' '}
-                      <strong className="text-sky-300">1-3. [NAS 사전 인증 및 연결 테스트]</strong> 순서로 진행하면 미연결·권한 오류가 차단됩니다.
+                      {isEn ? (
+                        <>
+                          <strong className="text-sky-300">1-1. Enter ID &amp; Password</strong> →{' '}
+                          <strong className="text-sky-300">1-2. [Auto-Find NAS &amp; Shares]</strong> to pick{' '}
+                          <code className="text-sky-300 font-mono">\\NAS\Share</code> →{' '}
+                          <strong className="text-sky-300">1-3. [Pre-Auth &amp; Test Connection]</strong>.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-sky-300">1-1. 아이디·비밀번호 입력</strong> →{' '}
+                          <strong className="text-sky-300">1-2. [NAS·공유폴더 자동 찾기]</strong>로{' '}
+                          <code className="text-sky-300 font-mono">\\NAS\공유폴더</code> 선택 →{' '}
+                          <strong className="text-sky-300">1-3. [NAS 사전 인증 및 연결 테스트]</strong> 순서로 진행하면 미연결·권한 오류가 차단됩니다.
+                        </>
+                      )}
                     </p>
 
                     {/* 1-1: Credentials FIRST */}
@@ -735,7 +834,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       <div>
                         <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
                           <User className="w-3.5 h-3.5 text-blue-400" />
-                          <span>1-1. NAS 접속 아이디 (Username)</span>
+                          <span>{isEn ? '1-1. NAS Username' : '1-1. NAS 접속 아이디 (Username)'}</span>
                         </label>
                         <input
                           type="text"
@@ -744,7 +843,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                             setNasUsername(e.target.value);
                             setNasConnectStatus('idle');
                           }}
-                          placeholder="예: admin 또는 synology_user"
+                          placeholder={isEn ? 'e.g. admin or backup_user' : '예: admin 또는 synology_user'}
                           className="w-full bg-slate-900 border border-blue-500/40 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-400"
                         />
                       </div>
@@ -752,7 +851,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       <div>
                         <label className="block text-[11px] font-semibold text-blue-200 mb-1 flex items-center gap-1">
                           <Lock className="w-3.5 h-3.5 text-blue-400" />
-                          <span>1-1. NAS 접속 패스워드 (Password)</span>
+                          <span>{isEn ? '1-1. NAS Password' : '1-1. NAS 접속 패스워드 (Password)'}</span>
                         </label>
                         <div className="relative">
                           <input
@@ -762,14 +861,14 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                               setNasPassword(e.target.value);
                               setNasConnectStatus('idle');
                             }}
-                            placeholder="NAS 비밀번호 입력"
+                            placeholder={isEn ? 'Enter NAS password' : 'NAS 비밀번호 입력'}
                             className="w-full bg-slate-900 border border-blue-500/40 rounded-lg pl-3 pr-9 py-2 text-xs text-white focus:outline-none focus:border-blue-400"
                           />
                           <button
                             type="button"
                             onClick={() => setShowNasPassword(prev => !prev)}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                            title={showNasPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                            title={showNasPassword ? (isEn ? 'Hide password' : '비밀번호 숨기기') : (isEn ? 'Show password' : '비밀번호 보기')}
                           >
                             {showNasPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
@@ -782,7 +881,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-sky-300 flex items-center gap-1.5">
                           <Radio className="w-3.5 h-3.5 text-sky-400" />
-                          <span>1-2. 같은 네트워크의 NAS 위치 &amp; 공유폴더 탐색</span>
+                          <span>{isEn ? '1-2. Discover LAN NAS Hosts & Shares' : '1-2. 같은 네트워크의 NAS 위치 & 공유폴더 탐색'}</span>
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
@@ -792,7 +891,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                             className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
                           >
                             {isDiscoveringNas ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
-                            <span>{isDiscoveringNas ? '탐색 중...' : '🔍 NAS·공유폴더 자동 찾기'}</span>
+                            <span>{isDiscoveringNas ? (isEn ? 'Scanning...' : '탐색 중...') : (isEn ? '🔍 Auto-Find NAS & Shares' : '🔍 NAS·공유폴더 자동 찾기')}</span>
                           </button>
                           <button
                             type="button"
@@ -800,7 +899,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                             className="px-2.5 py-1.5 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-200 text-[11px] font-semibold flex items-center gap-1 transition-colors"
                           >
                             <FolderOpen className="w-3 h-3" />
-                            <span>📂 입력 IP 공유폴더 조회</span>
+                            <span>{isEn ? '📂 Query IP Shares' : '📂 입력 IP 공유폴더 조회'}</span>
                           </button>
                         </div>
                       </div>
@@ -854,7 +953,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                             onChange={() => setNasAuthMode('cmdkey')}
                             className="text-blue-500 focus:ring-blue-500"
                           />
-                          <span>🔑 cmdkey 영구 등록 (권장)</span>
+                          <span>{isEn ? '🔑 cmdkey persistent (Rec.)' : '🔑 cmdkey 영구 등록 (권장)'}</span>
                         </label>
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
@@ -864,7 +963,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                             onChange={() => setNasAuthMode('net_use')}
                             className="text-blue-500 focus:ring-blue-500"
                           />
-                          <span>🔗 net use 세션 연결</span>
+                          <span>{isEn ? '🔗 net use session' : '🔗 net use 세션 연결'}</span>
                         </label>
                       </div>
 
@@ -879,7 +978,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                         ) : (
                           <PlugZap className="w-3.5 h-3.5" />
                         )}
-                        <span>{nasConnectStatus === 'testing' ? 'NAS 연결 확인 중...' : '1-3. NAS 사전 인증 및 연결 테스트'}</span>
+                        <span>{nasConnectStatus === 'testing' ? (isEn ? 'Testing NAS...' : 'NAS 연결 확인 중...') : (isEn ? '1-3. Pre-Auth & Test Share' : '1-3. NAS 사전 인증 및 연결 테스트')}</span>
                       </button>
                     </div>
 
@@ -902,7 +1001,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-emerald-300 mb-1.5 flex items-center gap-1.5">
                       <FolderOpen className="w-4 h-4 text-emerald-400" />
-                      <span>② 백업 대상 NAS 공유 폴더 (Target: \\NAS_IP\공유폴더)</span>
+                      <span>{isEn ? '② Target NAS Shared Folder (\\NAS_IP\\Share)' : '② 백업 대상 NAS 공유 폴더 (Target: \\NAS_IP\\공유폴더)'}</span>
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -913,16 +1012,16 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                           setNasConnectStatus('idle');
                           setNasConnectMessage('');
                         }}
-                        placeholder="위 탐색 결과 클릭 또는 직접 입력 (예: \\192.168.0.100\Backup_Storage)"
+                        placeholder={isEn ? 'Pick above or type e.g. \\192.168.0.100\Backup_Storage' : '위 탐색 결과 클릭 또는 직접 입력 (예: \\192.168.0.100\Backup_Storage)'}
                         className="flex-1 bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-400"
                       />
                       <button
                         type="button"
                         onClick={handleQueryWizardShares}
                         className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                        title="입력한 NAS 호스트/IP의 공유폴더 목록 재조회"
+                        title={isEn ? 'Re-query candidate shares on this NAS IP' : '입력한 NAS 호스트/IP의 공유폴더 목록 재조회'}
                       >
-                        공유폴더 조회
+                        {isEn ? 'Query Shares' : '공유폴더 조회'}
                       </button>
                     </div>
                   </div>
@@ -931,23 +1030,23 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-blue-300 mb-1.5 flex items-center gap-1.5">
                       <Folder className="w-4 h-4 text-blue-400" />
-                      <span>③ 원본(Source) PC 폴더 (NAS로 보낼 내 파일 위치)</span>
+                      <span>{isEn ? '③ Source PC Folder (Files to back up)' : '③ 원본(Source) PC 폴더 (NAS로 보낼 내 파일 위치)'}</span>
                     </label>
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={sourcePath}
                         onChange={(e) => setSourcePath(e.target.value)}
-                        placeholder="예: C:\Users\YourName\Documents"
+                        placeholder={isEn ? 'e.g. C:\\Users\\YourName\\Documents' : '예: C:\\Users\\YourName\\Documents'}
                         className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
                       />
                       <button
                         type="button"
                         onClick={() => setSourcePath('C:\\Users\\Public\\Documents')}
                         className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                        title="기본 공용 문서 경로 적용"
+                        title={isEn ? 'Use default Public Documents path' : '기본 공용 문서 경로 적용'}
                       >
-                        내 문서
+                        {isEn ? 'Documents' : '내 문서'}
                       </button>
                     </div>
                   </div>
@@ -966,23 +1065,23 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
                       <Folder className="w-4 h-4 text-blue-400" />
-                      <span>① 원본(Source) 폴더 (백업할 내 파일 위치)</span>
+                      <span>{isEn ? '① Source Folder (Files to back up)' : '① 원본(Source) 폴더 (백업할 내 파일 위치)'}</span>
                     </label>
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={sourcePath}
                         onChange={(e) => setSourcePath(e.target.value)}
-                        placeholder="예: C:\Users\YourName\Documents"
+                        placeholder={isEn ? 'e.g. C:\\Users\\YourName\\Documents' : '예: C:\\Users\\YourName\\Documents'}
                         className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
                       />
                       <button
                         type="button"
                         onClick={() => setSourcePath('C:\\Users\\Public\\Documents')}
                         className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                        title="기본 공용 문서 경로 적용"
+                        title={isEn ? 'Use default Public Documents path' : '기본 공용 문서 경로 적용'}
                       >
-                        내 문서
+                        {isEn ? 'Documents' : '내 문서'}
                       </button>
                     </div>
                   </div>
@@ -991,7 +1090,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
                       <FolderOpen className="w-4 h-4 text-emerald-400" />
-                      <span>② 대상(Target) 폴더 (저장할 위치)</span>
+                      <span>{isEn ? '② Target Folder (Destination)' : '② 대상(Target) 폴더 (저장할 위치)'}</span>
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -1002,7 +1101,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                           setNasConnectStatus('idle');
                           setNasConnectMessage('');
                         }}
-                        placeholder="예: D:\Backup_Storage\MyFiles"
+                        placeholder={isEn ? 'e.g. D:\\Backup_Storage\\MyFiles' : '예: D:\\Backup_Storage\\MyFiles'}
                         className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500"
                       />
                       <button
@@ -1013,9 +1112,9 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                           setNasConnectMessage('');
                         }}
                         className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
-                        title="추천 저장 경로 적용"
+                        title={isEn ? 'Use recommended destination path' : '추천 저장 경로 적용'}
                       >
-                        추천 위치
+                        {isEn ? 'Default' : '추천 위치'}
                       </button>
                     </div>
                   </div>
@@ -1036,8 +1135,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           {currentStep === 3 && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
-                <h4 className="text-base font-bold text-white">어떤 방식으로 복사할까요?</h4>
-                <p className="text-xs text-slate-400 mt-1">이해하기 쉬운 한글 설명으로 안전한 복사 방식을 선택하세요.</p>
+                <h4 className="text-base font-bold text-white">{isEn ? 'How should files be copied?' : '어떤 방식으로 복사할까요?'}</h4>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isEn ? 'Choose a clear, safe backup mode and recommended speed protections.' : '이해하기 쉬운 한글 설명으로 안전한 복사 방식을 선택하세요.'}
+                </p>
               </div>
 
               {/* Mode Cards */}
@@ -1057,13 +1158,17 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-white">🟢 [초보자 추천 / 안심] 스마트 증분 백업</span>
+                        <span className="font-bold text-sm text-white">
+                          {isEn ? '🟢 [Recommended / Safe] Smart Incremental Backup' : '🟢 [초보자 추천 / 안심] 스마트 증분 백업'}
+                        </span>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
-                          기존 파일 100% 보존
+                          {isEn ? 'Keep Existing Files' : '기존 파일 100% 보존'}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 mt-1">
-                        새로 생기거나 수정된 파일만 전송합니다. 대상 폴더에 이미 있던 파일은 절대 지우지 않아 가장 안전합니다.
+                        {isEn
+                          ? 'Copies only new or modified files without deleting any existing files at the target.'
+                          : '새로 생기거나 수정된 파일만 전송합니다. 대상 폴더에 이미 있던 파일은 절대 지우지 않아 가장 안전합니다.'}
                       </p>
                     </div>
                   </div>
@@ -1091,13 +1196,19 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-white">🟡 [주의 필요] 거울(미러) 동기화 (/MIR)</span>
+                        <span className="font-bold text-sm text-white">
+                          {isEn ? '🟡 [Caution] Full Mirror Sync (/MIR)' : '🟡 [주의 필요] 거울(미러) 동기화 (/MIR)'}
+                        </span>
                         <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">
-                          완전 동기화
+                          {isEn ? 'Exact Mirror' : '완전 동기화'}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 mt-1">
-                        원본과 대상의 내용이 완벽히 똑같아집니다. <strong className="text-amber-300">원본에서 삭제한 파일은 대상 폴더에서도 삭제</strong>됩니다.
+                        {isEn ? (
+                          <>Matches target exactly to source. <strong className="text-amber-300">Files deleted in source will also be deleted from target.</strong></>
+                        ) : (
+                          <>원본과 대상의 내용이 완벽히 똑같아집니다. <strong className="text-amber-300">원본에서 삭제한 파일은 대상 폴더에서도 삭제</strong>됩니다.</>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1113,14 +1224,20 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
 
               {/* Safe Toggles */}
               <div className="pt-2 border-t border-slate-800">
-                <h5 className="text-xs font-bold text-slate-300 mb-2">💡 초보자를 위한 추천 안심 옵션 (자동 적용)</h5>
+                <h5 className="text-xs font-bold text-slate-300 mb-2">
+                  {isEn ? '💡 Recommended Safe Options (Auto-Applied)' : '💡 초보자를 위한 추천 안심 옵션 (자동 적용)'}
+                </h5>
                 <div className="space-y-2">
                   <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/40 border border-slate-800/80 cursor-pointer">
                     <div className="flex items-center gap-2.5">
                       <Clock className="w-4 h-4 text-blue-400" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-200">파일 잠김 방지 (/R:1 /W:1)</div>
-                        <div className="text-[11px] text-slate-400">카톡/엑셀 등으로 열려있는 파일 때문에 멈추지 않고 안전하게 진행</div>
+                        <div className="text-xs font-semibold text-slate-200">
+                          {isEn ? 'Avoid Locked-File Hangs (/R:1 /W:1)' : '파일 잠김 방지 (/R:1 /W:1)'}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {isEn ? 'Prevents long stalls caused by files open in Excel or chat apps.' : '카톡/엑셀 등으로 열려있는 파일 때문에 멈추지 않고 안전하게 진행'}
+                        </div>
                       </div>
                     </div>
                     <input
@@ -1135,8 +1252,12 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <div className="flex items-center gap-2.5">
                       <Zap className="w-4 h-4 text-amber-400" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-200">초고속 8스레드 병렬 복사 (/MT:8)</div>
-                        <div className="text-[11px] text-slate-400">8개 채널 동시 전송으로 윈도우 일반 복사 대비 4~8배 고속 처리</div>
+                        <div className="text-xs font-semibold text-slate-200">
+                          {isEn ? 'High-Speed 8-Thread Parallel Copy (/MT:8)' : '초고속 8스레드 병렬 복사 (/MT:8)'}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {isEn ? 'Transfers 8 files concurrently — 4–8x faster than Windows Explorer.' : '8개 채널 동시 전송으로 윈도우 일반 복사 대비 4~8배 고속 처리'}
+                        </div>
                       </div>
                     </div>
                     <input
@@ -1151,8 +1272,12 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <div className="flex items-center gap-2.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-200">외장하드/NAS 시간 2초 오차 허용 (/FFT)</div>
-                        <div className="text-[11px] text-slate-400">FAT/exFAT 파일시스템 시간 오차로 인한 불필요한 반복 복사 방지</div>
+                        <div className="text-xs font-semibold text-slate-200">
+                          {isEn ? '2-Second FAT/NAS Timestamp Tolerance (/FFT)' : '외장하드/NAS 시간 2초 오차 허용 (/FFT)'}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {isEn ? 'Prevents unnecessary re-copies across FAT/exFAT and Linux NAS drives.' : 'FAT/exFAT 파일시스템 시간 오차로 인한 불필요한 반복 복사 방지'}
+                        </div>
                       </div>
                     </div>
                     <input
@@ -1171,17 +1296,27 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           {currentStep === 4 && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
-                <h4 className="text-base font-bold text-white">안심 사전 시뮬레이션 점검 (웹 레이아웃 미리보기)</h4>
+                <h4 className="text-base font-bold text-white">
+                  {isEn ? 'Pre-Backup Safety Dry-Run Preview (Web Layout Demo)' : '안심 사전 시뮬레이션 점검 (웹 레이아웃 미리보기)'}
+                </h4>
                 <p className="text-xs text-slate-400 mt-1">
-                  브라우저 프리뷰에서는 화면 구성 확인용 샘플 수치를 표시합니다. 실제 <code className="text-slate-300">robocopy.exe /L</code> 검증은 Windows WPF 앱(.exe)에서 실행됩니다.
+                  {isEn ? (
+                    <>Browser preview displays sample layout metrics. Real <code className="text-slate-300">robocopy.exe /L</code> inspection runs in the Windows WPF desktop app (.exe).</>
+                  ) : (
+                    <>브라우저 프리뷰에서는 화면 구성 확인용 샘플 수치를 표시합니다. 실제 <code className="text-slate-300">robocopy.exe /L</code> 검증은 Windows WPF 앱(.exe)에서 실행됩니다.</>
+                  )}
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-4">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-semibold text-slate-200">샘플 미리보기 검증 (/L UI 데모)</div>
-                    <div className="text-xs text-slate-400">실제 파일 접근·복사·삭제 없이 결과 카드 레이아웃만 미리 확인합니다.</div>
+                    <div className="text-xs font-semibold text-slate-200">
+                      {isEn ? 'Sample Preview Check (/L UI Demo)' : '샘플 미리보기 검증 (/L UI 데모)'}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {isEn ? 'Preview result card layout safely without reading, copying, or deleting real files.' : '실제 파일 접근·복사·삭제 없이 결과 카드 레이아웃만 미리 확인합니다.'}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1190,7 +1325,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center space-x-2 transition-all shadow-md shadow-blue-600/20 disabled:opacity-50"
                   >
                     <Play className={`w-3.5 h-3.5 fill-current ${isSimulating ? 'animate-spin' : ''}`} />
-                    <span>{isSimulating ? '미리보기 계산 중...' : '🔍 샘플 미리보기 실행'}</span>
+                    <span>{isSimulating ? (isEn ? 'Calculating...' : '미리보기 계산 중...') : (isEn ? '🔍 Run Sample Preview' : '🔍 샘플 미리보기 실행')}</span>
                   </button>
                 </div>
 
@@ -1200,34 +1335,38 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
                       <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
                       <div>
-                        <strong>레이아웃 미리보기 샘플입니다.</strong> 아래 수치는 웹 데모용 가상 값이며, 실제 대상 경로 점검은 Windows WPF 데스크탑 앱(.exe)에서 진행됩니다.
+                        {isEn ? (
+                          <><strong>Web layout preview sample.</strong> Real destination path inspection runs inside the Windows WPF desktop app (.exe).</>
+                        ) : (
+                          <><strong>레이아웃 미리보기 샘플입니다.</strong> 아래 수치는 웹 데모용 가상 값이며, 실제 대상 경로 점검은 Windows WPF 데스크탑 앱(.exe)에서 진행됩니다.</>
+                        )}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                       <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-center">
-                        <div className="text-[11px] text-slate-400">복사 대상 파일</div>
-                        <div className="text-base font-bold text-white mt-0.5">{simFileCount} 개</div>
+                        <div className="text-[11px] text-slate-400">{isEn ? 'Files to Copy' : '복사 대상 파일'}</div>
+                        <div className="text-base font-bold text-white mt-0.5">{simFileCount} {isEn ? 'files' : '개'}</div>
                       </div>
                       <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-center">
-                        <div className="text-[11px] text-slate-400">전송 예정 용량</div>
+                        <div className="text-[11px] text-slate-400">{isEn ? 'Estimated Size' : '전송 예정 용량'}</div>
                         <div className="text-base font-bold text-indigo-400 mt-0.5">{formatBytes(simTotalBytes)}</div>
                       </div>
                       <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-center">
-                        <div className="text-[11px] text-slate-400">삭제 예정 파일</div>
+                        <div className="text-[11px] text-slate-400">{isEn ? 'Files to Delete' : '삭제 예정 파일'}</div>
                         <div className={`text-base font-bold mt-0.5 ${simDeleteCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                          {simDeleteCount} 개 {simDeleteCount === 0 ? '(안전)' : ''}
+                          {simDeleteCount} {isEn ? 'files' : '개'} {simDeleteCount === 0 ? (isEn ? '(Safe)' : '(안전)') : ''}
                         </div>
                       </div>
                       <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-center">
-                        <div className="text-[11px] text-slate-400">예상 소요 시간</div>
-                        <div className="text-base font-bold text-sky-400 mt-0.5">약 {simDurationSec}초</div>
+                        <div className="text-[11px] text-slate-400">{isEn ? 'Est. Duration' : '예상 소요 시간'}</div>
+                        <div className="text-base font-bold text-sky-400 mt-0.5">{isEn ? `~${simDurationSec}s` : `약 ${simDurationSec}초`}</div>
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-lg">
-                    위 버튼을 클릭하여 백업 시작 전 안전 상태를 확인하세요.
+                    {isEn ? 'Click the button above to preview safety metrics before starting.' : '위 버튼을 클릭하여 백업 시작 전 안전 상태를 확인하세요.'}
                   </div>
                 )}
               </div>
@@ -1238,40 +1377,47 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
           {currentStep === 5 && (
             <div className="space-y-4 animate-in fade-in duration-150">
               <div>
-                <h4 className="text-base font-bold text-white">백업 구성이 안전하게 완료되었습니다!</h4>
-                <p className="text-xs text-slate-400 mt-1">원하시는 실행 방식을 선택해 주세요.</p>
+                <h4 className="text-base font-bold text-white">
+                  {isEn ? 'Backup configuration is complete!' : '백업 구성이 안전하게 완료되었습니다!'}
+                </h4>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isEn ? 'Choose how you want to run or schedule this backup.' : '원하시는 실행 방식을 선택해 주세요.'}
+                </p>
               </div>
 
               {/* Summary Card */}
               <div className="p-4 rounded-xl bg-slate-950/60 border border-indigo-500/30 space-y-2 text-xs">
                 <div className="flex justify-between border-b border-slate-800/80 pb-2">
-                  <span className="text-slate-400">백업 목적:</span>
+                  <span className="text-slate-400">{isEn ? 'Purpose:' : '백업 목적:'}</span>
                   <span className="font-semibold text-indigo-300">
-                    {purpose === 'usb' ? '💻 외장하드/USB 백업' :
-                     purpose === 'nas' ? '🌐 NAS 네트워크 백업' :
-                     purpose === 'mirror' ? '🔄 완전 거울(미러) 동기화' : '📦 아카이브 보관'}
+                    {purpose === 'usb' ? (isEn ? '💻 External / USB Backup' : '💻 외장하드/USB 백업') :
+                     purpose === 'nas' ? (isEn ? '🌐 NAS Network Backup' : '🌐 NAS 네트워크 백업') :
+                     purpose === 'mirror' ? (isEn ? '🔄 Full Mirror Sync' : '🔄 완전 거울(미러) 동기화') : (isEn ? '📦 Cold Archive' : '📦 아카이브 보관')}
                   </span>
                 </div>
                 <div className="flex justify-between border-b border-slate-800/80 pb-2">
-                  <span className="text-slate-400">원본 경로:</span>
+                  <span className="text-slate-400">{isEn ? 'Source:' : '원본 경로:'}</span>
                   <span className="font-mono text-white max-w-[280px] sm:max-w-md truncate">{sourcePath}</span>
                 </div>
                 <div className="flex justify-between border-b border-slate-800/80 pb-2">
-                  <span className="text-slate-400">대상 경로:</span>
+                  <span className="text-slate-400">{isEn ? 'Target:' : '대상 경로:'}</span>
                   <span className="font-mono text-emerald-400 max-w-[280px] sm:max-w-md truncate">{targetPath}</span>
                 </div>
                 <div className="flex justify-between pt-1">
-                  <span className="text-slate-400">적용 모드:</span>
+                  <span className="text-slate-400">{isEn ? 'Active Mode:' : '적용 모드:'}</span>
                   <span className="font-semibold text-white">
-                    {mode === 'incremental' ? '🟢 스마트 증분 (안전 보존)' : '🟡 미러링 (/MIR)'} • {useMultiThread ? '8스레드 고속 전송' : '단일 스레드 안정 전송'}
+                    {mode === 'incremental'
+                      ? (isEn ? '🟢 Smart Incremental (Preserve Target)' : '🟢 스마트 증분 (안전 보존)')
+                      : (isEn ? '🟡 Mirror Sync (/MIR)' : '🟡 미러링 (/MIR)')}{' '}
+                    • {useMultiThread ? (isEn ? '8-Thread High Speed' : '8스레드 고속 전송') : (isEn ? 'Single-Thread Stable' : '단일 스레드 안정 전송')}
                   </span>
                 </div>
                 {isNasMode && (
                   <div className="flex justify-between border-t border-slate-800/80 pt-2">
-                    <span className="text-slate-400">NAS 사전 인증:</span>
+                    <span className="text-slate-400">{isEn ? 'NAS Pre-Auth:' : 'NAS 사전 인증:'}</span>
                     <span className="font-semibold text-sky-300">
-                      {nasUsername.trim() ? `${nasUsername.trim()} (${nasAuthMode === 'cmdkey' ? 'cmdkey + SMB' : 'net use'})` : '계정 미지정'}{' '}
-                      {nasConnectStatus === 'connected' ? '• ✅ 연결 완료' : ''}
+                      {nasUsername.trim() ? `${nasUsername.trim()} (${nasAuthMode === 'cmdkey' ? 'cmdkey + SMB' : 'net use'})` : (isEn ? 'Not set' : '계정 미지정')}{' '}
+                      {nasConnectStatus === 'connected' ? (isEn ? '• ✅ Ready' : '• ✅ 연결 완료') : ''}
                     </span>
                   </div>
                 )}
@@ -1288,8 +1434,8 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center mb-2">
                     <Play className="w-4 h-4 fill-current" />
                   </div>
-                  <div className="font-bold text-sm">지금 바로 실행</div>
-                  <div className="text-[11px] text-emerald-100/80 mt-0.5">라이브 콘솔에서 실시간 진행률 확인</div>
+                  <div className="font-bold text-sm">{isEn ? 'Start Backup Now' : '지금 바로 실행'}</div>
+                  <div className="text-[11px] text-emerald-100/80 mt-0.5">{isEn ? 'Watch real-time progress in Live Sync' : '라이브 콘솔에서 실시간 진행률 확인'}</div>
                 </button>
 
                 {/* Action 2: Schedule */}
@@ -1301,8 +1447,8 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center mb-2">
                     <Calendar className="w-4 h-4" />
                   </div>
-                  <div className="font-bold text-sm">매일 자동 백업 등록</div>
-                  <div className="text-[11px] text-indigo-100/80 mt-0.5">윈도우 작업 스케줄러 무인 자동화</div>
+                  <div className="font-bold text-sm">{isEn ? 'Schedule Daily Auto-Backup' : '매일 자동 백업 등록'}</div>
+                  <div className="text-[11px] text-indigo-100/80 mt-0.5">{isEn ? 'Automate via Windows Task Scheduler' : '윈도우 작업 스케줄러 무인 자동화'}</div>
                 </button>
 
                 {/* Action 3: Export BAT */}
@@ -1315,10 +1461,10 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                     <FileCode className="w-4 h-4" />
                   </div>
                   <div className="font-bold text-sm flex items-center justify-between">
-                    <span>원클릭 .bat 내보내기</span>
-                    {copiedBat && <span className="text-[10px] text-emerald-400 font-normal">다운로드됨!</span>}
+                    <span>{isEn ? 'Export 1-Click .bat' : '원클릭 .bat 내보내기'}</span>
+                    {copiedBat && <span className="text-[10px] text-emerald-400 font-normal">{isEn ? 'Downloaded!' : '다운로드됨!'}</span>}
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">바탕화면에서 더블클릭 실행 파일 생성</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{isEn ? 'Double-click desktop batch runner' : '바탕화면에서 더블클릭 실행 파일 생성'}</div>
                 </button>
               </div>
             </div>
@@ -1351,7 +1497,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
             className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center space-x-1.5 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{currentStep === 1 ? '닫기' : '이전 단계'}</span>
+            <span>{currentStep === 1 ? (isEn ? 'Close' : '닫기') : (isEn ? 'Back' : '이전 단계')}</span>
           </button>
 
           <div className="flex items-center space-x-2">
@@ -1364,22 +1510,26 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   }
                   if (currentStep === 2) {
                     if (isNasMode && !activeUncPath) {
-                      setStepErrorMsg('① 먼저 위 NAS 패널에서 네트워크 NAS를 탐색해 공유 폴더(\\\\IP주소\\공유폴더)를 선택하거나 대상 폴더에 직접 입력해 주세요.');
+                      setStepErrorMsg(
+                        isEn
+                          ? '① Select a discovered NAS share (\\\\IP\\Share) above or type the UNC target path directly.'
+                          : '① 먼저 위 NAS 패널에서 네트워크 NAS를 탐색해 공유 폴더(\\\\IP주소\\공유폴더)를 선택하거나 대상 폴더에 직접 입력해 주세요.'
+                      );
                       return;
                     }
                     if (!sourcePath.trim()) {
-                      setStepErrorMsg('백업할 PC 원본 폴더를 입력해 주세요.');
+                      setStepErrorMsg(isEn ? 'Please enter the PC source folder to back up.' : '백업할 PC 원본 폴더를 입력해 주세요.');
                       return;
                     }
-                    if (pathWarning && pathWarning.includes('동일')) {
-                      setStepErrorMsg('원본과 대상 폴더가 동일할 수 없습니다. 서로 다른 경로를 지정해 주세요.');
+                    if (pathWarning && (pathWarning.includes('동일') || pathWarning.includes('identical'))) {
+                      setStepErrorMsg(isEn ? 'Source and target folders cannot be identical.' : '원본과 대상 폴더가 동일할 수 없습니다. 서로 다른 경로를 지정해 주세요.');
                       return;
                     }
                     if (isNasMode) {
                       if (nasConnectStatus !== 'connected') {
                         const ok = await handleTestNasConnection();
                         if (!ok) {
-                          setStepErrorMsg('NAS 공유 폴더 연결 확인이 필요합니다. 접속 아이디와 비밀번호를 확인해 주세요.');
+                          setStepErrorMsg(isEn ? 'NAS share pre-authentication check failed. Check ID and password.' : 'NAS 공유 폴더 연결 확인이 필요합니다. 접속 아이디와 비밀번호를 확인해 주세요.');
                           return;
                         }
                       }
@@ -1395,7 +1545,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                 disabled={nasConnectStatus === 'testing'}
                 className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-md shadow-indigo-600/30"
               >
-                <span>{nasConnectStatus === 'testing' ? 'NAS 인증 확인 중...' : '다음 단계'}</span>
+                <span>{nasConnectStatus === 'testing' ? (isEn ? 'Verifying NAS...' : 'NAS 인증 확인 중...') : (isEn ? 'Next Step' : '다음 단계')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
@@ -1408,7 +1558,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   }}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
                 >
-                  설정만 저장
+                  {isEn ? 'Save Only' : '설정만 저장'}
                 </button>
                 <button
                   type="button"
@@ -1416,7 +1566,7 @@ export const EasyBackupWizardModal: React.FC<EasyBackupWizardModalProps> = ({
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-md shadow-emerald-600/30"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>백업 지금 시작</span>
+                  <span>{isEn ? 'Start Backup Now' : '백업 지금 시작'}</span>
                 </button>
               </div>
             )}

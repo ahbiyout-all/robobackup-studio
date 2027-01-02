@@ -59,9 +59,12 @@ function loadLocalHistory(): BackupHistoryEntry[] {
 
 export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
   currentJob,
+  language = 'ko',
   globalPolicy: externalPolicy,
   onGlobalPolicyChange,
 }) => {
+  const uiLang: 'ko' | 'en' = language === 'en' ? 'en' : 'ko';
+  const isEn = uiLang === 'en';
   const [internalPolicy, setInternalPolicy] = useState<GlobalAutomationPolicy>(() =>
     loadGlobalAutomationPolicy()
   );
@@ -123,8 +126,8 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
 
   const historySummary = useMemo(() => computeHistorySummary(historyEntries), [historyEntries]);
   const diskEval = useMemo(
-    () => evaluateDiskSpaceThresholds(resolvedTarget, 120 * 1024 * 1024 * 1024),
-    [resolvedTarget]
+    () => evaluateDiskSpaceThresholds(resolvedTarget, 120 * 1024 * 1024 * 1024, 0, 512, uiLang),
+    [resolvedTarget, uiLang]
   );
   const rotationPreview = useMemo(() => {
     const sampleLogs = Array.from({ length: 34 }, (_, idx) => ({
@@ -139,17 +142,21 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
     const saved = saveGlobalAutomationPolicy(policy);
     if (onGlobalPolicyChange) onGlobalPolicyChange(saved);
     else setInternalPolicy(saved);
-    setNotice('공유 전역 자동화 정책이 localStorage에 저장되었습니다 (WPF는 automation_policy_v1.json).');
+    setNotice(
+      isEn
+        ? 'Shared global automation policy saved to localStorage (WPF uses automation_policy_v1.json).'
+        : '공유 전역 자동화 정책이 localStorage에 저장되었습니다 (WPF는 automation_policy_v1.json).'
+    );
   };
 
   const copyCli = async () => {
     try {
       await navigator.clipboard.writeText(cliCommand);
       setCopied(true);
-      setNotice('헤드리스 CLI 명령어가 복사되었습니다.');
+      setNotice(isEn ? 'Headless CLI command copied to clipboard.' : '헤드리스 CLI 명령어가 복사되었습니다.');
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      setNotice('클립보드 복사에 실패했습니다.');
+      setNotice(isEn ? 'Failed to copy command to clipboard.' : '클립보드 복사에 실패했습니다.');
     }
   };
 
@@ -171,18 +178,24 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
       filesFailed: 0,
       bytesCopied: 48 * 1024 * 1024,
       durationSeconds: 3.4,
-      summaryMessage: '미리보기 기록 추가됨 (실제 실행은 Windows .exe에서 저장)',
+      summaryMessage: isEn
+        ? 'Preview history added (actual runs persist in Windows .exe)'
+        : '미리보기 기록 추가됨 (실제 실행은 Windows .exe에서 저장)',
     };
     const next = [entry, ...historyEntries].slice(0, 500);
     setHistoryEntries(next);
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
     } catch {}
-    setNotice('웹 프리뷰 실행 이력이 localStorage에 기록되었습니다.');
+    setNotice(
+      isEn
+        ? 'Web preview run history recorded to localStorage.'
+        : '웹 프리뷰 실행 이력이 localStorage에 기록되었습니다.'
+    );
   };
 
   const downloadHistoryCsv = () => {
-    const csv = exportHistoryToCsv(historyEntries);
+    const csv = exportHistoryToCsv(historyEntries, uiLang);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -190,7 +203,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
     a.download = `robobackup_history_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    setNotice('실행 이력 CSV 파일이 다운로드되었습니다.');
+    setNotice(isEn ? 'Run history CSV file downloaded.' : '실행 이력 CSV 파일이 다운로드되었습니다.');
   };
 
   const clearHistory = () => {
@@ -198,7 +211,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
     try {
       localStorage.removeItem(HISTORY_STORAGE_KEY);
     } catch {}
-    setNotice('웹 프리뷰 실행 이력이 초기화되었습니다.');
+    setNotice(isEn ? 'Web preview run history cleared.' : '웹 프리뷰 실행 이력이 초기화되었습니다.');
   };
 
   return (
@@ -208,14 +221,18 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-cyan-400" />
             <h3 className="text-base font-bold text-white">
-              v2.28.1 운영 안정화 &amp; 자동 복구 허브 (WPF 듀얼 동기화)
+              {isEn
+                ? 'v2.28.5 Operations Stabilization & Auto-Recovery Hub (WPF Dual Sync)'
+                : 'v2.28.5 운영 안정화 & 자동 복구 허브 (WPF 듀얼 동기화)'}
             </h3>
             <span className="rounded bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
-              데스크탑 앱 100% 구현
+              {isEn ? '100% Desktop Parity' : '데스크탑 앱 100% 구현'}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            DPAPI 암호화, DriveInfo 여유 공간 점검, 실제 SHA-256 검증 및 실패 파일 제한 재시도는 Windows 데스크탑(.exe)에서 동작합니다.
+            {isEn
+              ? 'DPAPI encryption, DriveInfo free-space checks, native SHA-256 verification, and bounded failed-file retries execute natively in the Windows desktop (.exe) app.'
+              : 'DPAPI 암호화, DriveInfo 여유 공간 점검, 실제 SHA-256 검증 및 실패 파일 제한 재시도는 Windows 데스크탑(.exe)에서 동작합니다.'}
           </p>
         </div>
         {notice && <span className="text-xs font-medium text-emerald-300">{notice}</span>}
@@ -225,7 +242,9 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
       <div className="rounded-xl border border-sky-500/40 bg-slate-950/80 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-bold text-sky-300">
-            공유 전역 자동화 정책 (automation_policy_v1.json · GUI &amp; CLI 공통)
+            {isEn
+              ? 'Shared Global Automation Policy (automation_policy_v1.json · GUI & CLI)'
+              : '공유 전역 자동화 정책 (automation_policy_v1.json · GUI & CLI 공통)'}
           </div>
           <button
             type="button"
@@ -233,7 +252,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
             className="flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-500 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>전역 정책 저장</span>
+            <span>{isEn ? 'Save Global Policy' : '전역 정책 저장'}</span>
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-200">
@@ -243,7 +262,11 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
               checked={policy.useHeadlessCliDefault}
               onChange={(e) => updatePolicy({ useHeadlessCliDefault: e.target.checked })}
             />
-            <span>스케줄러 기본 엔진: 헤드리스 CLI (.bat 폴백)</span>
+            <span>
+              {isEn
+                ? 'Scheduler default engine: Headless CLI (.bat fallback)'
+                : '스케줄러 기본 엔진: 헤드리스 CLI (.bat 폴백)'}
+            </span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input
@@ -251,7 +274,11 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
               checked={policy.autoVerifyHashAfterBackup}
               onChange={(e) => updatePolicy({ autoVerifyHashAfterBackup: e.target.checked })}
             />
-            <span>백업 완료 후 SHA-256 자동 검증 (변경 파일 우선)</span>
+            <span>
+              {isEn
+                ? 'Auto-verify SHA-256 after backup (changed files first)'
+                : '백업 완료 후 SHA-256 자동 검증 (변경 파일 우선)'}
+            </span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input
@@ -259,10 +286,12 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
               checked={policy.autoRetryFailedFilesAfterBackup}
               onChange={(e) => updatePolicy({ autoRetryFailedFilesAfterBackup: e.target.checked })}
             />
-            <span className="text-amber-300">실패/불일치 파일 자동 재시도</span>
+            <span className="text-amber-300">
+              {isEn ? 'Auto-retry failed/mismatched files' : '실패/불일치 파일 자동 재시도'}
+            </span>
           </label>
           <label className="flex items-center gap-1.5">
-            <span className="text-slate-400">최대 재시도 라운드:</span>
+            <span className="text-slate-400">{isEn ? 'Max retry rounds:' : '최대 재시도 라운드:'}</span>
             <input
               type="number"
               min={0}
@@ -282,10 +311,12 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
               checked={policy.enableMassDeleteGuard}
               onChange={(e) => updatePolicy({ enableMassDeleteGuard: e.target.checked })}
             />
-            <span className="text-rose-300">/MIR 대량 삭제 가드</span>
+            <span className="text-rose-300">
+              {isEn ? '/MIR Mass-Delete Guard' : '/MIR 대량 삭제 가드'}
+            </span>
           </label>
           <label className="flex items-center gap-1.5">
-            <span className="text-slate-400">한도(%):</span>
+            <span className="text-slate-400">{isEn ? 'Limit (%):' : '한도(%):'}</span>
             <input
               type="number"
               min={1}
@@ -300,7 +331,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
             />
           </label>
           <label className="flex items-center gap-1.5">
-            <span className="text-slate-400">한도(건):</span>
+            <span className="text-slate-400">{isEn ? 'Limit (files):' : '한도(건):'}</span>
             <input
               type="number"
               min={0}
@@ -323,14 +354,14 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Terminal className="w-4 h-4 text-sky-400" />
-              <span>헤드리스 CLI 무인 실행 빌더</span>
+              <span>{isEn ? 'Headless CLI Unattended Builder' : '헤드리스 CLI 무인 실행 빌더'}</span>
             </div>
             <button
               onClick={copyCli}
               className="flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-500 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? '복사됨' : '복사'}</span>
+              <span>{copied ? (isEn ? 'Copied' : '복사됨') : (isEn ? 'Copy' : '복사')}</span>
             </button>
           </div>
           <div className="flex flex-wrap gap-3 text-[11px] text-slate-300">
@@ -385,29 +416,34 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Camera className="w-4 h-4 text-emerald-400" />
-              <span>스냅샷 자동 생성 · 디스크/로그 · DPAPI</span>
+              <span>{isEn ? 'Auto-Snapshot · Disk/Logs · DPAPI' : '스냅샷 자동 생성 · 디스크/로그 · DPAPI'}</span>
             </div>
             <button
               onClick={() => setSnapshotPreview(formatSnapshotFolderName(new Date()))}
               className="flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-600 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>시점 갱신</span>
+              <span>{isEn ? 'Refresh Timestamp' : '시점 갱신'}</span>
             </button>
           </div>
           <div className="space-y-1.5 text-xs text-slate-300">
-            <p className="font-mono text-emerald-300">폴더 규칙: {snapshotPreview}</p>
+            <p className="font-mono text-emerald-300">
+              {isEn ? `Folder pattern: ${snapshotPreview}` : `폴더 규칙: ${snapshotPreview}`}
+            </p>
             <p className="flex items-center gap-1.5 text-slate-300">
               <HardDrive className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>
-                {diskEval.message} (로테이션 예시: 유지 {rotationPreview.kept.length} / 삭제{' '}
-                {rotationPreview.toDelete.length})
+                {isEn
+                  ? `${diskEval.message} (Rotation preview: keep ${rotationPreview.kept.length} / prune ${rotationPreview.toDelete.length})`
+                  : `${diskEval.message} (로테이션 예시: 유지 ${rotationPreview.kept.length} / 삭제 ${rotationPreview.toDelete.length})`}
               </span>
             </p>
             <p className="flex items-center gap-1.5 text-slate-300">
               <KeyRound className="w-3.5 h-3.5 text-violet-400 shrink-0" />
               <span>
-                DPAPI(crypt32.dll) 보안 저장소는 NuGet 의존성 없이 Windows WPF 앱에서 암호화·복호화합니다.
+                {isEn
+                  ? 'DPAPI (crypt32.dll) encrypted credential storage works natively in Windows WPF with zero NuGet dependencies.'
+                  : 'DPAPI(crypt32.dll) 보안 저장소는 NuGet 의존성 없이 Windows WPF 앱에서 암호화·복호화합니다.'}
               </span>
             </p>
           </div>
@@ -416,14 +452,16 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
         {/* Failed File Extractor & Targeted Retry Command Preview */}
         <div className="rounded-xl border border-slate-700/80 bg-slate-950/70 p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-100">실패 파일 추출기 &amp; 타깃 재시도</span>
+            <span className="text-sm font-bold text-slate-100">
+              {isEn ? 'Failed File Extractor & Targeted Retry' : '실패 파일 추출기 & 타깃 재시도'}
+            </span>
             <button
               onClick={() =>
                 setExtractedFailures(extractFailedFilesFromLogs(logSampleInput.split(/\r?\n/)))
               }
               className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-500 cursor-pointer"
             >
-              오류 경로 추출
+              {isEn ? 'Extract Error Paths' : '오류 경로 추출'}
             </button>
           </div>
           <textarea
@@ -445,7 +483,11 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
                 <div className="rounded-lg border border-emerald-500/30 bg-slate-900 p-2 space-y-1">
                   <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-300">
                     <RefreshCw className="w-3 h-3" />
-                    <span>안전 검증 통과 타깃 재시도 명령 ({retryCommands.length}건)</span>
+                    <span>
+                      {isEn
+                        ? `Safety-validated targeted retry commands (${retryCommands.length})`
+                        : `안전 검증 통과 타깃 재시도 명령 (${retryCommands.length}건)`}
+                    </span>
                   </div>
                   {retryCommands.map((cmd) => (
                     <pre
@@ -466,14 +508,14 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <History className="w-4 h-4 text-cyan-400" />
-              <span>실행 이력 원장 (프리뷰)</span>
+              <span>{isEn ? 'Execution History Ledger (Preview)' : '실행 이력 원장 (프리뷰)'}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 onClick={addSampleHistoryEntry}
                 className="rounded-lg bg-cyan-700 px-2 py-1 text-[11px] font-bold text-white hover:bg-cyan-600 cursor-pointer"
               >
-                샘플 기록
+                {isEn ? 'Add Sample' : '샘플 기록'}
               </button>
               <button
                 onClick={downloadHistoryCsv}
@@ -487,7 +529,7 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
                 onClick={clearHistory}
                 disabled={historyEntries.length === 0}
                 className="rounded-lg bg-rose-900/70 px-2 py-1 text-[11px] font-bold text-rose-200 disabled:opacity-40 cursor-pointer"
-                title="초기화"
+                title={isEn ? 'Reset History' : '초기화'}
               >
                 <Trash2 className="w-3 h-3" />
               </button>
@@ -495,7 +537,11 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
           </div>
           <p className="text-[11px] text-slate-400">
             {historySummary.totalRuns === 0
-              ? '기록 없음 (WPF 앱은 %LOCALAPPDATA%\\RoboBackupStudio\\history_v1.json에 최대 500건 저장)'
+              ? isEn
+                ? 'No records yet (WPF desktop saves up to 500 entries in %LOCALAPPDATA%\\RoboBackupStudio\\history_v1.json)'
+                : '기록 없음 (WPF 앱은 %LOCALAPPDATA%\\RoboBackupStudio\\history_v1.json에 최대 500건 저장)'
+              : isEn
+              ? `Total ${historySummary.totalRuns} · Succeeded ${historySummary.successRuns} (${historySummary.successRatePercent}%) · Failed ${historySummary.failedRuns} · Last ${historySummary.lastRunLabel}`
               : `총 ${historySummary.totalRuns}회 · 성공 ${historySummary.successRuns}회 (${historySummary.successRatePercent}%) · 실패 ${historySummary.failedRuns}회 · 최근 ${historySummary.lastRunLabel}`}
           </p>
           {historyEntries.length > 0 && (
@@ -524,7 +570,15 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
                           : 'text-rose-300'
                       }
                     >
-                      {item.isDryRun ? 'DRY-RUN' : item.success ? '성공' : '실패'}
+                      {item.isDryRun
+                        ? 'DRY-RUN'
+                        : item.success
+                        ? isEn
+                          ? 'Success'
+                          : '성공'
+                        : isEn
+                        ? 'Failed'
+                        : '실패'}
                     </span>
                   </button>
                 ))}
@@ -534,8 +588,14 @@ export const OperationsHubPanel: React.FC<OperationsHubPanelProps> = ({
                 if (!active) return null;
                 return (
                   <div className="rounded-lg border border-slate-800 bg-slate-900 p-2 font-mono text-[10px] text-slate-300 space-y-0.5">
-                    <div>경로: {active.sourcePath} → {active.targetPath}</div>
-                    <div>ExitCode={active.exitCode} · 복사 {active.filesCopied}건 / 실패 {active.filesFailed}건 · {active.durationSeconds.toFixed(1)}s</div>
+                    <div>
+                      {isEn ? 'Paths:' : '경로:'} {active.sourcePath} → {active.targetPath}
+                    </div>
+                    <div>
+                      {isEn
+                        ? `ExitCode=${active.exitCode} · Copied ${active.filesCopied} / Failed ${active.filesFailed} · ${active.durationSeconds.toFixed(1)}s`
+                        : `ExitCode=${active.exitCode} · 복사 ${active.filesCopied}건 / 실패 ${active.filesFailed}건 · ${active.durationSeconds.toFixed(1)}s`}
+                    </div>
                     <div className="text-slate-400">{active.summaryMessage}</div>
                   </div>
                 );

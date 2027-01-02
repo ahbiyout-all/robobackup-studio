@@ -546,11 +546,11 @@ test('TS-77: buildCleanupTaskTriggersXml generates schedule-matched Task Schedul
   );
 });
 
-test('TS-78: v2.28.1 metadata constants remain consistent across profileQueue and webhookNotifier', async () => {
+test('TS-78: v2.28.5 metadata constants remain consistent across profileQueue and webhookNotifier', async () => {
   const { PROFILE_EXPORT_APP_VERSION } = await import('../src/utils/profileQueue');
   const { buildWebhookPayload } = await import('../src/utils/webhookNotifier');
 
-  assert.equal(PROFILE_EXPORT_APP_VERSION, 'v2.28.1');
+  assert.equal(PROFILE_EXPORT_APP_VERSION, 'v2.28.5');
   const payload = buildWebhookPayload(
     {
       enabled: true,
@@ -567,7 +567,7 @@ test('TS-78: v2.28.1 metadata constants remain consistent across profileQueue an
       summaryText: 'OK',
     }
   ) as { version?: string };
-  assert.equal(payload.version, 'v2.28.1');
+  assert.equal(payload.version, 'v2.28.5');
 });
 
 test('TS-79: cleanup schtasks action stays under 261-char limit and logs deletions via Add-Content', async () => {
@@ -687,7 +687,7 @@ test('TS-81: no /XU switch emitted, Task Scheduler XML uses UTF-8 + -EncodedComm
   assert.equal(xamlSource.includes('/XU ('), false);
 });
 
-test('TS-82: v2.28.1 batch escaping, Mbps unit parity, NAS subpath preservation, CORS/content-length guards, and C# Core safety', () => {
+test('TS-82: v2.28.2 batch escaping, Mbps unit parity, NAS subpath preservation, CORS/content-length guards, and C# Core safety', () => {
   const wizardSource = readFileSync(resolve('src/components/EasyBackupWizardModal.tsx'), 'utf8');
   assert.equal(wizardSource.includes('escapeBatchCommandLine(fullCmd)'), true);
   assert.equal(wizardSource.includes('escapeBatchCommandLine(shareRoot)'), true);
@@ -704,7 +704,7 @@ test('TS-82: v2.28.1 batch escaping, Mbps unit parity, NAS subpath preservation,
 
   const runnerSource = readFileSync(resolve('src/components/LiveRunner.tsx'), 'utf8');
   assert.equal(runnerSource.includes('currentSpeedMbps: finalSpeedMbps'), true);
-  assert.equal(runnerSource.includes('currentSpeedMbps: speedMbps'), true);
+  assert.equal(runnerSource.includes('currentSpeedMbps: isDryRunFlag ? 0 : speedMbps'), true);
   assert.equal(runnerSource.includes('currentSpeedMbps: 520'), true);
   assert.equal(runnerSource.includes('isWindowsRootedPattern'), true);
 
@@ -725,7 +725,7 @@ test('TS-82: v2.28.1 batch escaping, Mbps unit parity, NAS subpath preservation,
   assert.equal(integrityCs.includes('RoboDirectoryCrawler.IsExcludedFile('), true);
 });
 
-test('TS-83: v2.28.1 SemVer +build/prerelease parity, .part cleanup, CustomFlags dry-run forwarding, cmdkey escaping, and RotateLogFiles guard', async () => {
+test('TS-83: v2.28.2 SemVer +build/prerelease parity, .part cleanup, CustomFlags dry-run forwarding, cmdkey escaping, and RotateLogFiles guard', async () => {
   const { compareVersions } = await import('../src/utils/selfUpdate');
   assert.equal(compareVersions('1.2.3+build.45', '1.2.3'), 0);
   assert.equal(compareVersions('1.2.3+build.1', '1.2.2'), 1);
@@ -768,7 +768,7 @@ test('TS-83: v2.28.1 SemVer +build/prerelease parity, .part cleanup, CustomFlags
   assert.equal(restoreCs.includes('static string CombineSubDir('), true);
 });
 
-test('TS-84: v2.28.1 Simple/Expert progressive disclosure, post-backup integrity summary/alert parity, and KO/EN i18n keys', async () => {
+test('TS-84: v2.28.2 Simple/Expert progressive disclosure, post-backup integrity summary/alert parity, and KO/EN i18n keys', async () => {
   const { buildPostBackupIntegritySummary, normalizeUiMode } = await import('../src/utils/integritySummary');
   const { I18N_MESSAGES } = await import('../src/utils/i18n');
 
@@ -831,7 +831,7 @@ test('TS-84: v2.28.1 Simple/Expert progressive disclosure, post-backup integrity
   assert.equal(failed.status, 'failed');
   assert.equal(failed.needsAttention, true);
 
-  // KO / EN parity for new v2.28.1 keys
+  // KO / EN parity for new v2.28.2 keys
   const newKeys = Object.keys(I18N_MESSAGES.ko).filter(
     (k) => k.startsWith('ui_mode.') || k.startsWith('integrity.')
   );
@@ -849,7 +849,7 @@ test('TS-84: v2.28.1 Simple/Expert progressive disclosure, post-backup integrity
 
   const vmCs = readFileSync(resolve('ViewModels/MainViewModel.V225Features.cs'), 'utf8');
   assert.equal(vmCs.includes('public bool IsExpertMode'), true);
-  assert.equal(vmCs.includes('ApplyIntegritySummary(postSummaryModel);'), true);
+  assert.equal(vmCs.includes('ApplyIntegritySummary('), true);
 
   const xaml = readFileSync(resolve('MainWindow.xaml'), 'utf8');
   assert.equal(xaml.includes('Command="{Binding SetUiModeCommand}" CommandParameter="simple"'), true);
@@ -861,3 +861,211 @@ test('TS-84: v2.28.1 Simple/Expert progressive disclosure, post-backup integrity
   const runnerTsx = readFileSync(resolve('src/components/LiveRunner.tsx'), 'utf8');
   assert.equal(runnerTsx.includes('data-testid="post-backup-integrity-card"'), true);
 });
+
+test('TS-85: v2.28.3 path validation, local date ISO, Task XML action override, cleanup script filename, tray policy persistence, and C# WPF dual-sync', async () => {
+  const { formatLocalDateIso, validateBackupPaths, generateTaskSchedulerXml } = await import(
+    '../src/utils/robocopy'
+  );
+  const { splitCommandLineForTaskXml } = await import('../src/utils/operationsHub');
+  const { resolveCleanupScriptFileName, buildCleanupSchtasksAction } = await import(
+    '../src/utils/cleanup'
+  );
+
+  // Local date ISO uses local calendar fields without UTC drift
+  assert.equal(formatLocalDateIso(new Date(2027, 0, 5, 0, 15, 0)), '2027-01-05');
+
+  // Path validation blocks empty, identical, and nested source/target loops
+  assert.equal(validateBackupPaths('', 'D:\\Dst', 'en').reasonCode, 'empty');
+  assert.equal(validateBackupPaths('C:\\Data', 'C:\\Data\\', 'ko').reasonCode, 'same_path');
+  assert.equal(validateBackupPaths('C:\\Data', 'C:\\Data\\Backup', 'en').reasonCode, 'target_inside_source');
+  assert.equal(validateBackupPaths('C:\\Data\\Sub', 'C:\\Data', 'ko').reasonCode, 'source_inside_target');
+  assert.equal(validateBackupPaths('C:\\Data', 'D:\\Backup', 'en').isValid, true);
+
+  // splitCommandLineForTaskXml handles quoted executable paths with spaces and unquoted commands
+  const splitQuoted = splitCommandLineForTaskXml('"C:\\Program Files\\RoboBackup Studio\\app.exe" --run-profile "Job 1"');
+  assert.equal(splitQuoted.command, 'C:\\Program Files\\RoboBackup Studio\\app.exe');
+  assert.equal(splitQuoted.arguments, '--run-profile "Job 1"');
+
+  const splitSimple = splitCommandLineForTaskXml('powershell.exe -NoProfile -File "C:\\a.ps1"');
+  assert.equal(splitSimple.command, 'powershell.exe');
+  assert.equal(splitSimple.arguments, '-NoProfile -File "C:\\a.ps1"');
+
+  // generateTaskSchedulerXml honors actionOverride
+  const xml = generateTaskSchedulerXml(
+    {
+      id: 'job_override',
+      name: 'OverrideJob',
+      sourcePath: 'C:\\Src',
+      targetPath: 'D:\\Dst',
+      flags: { mirror: false, subdirsWithEmpty: true, threads: 8, retryCount: 2, waitTime: 5 } as any,
+      schedule: { enabled: true, frequency: 'daily', dailyTime: '04:30', runWithHighestPrivileges: true },
+    } as any,
+    splitQuoted
+  );
+  assert.equal(xml.includes('<Command>C:\\Program Files\\RoboBackup Studio\\app.exe</Command>'), true);
+  assert.equal(xml.includes('--run-profile &quot;Job 1&quot;') || xml.includes('--run-profile "Job 1"'), true);
+
+  // Cleanup script filename matches schtasks -File target after stripping invalid Windows chars
+  const cleanedName = resolveCleanupScriptFileName('Auto:Clean<Job>*?');
+  assert.equal(cleanedName, 'AutoCleanJob.ps1');
+  assert.equal(
+    buildCleanupSchtasksAction('Auto:Clean<Job>*?').includes(
+      `C:\\ProgramData\\RoboBackupStudio\\tasks\\${cleanedName}`
+    ),
+    true
+  );
+
+  // Tray & notification toggles default to true and persist through normalization
+  assert.equal(DEFAULT_GLOBAL_AUTOMATION_POLICY.isMinimizeToTrayEnabled, true);
+  assert.equal(DEFAULT_GLOBAL_AUTOMATION_POLICY.isTrayNotificationEnabled, true);
+  assert.equal(DEFAULT_GLOBAL_AUTOMATION_POLICY.isBackupTriggerNotifyEnabled, true);
+  assert.equal(DEFAULT_GLOBAL_AUTOMATION_POLICY.isBackupCompleteNotifyEnabled, true);
+  assert.equal(DEFAULT_GLOBAL_AUTOMATION_POLICY.isScheduledBackupNotifyEnabled, true);
+
+  const normalizedTray = normalizeGlobalAutomationPolicy({
+    isMinimizeToTrayEnabled: false,
+    isTrayNotificationEnabled: false,
+    isBackupTriggerNotifyEnabled: false,
+    isBackupCompleteNotifyEnabled: true,
+    isScheduledBackupNotifyEnabled: false,
+  });
+  assert.equal(normalizedTray.isMinimizeToTrayEnabled, false);
+  assert.equal(normalizedTray.isTrayNotificationEnabled, false);
+  assert.equal(normalizedTray.isBackupTriggerNotifyEnabled, false);
+  assert.equal(normalizedTray.isBackupCompleteNotifyEnabled, true);
+  assert.equal(normalizedTray.isScheduledBackupNotifyEnabled, false);
+
+  // Dual-sync checks across C# WPF and React components
+  const policyCs = readFileSync(resolve('Core/GlobalAutomationPolicyService.cs'), 'utf8');
+  assert.equal(policyCs.includes('public bool IsMinimizeToTrayEnabled { get; set; } = true;'), true);
+  assert.equal(policyCs.includes('public bool IsTrayNotificationEnabled { get; set; } = true;'), true);
+  assert.equal(policyCs.includes('public bool IsBackupTriggerNotifyEnabled { get; set; } = true;'), true);
+  assert.equal(policyCs.includes('public bool IsBackupCompleteNotifyEnabled { get; set; } = true;'), true);
+  assert.equal(policyCs.includes('public bool IsScheduledBackupNotifyEnabled { get; set; } = true;'), true);
+
+  const vmFeaturesCs = readFileSync(resolve('ViewModels/MainViewModel.V225Features.cs'), 'utf8');
+  assert.equal(vmFeaturesCs.includes('IsMinimizeToTrayEnabled = IsMinimizeToTrayEnabled'), true);
+  assert.equal(vmFeaturesCs.includes('IsScheduledBackupNotifyEnabled = IsScheduledBackupNotifyEnabled'), true);
+
+  const retentionSubPanelTsx = readFileSync(resolve('src/components/RetentionPolicySubPanel.tsx'), 'utf8');
+  assert.equal(retentionSubPanelTsx.includes("uiMode === 'expert'"), true);
+
+  const liveRunnerTsx = readFileSync(resolve('src/components/LiveRunner.tsx'), 'utf8');
+  assert.equal(liveRunnerTsx.includes('isDryRunFlag'), true);
+});
+
+test('TS-86: v2.28.4 CI test restore/build, scheduled tray notification wiring, 1440m interval schtasks fix, dry-run log/history parity, AutoCleanup guard, and 1:1 CS/TS i18n parity', async () => {
+  const { generateSchtasksCommand } = await import('../src/utils/robocopy');
+  const { I18N_MESSAGES } = await import('../src/utils/i18n');
+
+  const makeIntervalJob = (intervalMinutes: number) =>
+    ({
+      id: 'job_int',
+      name: 'IntJob',
+      sourcePath: 'C:\\Src',
+      targetPath: 'D:\\Dst',
+      flags: { mirror: false, subdirsWithEmpty: true, threads: 8, retryCount: 2, waitTime: 5 } as any,
+      schedule: { enabled: true, frequency: 'interval', intervalMinutes, dailyTime: '04:00', runWithHighestPrivileges: false },
+    }) as any;
+
+  assert.equal(generateSchtasksCommand(makeIntervalJob(1440)).includes('/sc DAILY /st 04:00'), true);
+  assert.equal(generateSchtasksCommand(makeIntervalJob(1439)).includes('/sc MINUTE /mo 1439'), true);
+  assert.equal(generateSchtasksCommand(makeIntervalJob(120)).includes('/sc HOURLY /mo 2 /st 04:00'), true);
+  assert.equal(generateSchtasksCommand(makeIntervalJob(45)).includes('/sc MINUTE /mo 45'), true);
+  assert.equal(generateSchtasksCommand(makeIntervalJob(10080)).includes('/sc DAILY /st 04:00'), true);
+
+  // CI workflows restore & build the test project before dotnet test --no-build
+  for (const wf of ['.github/workflows/build.yml', '.github/workflows/build_release.yml']) {
+    const content = readFileSync(resolve(wf), 'utf8');
+    assert.equal(content.includes('dotnet restore tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj'), true);
+    assert.equal(content.includes('dotnet build tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj -c Release --no-restore'), true);
+  }
+
+  // SystemTrayNotifier + MainViewModel + MainWindow.xaml wire ShowScheduledNotifications / IsScheduledBackupNotifyEnabled
+  const trayCs = readFileSync(resolve('Core/SystemTrayNotifier.cs'), 'utf8');
+  assert.equal(trayCs.includes('public bool ShowScheduledNotifications { get; set; } = true;'), true);
+  assert.equal(trayCs.includes('if (isScheduled && !ShowScheduledNotifications) return;'), true);
+
+  const vmCs = readFileSync(resolve('ViewModels/MainViewModel.cs'), 'utf8');
+  assert.equal(vmCs.includes('TrayNotifier.ShowScheduledNotifications = value;'), true);
+  assert.equal(vmCs.includes('=> $"/sc DAILY{sdArg} /st {timeStr}"'), true);
+  assert.equal(vmCs.includes('Math.Clamp(clampedMinutes, 1, 1439)'), true);
+
+  const xaml = readFileSync(resolve('MainWindow.xaml'), 'utf8');
+  assert.equal(xaml.includes('IsChecked="{Binding IsScheduledBackupNotifyEnabled, Mode=TwoWay}"'), true);
+
+  // LiveRunner computes isDryRunFlag before summaryHeader and records 0 copied in dry-run
+  const liveRunnerTsx = readFileSync(resolve('src/components/LiveRunner.tsx'), 'utf8');
+  assert.ok(
+    liveRunnerTsx.indexOf('const isDryRunFlag = isDryRunCustomFlags(') <
+      liveRunnerTsx.indexOf('const summaryHeader: RobocopyLogEntry =')
+  );
+  assert.equal(liveRunnerTsx.includes('[DRY-RUN /L]'), true);
+  assert.equal(liveRunnerTsx.includes('copiedFiles: isDryRunFlag ? 0 : effectiveTotalFiles'), true);
+
+  // AutoCleanup protects user-loaded folders and stores EncodedCommand
+  const autoCleanupTsx = readFileSync(resolve('src/components/AutoCleanup.tsx'), 'utf8');
+  assert.equal(autoCleanupTsx.includes('isUserLoadedFolderRef'), true);
+  assert.equal(autoCleanupTsx.includes('-EncodedCommand ${encodePowerShellEncodedCommand(buildPowerShellCleanupCommandBody())}'), true);
+
+  // 1:1 i18n parity between src/utils/i18n.ts and Core/LocalizationService.cs
+  const csLoc = readFileSync(resolve('Core/LocalizationService.cs'), 'utf8');
+  const csKeys = Array.from(csLoc.matchAll(/\["([^"]+)"\]\s*=/g)).map((m) => m[1]).sort();
+  const tsKoKeys = Object.keys(I18N_MESSAGES.ko).sort();
+  const tsEnKeys = Object.keys(I18N_MESSAGES.en).sort();
+  assert.deepEqual(tsKoKeys, tsEnKeys);
+  assert.deepEqual(csKeys, tsKoKeys);
+});
+
+test('TS-87: v2.28.5 schtasks ArgumentList & HOURLY /mo 1 parity, cleanup HOURLY 1..23 clamp, installer.iss, build.ps1 UTF-8, AutoCleanup ref stability, and LiveRunner dry-run telemetry', async () => {
+  const { buildCleanupTaskTriggersXml } = await import('../src/utils/cleanup');
+
+  // Cleanup XML builder clamps HOURLY to 1..23 (matches schtasks.exe /sc HOURLY /mo)
+  const xml24 = buildCleanupTaskTriggersXml({
+    scheduleFreq: 'HOURLY',
+    scheduleStartDate: '2027-01-02',
+    scheduleHour: 4,
+    scheduleMinute: 0,
+    scheduleDayOfWeek: 'MON',
+    scheduleDayOfMonth: 1,
+    scheduleIntervalHours: 24,
+  });
+  assert.equal(xml24.includes('<Interval>PT23H</Interval>'), true);
+
+  // MainViewModel.cs aligns actual schtasks psi.ArgumentList for INTERVAL 1440m -> DAILY and HOURLY -> /mo 1
+  const vmCs = readFileSync(resolve('ViewModels/MainViewModel.cs'), 'utf8');
+  assert.equal(vmCs.includes('else if (freqUpper == "HOURLY")\n                        {\n                            psi.ArgumentList.Add("/sc"); psi.ArgumentList.Add("HOURLY");\n                            psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add("1");\n                        }') || vmCs.includes('psi.ArgumentList.Add("/mo"); psi.ArgumentList.Add("1");'), true);
+  assert.equal(vmCs.includes('if (freqUpper == "INTERVAL" && clampedIntervalMinutes >= 1440 && clampedIntervalMinutes % 1440 == 0)'), true);
+  assert.equal(vmCs.includes('"HOURLY"\n                    => $"/sc HOURLY /mo 1{sdArg} /st {timeStr}"') || vmCs.includes('=> $"/sc HOURLY /mo 1{sdArg} /st {timeStr}"'), true);
+  assert.equal(vmCs.includes('Math.Clamp(value, 1, 23)'), true);
+  assert.equal(vmCs.includes('Math.Clamp(CleanupScheduleHourlyInterval, 1, 23)'), true);
+
+  // installer.iss guards optional Korean.isl and drops conflicting runascurrentuser flag
+  const iss = readFileSync(resolve('installer.iss'), 'utf8');
+  assert.equal(iss.includes('#if FileExists(AddBackslash(CompilerPath) + "Languages\\Korean.isl")'), true);
+  assert.equal(iss.includes('runascurrentuser'), false);
+
+  // build.ps1 parses PATCH_NOTES.md as UTF-8 without emoji requirement
+  const buildPs1 = readFileSync(resolve('build.ps1'), 'utf8');
+  assert.equal(buildPs1.includes('-Encoding UTF8'), true);
+  assert.equal(buildPs1.includes("'^##.*\\[(v[0-9]+\\.[0-9]+\\.[0-9]+)\\]'"), true);
+
+  // AutoCleanup profile sync effect avoids re-running on manual cleanupFolder / language edits
+  const autoCleanupTsx = readFileSync(resolve('src/components/AutoCleanup.tsx'), 'utf8');
+  assert.equal(autoCleanupTsx.includes('}, [currentJob?.id, currentJob?.targetPath, currentJob?.realFiles]);'), true);
+  assert.equal(autoCleanupTsx.includes('const safeHours = Math.max(1, Math.min(23, Math.floor(scheduleIntervalHours || 2)));'), true);
+
+  // LiveRunner keeps dry-run logs, counters, and telemetryHistory consistent at 0 copied items
+  const liveRunnerTsx = readFileSync(resolve('src/components/LiveRunner.tsx'), 'utf8');
+  assert.equal(liveRunnerTsx.includes('[DRY-RUN /L]\\t${sizeFormatted}\\t${file.relativePath}'), true);
+  assert.equal(liveRunnerTsx.includes('speedMbps: isDryRunFlag ? 0 : finalSpeedMbps'), true);
+  assert.equal(liveRunnerTsx.includes('copiedFiles: isDryRunFlag ? 0 : fileIndexRef.current'), true);
+
+  // Scheduled tray notification copy clarifies headless CLI uses logs/webhooks
+  const xaml = readFileSync(resolve('MainWindow.xaml'), 'utf8');
+  const schedulerTsx = readFileSync(resolve('src/components/TaskScheduler.tsx'), 'utf8');
+  assert.equal(xaml.includes('무인 CLI 실행은 로그/웹훅 사용'), true);
+  assert.equal(schedulerTsx.includes('CLI uses logs/webhooks'), true);
+});
+
+

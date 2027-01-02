@@ -271,8 +271,8 @@ namespace RoboBackupStudio.Core
                         {
                             TriggerSource = "cli",
                             ProfileName = profile.Name,
-                            SourcePath = sourcePath,
-                            TargetPath = targetPath,
+                            SourcePath = sourcePath ?? string.Empty,
+                            TargetPath = targetPath ?? string.Empty,
                             IsDryRun = false,
                             ExitCode = 16,
                             Success = false,
@@ -293,8 +293,8 @@ namespace RoboBackupStudio.Core
                 {
                     TriggerSource = "cli",
                     ProfileName = profile.Name,
-                    SourcePath = sourcePath,
-                    TargetPath = targetPath,
+                    SourcePath = sourcePath ?? string.Empty,
+                    TargetPath = targetPath ?? string.Empty,
                     IsDryRun = opts.DryRun,
                     ExitCode = 16,
                     Success = false,
@@ -308,8 +308,8 @@ namespace RoboBackupStudio.Core
             var deserialized = RobocopyCommandBuilder.DeserializeOptions(profile.RobocopyOptionsJson);
             var baseOptions = deserialized ?? new RobocopyCommandBuilder.RobocopyCommandOptions
             {
-                SourcePath = sourcePath,
-                DestinationPath = effectiveTarget,
+                SourcePath = sourcePath ?? string.Empty,
+                DestinationPath = effectiveTarget ?? string.Empty,
                 IsMir = profile.IsMirror,
                 IsE = !profile.IsMirror && profile.IsSubdirsWithEmpty,
                 Threads = Math.Clamp(profile.Threads, 1, 128),
@@ -333,8 +333,9 @@ namespace RoboBackupStudio.Core
             // 1c. [v2.27.10] /MIR or CustomFlags /MIR|/PURGE Mass-Delete / Ransomware pre-flight guard (fail-closed + 10m timeout)
             if ((baseOptions.IsMir || customHasMirrorOrPurge) && !opts.DryRun && !opts.CreateSnapshot && globalPolicy.EnableMassDeleteGuard)
             {
-                var preCheckOpts = CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath, targetPath, isListOnly: true, forceMirror: customHasMirrorOrPurge);
-                var preDry = BackupSafetyValidator.RunDryRunAsync(preCheckOpts, timeoutMs: 10 * 60 * 1000).GetAwaiter().GetResult();
+                var preDry = BackupSafetyValidator.RunDryRunAsync(
+                    CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath ?? string.Empty, targetPath ?? string.Empty, isListOnly: true, forceMirror: customHasMirrorOrPurge),
+                    timeoutMs: 10 * 60 * 1000).GetAwaiter().GetResult();
                 if (!preDry.Succeeded)
                 {
                     string reason = string.IsNullOrWhiteSpace(preDry.ErrorMessage)
@@ -399,8 +400,8 @@ namespace RoboBackupStudio.Core
                     {
                         TriggerSource = "cli",
                         ProfileName = profile.Name,
-                        SourcePath = sourcePath,
-                        TargetPath = targetPath,
+                        SourcePath = sourcePath ?? string.Empty,
+                        TargetPath = targetPath ?? string.Empty,
                         IsDryRun = false,
                         ExitCode = 16,
                         Success = false,
@@ -423,7 +424,7 @@ namespace RoboBackupStudio.Core
             if (string.IsNullOrEmpty(safeProfileToken)) safeProfileToken = "job";
             string logFile = Path.Combine(logDir, $"RoboBackup_Log_{DateTime.Now:yyyyMMdd_HHmmss}_{safeProfileToken}.txt");
 
-            var options = CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath, effectiveTarget, isListOnly: opts.DryRun);
+            var options = CloneOptionsWithPathsAndListOnly(baseOptions, sourcePath ?? string.Empty, effectiveTarget ?? string.Empty, isListOnly: opts.DryRun);
 
             string args = $"{RobocopyCommandBuilder.BuildArguments(options)} /LOG+:{RobocopyCommandBuilder.FormatRobocopyPath(logFile)}";
 

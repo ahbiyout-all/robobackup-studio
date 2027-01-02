@@ -162,7 +162,7 @@ describe('RoboBackup Studio v2.27.4 - Snapshot Restore, /L Dry-Run Gate & Extern
     assert.equal(telegram.chat_id, '-100777');
 
     const generic = buildWebhookPayload({ ...baseCfg, provider: 'generic' }, failEv);
-    assert.equal(generic.version, 'v2.28.1');
+    assert.equal(generic.version, 'v2.28.5');
     assert.equal(generic.status, 'FAILED');
   });
 

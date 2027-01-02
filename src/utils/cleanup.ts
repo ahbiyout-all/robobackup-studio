@@ -118,7 +118,7 @@ export const buildCleanupTaskTriggersXml = (params: {
     </CalendarTrigger>`;
     }
     case 'HOURLY': {
-      const hours = Math.max(1, Math.min(24, Math.floor(params.scheduleIntervalHours || 2)));
+      const hours = Math.max(1, Math.min(23, Math.floor(params.scheduleIntervalHours || 2)));
       return `    <TimeTrigger>
       <Repetition>
         <Interval>PT${hours}H</Interval>
@@ -148,11 +148,16 @@ export const buildCleanupTaskTriggersXml = (params: {
   }
 };
 
-export const buildCleanupSchtasksAction = (taskName: string): string => {
+export const resolveCleanupScriptFileName = (taskName: string): string => {
   const safeName = (taskName || 'RoboBackupStudio_AutoCleanup')
     .trim()
     .replace(/[<>:"/\\|?*\r\n]+/g, '') || 'RoboBackupStudio_AutoCleanup';
-  return `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\ProgramData\\RoboBackupStudio\\tasks\\${safeName}.ps1"`;
+  return `${safeName}.ps1`;
+};
+
+export const buildCleanupSchtasksAction = (taskName: string): string => {
+  const fileName = resolveCleanupScriptFileName(taskName);
+  return `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\ProgramData\\RoboBackupStudio\\tasks\\${fileName}"`;
 };
 
 export const buildCleanupPowerShellBody = (params: {

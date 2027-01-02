@@ -67,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg tracking-tight text-white">RoboBackup</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-semibold border border-blue-500/30">Studio</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.28.1</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30 font-mono">v2.28.5</span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">{t(language, 'brand.subtitle')}</p>
             </div>
@@ -149,7 +149,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Auto Update Modal Trigger */}
-            <AutoUpdateModal />
+            <AutoUpdateModal language={language} />
 
             <div className="flex items-center p-1 rounded-xl bg-slate-950/70 border border-slate-800 shadow-inner">
             <div className="hidden lg:flex items-center pl-1.5 pr-2 text-[11px] font-semibold text-slate-400">
@@ -159,6 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center space-x-1">
               {THEME_LIST.map((tItem) => {
                 const isSelected = tItem.id === currentThemeId;
+                const themeLabel = t(language, `theme.${tItem.id}` as const);
                 return (
                   <button
                     key={tItem.id}
@@ -174,10 +175,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                               : 'bg-slate-700 text-white border border-slate-600 shadow-md'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                     }`}
-                    title={`${tItem.name}`}
+                    title={themeLabel}
                   >
                     <span className="text-[11px]">{tItem.icon}</span>
-                    <span>{tItem.name}</span>
+                    <span>{themeLabel}</span>
                   </button>
                 );
               })}

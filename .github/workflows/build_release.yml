@@ -33,6 +33,12 @@ jobs:
           npm install
           npm install @rollup/rollup-win32-x64-msvc lightningcss-win32-x64-msvc @tailwindcss/oxide-win32-x64-msvc --no-save
 
+      - name: Lint Web Frontend
+        run: npm run lint
+
+      - name: Run TypeScript Unit Tests
+        run: npm test
+
       - name: Build Web Frontend & Server
         run: npm run build
 
@@ -41,9 +47,13 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build C# WPF Application & Package (win-x64)
+      - name: Build C# WPF Application, Test & Package (win-x64)
         run: |
           dotnet restore RoboBackupStudio.csproj
+          dotnet restore tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj
+          dotnet build RoboBackupStudio.csproj -c Release --no-restore
+          dotnet build tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj -c Release --no-restore
+          dotnet test tests/RoboBackupStudio.Tests/RoboBackupStudio.Tests.csproj -c Release --no-build
           dotnet publish RoboBackupStudio.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=false -o publish/app
           dotnet publish RoboBackupStudio.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o publish/portable
 
@@ -52,7 +62,7 @@ jobs:
         shell: pwsh
         run: |
           $patchFile = "docs/PATCH_NOTES.md"
-          $version = "v2.28.1"
+          $version = "v2.28.5"
           if (Test-Path $patchFile) {
               $match = Select-String -Path $patchFile -Pattern "^##.*\[(v[0-9]+\.[0-9]+\.[0-9]+)\]" | Select-Object -First 1
               if ($match -and $match.Matches.Groups.Count -gt 1) {

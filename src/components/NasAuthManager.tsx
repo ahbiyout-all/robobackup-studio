@@ -42,11 +42,14 @@ import {
   type NetworkShareValidationReport
 } from '../utils/robocopy';
 
+import { AppLanguage } from '../utils/i18n';
+
 interface NasAuthManagerProps {
   currentJob: BackupJob;
   setCurrentJob: React.Dispatch<React.SetStateAction<BackupJob>>;
   expandTrigger?: number;
   isNasPresetActive?: boolean;
+  language?: AppLanguage;
 }
 
 const DEFAULT_SAVED_CREDENTIALS: NasCredentialItem[] = [];
@@ -56,7 +59,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
   setCurrentJob,
   expandTrigger = 0,
   isNasPresetActive = false,
+  language = 'ko',
 }) => {
+  const isEn = language === 'en';
   // NAS default configuration state
   const targetIsUnc = isUncPath(currentJob.targetPath);
   const sourceIsUnc = isUncPath(currentJob.sourcePath);
@@ -226,7 +231,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
         waitTime: 5, // /W:5
       }
     }));
-    setActionNotice('⚡ NAS 최적화 옵션(/FFT /ZB /R:2 /W:5)이 Robocopy 설정에 적용되었습니다.');
+    setActionNotice(
+      isEn
+        ? '⚡ NAS optimal flags (/FFT /ZB /R:2 /W:5) applied to Robocopy configuration.'
+        : '⚡ NAS 최적화 옵션(/FFT /ZB /R:2 /W:5)이 Robocopy 설정에 적용되었습니다.'
+    );
     setTimeout(() => setActionNotice(null), 3000);
   };
 
@@ -235,7 +244,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     const srv = (nasConfig.server || '').trim();
     const usr = (nasConfig.username || '').trim();
     if (!srv || !usr) {
-      setActionNotice('⚠️ 서버 IP와 계정명을 입력해주세요.');
+      setActionNotice(isEn ? '⚠️ Please enter both NAS server IP and username.' : '⚠️ 서버 IP와 계정명을 입력해주세요.');
       setTimeout(() => setActionNotice(null), 3000);
       return;
     }
@@ -245,7 +254,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     );
     if (validation.hasErrors) {
       const firstErr = validation.steps.find((s) => s.status === 'fail');
-      setActionNotice(`⚠️ 등록 차단: ${firstErr?.detail || validation.summaryText}`);
+      setActionNotice(isEn ? `⚠️ Blocked: ${firstErr?.detail || validation.summaryText}` : `⚠️ 등록 차단: ${firstErr?.detail || validation.summaryText}`);
       setTimeout(() => setActionNotice(null), 4000);
       return;
     }
@@ -255,7 +264,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       target: nasConfig.authMode === 'cmdkey' ? nasConfig.server : nasConfig.sharePath,
       type: nasConfig.authMode,
       username: nasConfig.username,
-      status: nasConfig.authMode === 'cmdkey' ? 'Windows 자격 증명 관리자 등록됨' : '🟢 활성 SMB 세션 연결됨 (OK)'
+      status: nasConfig.authMode === 'cmdkey'
+        ? (isEn ? 'Saved in Windows Credential Manager' : 'Windows 자격 증명 관리자 등록됨')
+        : (isEn ? '🟢 Active SMB Session Connected (OK)' : '🟢 활성 SMB 세션 연결됨 (OK)')
     };
 
     setSavedCredentials(prev => {
@@ -264,7 +275,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       return [newItem, ...filtered];
     });
 
-    setActionNotice(`✅ [${newItem.target}] (${newItem.type}) 자격 증명이 시스템에 등록되었습니다.`);
+    setActionNotice(
+      isEn
+        ? `✅ Registered [${newItem.target}] (${newItem.type}) credential.`
+        : `✅ [${newItem.target}] (${newItem.type}) 자격 증명이 시스템에 등록되었습니다.`
+    );
     setTimeout(() => setActionNotice(null), 3000);
   };
 
@@ -300,14 +315,22 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       }));
     }
 
-    setActionNotice(`📥 등록된 자격 증명 [${item.target}]이 입력창에 적용되었습니다.`);
+    setActionNotice(
+      isEn
+        ? `📥 Loaded saved credential [${item.target}] into form.`
+        : `📥 등록된 자격 증명 [${item.target}]이 입력창에 적용되었습니다.`
+    );
     setTimeout(() => setActionNotice(null), 3000);
   };
 
   // Delete specific credential from list
   const handleDeleteCredential = (id: string, target: string) => {
     setSavedCredentials(prev => prev.filter(c => c.id !== id));
-    setActionNotice(`🗑️ [${target}] 자격 증명/세션이 삭제되었습니다.`);
+    setActionNotice(
+      isEn
+        ? `🗑️ Removed credential/session [${target}].`
+        : `🗑️ [${target}] 자격 증명/세션이 삭제되었습니다.`
+    );
     setTimeout(() => setActionNotice(null), 3000);
   };
 
@@ -316,14 +339,21 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     setIsScanning(true);
     setTimeout(() => {
       setIsScanning(false);
-      setActionNotice('🔄 Windows 자격 증명 및 SMB 세션 목록이 최신화되었습니다.');
+      setActionNotice(
+        isEn
+          ? '🔄 Windows credentials & active SMB sessions refreshed.'
+          : '🔄 Windows 자격 증명 및 SMB 세션 목록이 최신화되었습니다.'
+      );
       setTimeout(() => setActionNotice(null), 3000);
     }, 600);
   };
 
   const handleTestConnection = () => {
     setIsTestingConnection(true);
-    setTestResult({ status: 'idle', message: '공유 경로 구문 · 보안 · 계정 충돌 자동 검증 중...' });
+    setTestResult({
+      status: 'idle',
+      message: isEn ? 'Running share syntax, security, and conflict validation...' : '공유 경로 구문 · 보안 · 계정 충돌 자동 검증 중...',
+    });
 
     setTimeout(() => {
       const targetShare = (nasConfig.sharePath || (nasConfig.server ? `\\\\${nasConfig.server}` : '')).trim();
@@ -340,7 +370,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       const stepLines = report.steps.map(
         (s) => `${s.status === 'pass' ? '✅' : s.status === 'warn' ? '⚠️' : s.status === 'fail' ? '❌' : 'ℹ️'} [${s.label}] ${s.detail}`
       );
-      stepLines.push('ℹ️ 참고: 실제 TCP 445 · Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.');
+      stepLines.push(
+        isEn
+          ? 'ℹ️ Note: Live TCP 445 · Ping · SMB share write/delete probes run inside the Windows WPF desktop app (.exe).'
+          : 'ℹ️ 참고: 실제 TCP 445 · Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.'
+      );
 
       if (report.hasErrors) {
         setTestResult({
@@ -363,7 +397,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
   // Discover NAS hosts & shared folders from saved credentials, active job paths & standard NAS profiles
   const handleDiscoverLanNas = () => {
     setIsDiscoveringNas(true);
-    setDiscoveryNotice('🔎 저장된 자격 증명 · 현재 작업 경로 · 네트워크 NAS 후보를 탐색하는 중...');
+    setDiscoveryNotice(
+      isEn
+        ? '🔎 Scanning saved credentials, active job paths & LAN NAS candidates...'
+        : '🔎 저장된 자격 증명 · 현재 작업 경로 · 네트워크 NAS 후보를 탐색하는 중...'
+    );
 
     setTimeout(() => {
       const hostMap = new Map<string, { host: string; label: string; source: string; shares: Set<string> }>();
@@ -389,14 +427,14 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
         hostMap.set(srv.toLowerCase(), existing);
       };
 
-      if (nasConfig.server) addCandidate(nasConfig.server, '현재 입력 서버');
-      if (nasConfig.sharePath && isUncPath(nasConfig.sharePath)) addCandidate(nasConfig.sharePath, '현재 NAS 공유경로');
-      if (isUncPath(currentJob.targetPath)) addCandidate(currentJob.targetPath, '백업 대상 경로');
-      if (isUncPath(currentJob.sourcePath)) addCandidate(currentJob.sourcePath, '백업 원본 경로');
-      savedCredentials.forEach(c => addCandidate(c.target, c.type === 'cmdkey' ? 'cmdkey 저장됨' : 'net use 활성세션'));
+      if (nasConfig.server) addCandidate(nasConfig.server, isEn ? 'Current Server' : '현재 입력 서버');
+      if (nasConfig.sharePath && isUncPath(nasConfig.sharePath)) addCandidate(nasConfig.sharePath, isEn ? 'Current Share' : '현재 NAS 공유경로');
+      if (isUncPath(currentJob.targetPath)) addCandidate(currentJob.targetPath, isEn ? 'Target Path' : '백업 대상 경로');
+      if (isUncPath(currentJob.sourcePath)) addCandidate(currentJob.sourcePath, isEn ? 'Source Path' : '백업 원본 경로');
+      savedCredentials.forEach(c => addCandidate(c.target, c.type === 'cmdkey' ? (isEn ? 'cmdkey saved' : 'cmdkey 저장됨') : (isEn ? 'net use active' : 'net use 활성세션')));
 
       if (hostMap.size === 0) {
-        addCandidate('\\\\192.168.0.100\\Backup_Storage', '대표 NAS 대역 예시');
+        addCandidate('\\\\192.168.0.100\\Backup_Storage', isEn ? 'Sample NAS Subnet' : '대표 NAS 대역 예시');
       }
 
       const hostsList = Array.from(hostMap.values()).map(h => {
@@ -422,7 +460,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       setDiscoveredShares(shareItems);
       setIsDiscoveringNas(false);
       setDiscoveryNotice(
-        `서버 ${hostsList.length}개 · 공유 후보 ${shareItems.length}개 확인됨. (실제 Windows PC의 .exe 빌드에서는 TCP 445 서브넷 스캔, WS-Discovery 및 Win32 NetShareEnum으로 LAN 전체 NAS와 공유 폴더를 자동 감지합니다.)`
+        isEn
+          ? `Found ${hostsList.length} host(s) · ${shareItems.length} share candidate(s). (Windows .exe uses TCP 445 scan, WS-Discovery, and Win32 NetShareEnum.)`
+          : `서버 ${hostsList.length}개 · 공유 후보 ${shareItems.length}개 확인됨. (실제 Windows PC의 .exe 빌드에서는 TCP 445 서브넷 스캔, WS-Discovery 및 Win32 NetShareEnum으로 LAN 전체 NAS와 공유 폴더를 자동 감지합니다.)`
       );
     }, 450);
   };
@@ -430,7 +470,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
   const handleQuerySharesForServer = () => {
     const srv = (nasConfig.server || extractUncServer(nasConfig.sharePath) || '').trim();
     if (!srv) {
-      setDiscoveryNotice('⚠️ 먼저 NAS 서버 IP 또는 호스트명을 입력해 주세요.');
+      setDiscoveryNotice(isEn ? '⚠️ Enter a NAS server IP or hostname first.' : '⚠️ 먼저 NAS 서버 IP 또는 호스트명을 입력해 주세요.');
       return;
     }
 
@@ -452,11 +492,15 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
     const items = Array.from(foundShares).map(uncPath => ({
       host: srv,
       uncPath,
-      source: '공유 폴더 목록',
+      source: isEn ? 'Share List' : '공유 폴더 목록',
     }));
 
     setDiscoveredShares(items);
-    setDiscoveryNotice(`📂 [${srv}] 기준 공유 경로 ${items.length}개 표시됨. (실제 PC 앱에서는 Win32 NetShareEnum으로 NAS 실제 공유 목록을 즉시 반환합니다.)`);
+    setDiscoveryNotice(
+      isEn
+        ? `📂 Showing ${items.length} share path(s) on [${srv}]. (Windows .exe returns live shares via Win32 NetShareEnum.)`
+        : `📂 [${srv}] 기준 공유 경로 ${items.length}개 표시됨. (실제 PC 앱에서는 Win32 NetShareEnum으로 NAS 실제 공유 목록을 즉시 반환합니다.)`
+    );
   };
 
   const handlePickDiscoveredHost = (hostItem: { host: string; shares: string[] }) => {
@@ -465,8 +509,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       server: hostItem.host,
       sharePath: firstShare.replace(/\\+$/, ''),
     });
-    setDiscoveredShares(hostItem.shares.map(uncPath => ({ host: hostItem.host, uncPath, source: '선택된 NAS' })));
-    setDiscoveryNotice(`✅ NAS 서버 [${hostItem.host}] 선택됨 — 아래 공유 폴더를 클릭해 대상 경로에 바로 적용하세요.`);
+    setDiscoveredShares(hostItem.shares.map(uncPath => ({ host: hostItem.host, uncPath, source: isEn ? 'Selected NAS' : '선택된 NAS' })));
+    setDiscoveryNotice(
+      isEn
+        ? `✅ Selected NAS host [${hostItem.host}] — click a share below to apply it to Target Path.`
+        : `✅ NAS 서버 [${hostItem.host}] 선택됨 — 아래 공유 폴더를 클릭해 대상 경로에 바로 적용하세요.`
+    );
   };
 
   const handlePickDiscoveredShare = (shareItem: { host: string; uncPath: string }) => {
@@ -479,7 +527,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
       ...prev,
       targetPath: cleanShare,
     }));
-    setActionNotice(`📁 선택한 NAS 공유 경로 [${cleanShare}]가 백업 대상 폴더에 즉시 적용되었습니다.`);
+    setActionNotice(
+      isEn
+        ? `📁 Applied NAS share [${cleanShare}] to Target Path.`
+        : `📁 선택한 NAS 공유 경로 [${cleanShare}]가 백업 대상 폴더에 즉시 적용되었습니다.`
+    );
     setTimeout(() => setActionNotice(null), 3000);
   };
 
@@ -506,23 +558,29 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h3 className="text-base font-bold text-white">NAS & 네트워크 자격 증명 (중복 방지 및 연결 관리)</h3>
+              <h3 className="text-base font-bold text-white">
+                {isEn
+                  ? 'NAS & Network Credentials (Duplicate Protection & Connection)'
+                  : 'NAS & 네트워크 자격 증명 (중복 방지 및 연결 관리)'}
+              </h3>
               {nasConfig.isNasDetected ? (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>UNC 경로 감지됨</span>
+                  <span>{isEn ? 'UNC Path Detected' : 'UNC 경로 감지됨'}</span>
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">
-                  선택형
+                  {isEn ? 'Optional' : '선택형'}
                 </span>
               )}
               <span className="text-xs px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/50">
-                {isExpanded ? '클릭하여 접기 ▲' : '클릭하여 펼치기 ▼'}
+                {isExpanded ? (isEn ? 'Collapse ▲' : '클릭하여 접기 ▲') : (isEn ? 'Expand ▼' : '클릭하여 펼치기 ▼')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              기존에 등록된 자격 증명과 SMB 세션을 한눈에 확인하고, 다중 계정 접속 충돌(Windows 오류 1219)을 완벽히 방지합니다.
+              {isEn
+                ? 'Inspect saved Windows credentials & active SMB sessions at a glance and prevent multi-account conflicts (Windows Error 1219).'
+                : '기존에 등록된 자격 증명과 SMB 세션을 한눈에 확인하고, 다중 계정 접속 충돌(Windows 오류 1219)을 완벽히 방지합니다.'}
             </p>
           </div>
         </div>
@@ -539,7 +597,16 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
         <div className="p-4 sm:p-6 space-y-5 bg-slate-900/60">
           {/* NAS Entry Order Guidance Banner (v2.20.8) */}
           <div className="p-3 rounded-xl bg-blue-950/50 border border-blue-500/40 text-xs text-blue-200 font-medium leading-relaxed">
-            🧭 NAS 백업 권장 순서: ① 아래 서버·계정(ID/PW) 입력 ➔ ② <span className="text-sky-300 font-bold">[🔍 네트워크 NAS 자동 탐색]</span>으로 공유 폴더 선택 ➔ ③ cmdkey/net use 사전 연결 ➔ ④ 하단 원본/대상 확인 후 실행
+            {isEn ? (
+              <>
+                🧭 Recommended NAS Setup Order: ① Enter server &amp; credentials (ID/PW) below ➔ ② Pick a share via{' '}
+                <span className="text-sky-300 font-bold">[🔍 Auto-Discover LAN NAS]</span> ➔ ③ Pre-connect with cmdkey/net use ➔ ④ Verify Source/Target below and run
+              </>
+            ) : (
+              <>
+                🧭 NAS 백업 권장 순서: ① 아래 서버·계정(ID/PW) 입력 ➔ ② <span className="text-sky-300 font-bold">[🔍 네트워크 NAS 자동 탐색]</span>으로 공유 폴더 선택 ➔ ③ cmdkey/net use 사전 연결 ➔ ④ 하단 원본/대상 확인 후 실행
+              </>
+            )}
           </div>
           
           {/* Action Notice Toast */}
@@ -557,11 +624,25 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div className="p-4 rounded-xl bg-amber-950/50 border border-amber-500/60 text-amber-200 text-xs space-y-1 animate-pulse">
               <div className="flex items-center space-x-2 font-bold text-amber-300">
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>⚠️ 다중 계정 충돌 주의 (Windows 오류 1219 방지)</span>
+                <span>
+                  {isEn
+                    ? '⚠️ Multi-Account Conflict Warning (Windows Error 1219 Prevention)'
+                    : '⚠️ 다중 계정 충돌 주의 (Windows 오류 1219 방지)'}
+                </span>
               </div>
               <p className="pl-6 text-amber-200/90 leading-relaxed">
-                동일한 서버 대상 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">[{conflictItem.target}]</code>에 이미 다른 계정 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{conflictItem.username}'</code>이 등록/연결되어 있습니다.
-                새로운 계정 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{nasConfig.username}'</code>으로 접속할 경우 충돌이 발생할 수 있습니다.
+                {isEn ? (
+                  <>
+                    Another account <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{conflictItem.username}'</code> is already registered/connected on target{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">[{conflictItem.target}]</code>.
+                    Connecting with <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{nasConfig.username}'</code> may trigger Error 1219.
+                  </>
+                ) : (
+                  <>
+                    동일한 서버 대상 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">[{conflictItem.target}]</code>에 이미 다른 계정 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{conflictItem.username}'</code>이 등록/연결되어 있습니다.
+                    새로운 계정 <code className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-100 font-mono font-bold">'{nasConfig.username}'</code>으로 접속할 경우 충돌이 발생할 수 있습니다.
+                  </>
+                )}
               </p>
               <div className="pl-6 pt-1 flex items-center space-x-2">
                 <button
@@ -569,14 +650,14 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   onClick={() => handleLoadCredential(conflictItem)}
                   className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-[11px] transition-colors"
                 >
-                  기존 계정('{conflictItem.username}')으로 자동 변경
+                  {isEn ? `Switch to existing ('${conflictItem.username}')` : `기존 계정('${conflictItem.username}')으로 자동 변경`}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteCredential(conflictItem.id, conflictItem.target)}
                   className="px-2.5 py-1 rounded bg-slate-800 hover:bg-red-900/40 text-red-300 border border-red-500/40 text-[11px] transition-colors"
                 >
-                  기존 연결 세션 삭제/해제
+                  {isEn ? 'Remove / Disconnect Existing' : '기존 연결 세션 삭제/해제'}
                 </button>
               </div>
             </div>
@@ -586,7 +667,15 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 text-xs flex items-center space-x-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                대상 <strong className="text-emerald-100">[{exactMatchItem.target}]</strong>에 계정 <strong className="text-emerald-100">'{exactMatchItem.username}'</strong>이(가) 이미 안전하게 등록되어 있습니다. (중복 등록 불필요)
+                {isEn ? (
+                  <>
+                    Account <strong className="text-emerald-100">'{exactMatchItem.username}'</strong> is already safely registered for target <strong className="text-emerald-100">[{exactMatchItem.target}]</strong>. (No duplicate registration needed)
+                  </>
+                ) : (
+                  <>
+                    대상 <strong className="text-emerald-100">[{exactMatchItem.target}]</strong>에 계정 <strong className="text-emerald-100">'{exactMatchItem.username}'</strong>이(가) 이미 안전하게 등록되어 있습니다. (중복 등록 불필요)
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -607,8 +696,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-white">방법 1: cmdkey 자격 증명 관리자 (권장 ⭐)</h4>
-                    <span className="text-[11px] text-emerald-400 font-semibold">스케줄러 무인 백업 전용</span>
+                    <h4 className="text-sm font-bold text-white">
+                      {isEn ? 'Method 1: cmdkey Credential Manager (Recommended ⭐)' : '방법 1: cmdkey 자격 증명 관리자 (권장 ⭐)'}
+                    </h4>
+                    <span className="text-[11px] text-emerald-400 font-semibold">
+                      {isEn ? 'For Unattended Scheduled Backups' : '스케줄러 무인 백업 전용'}
+                    </span>
                   </div>
                 </div>
                 <input
@@ -620,7 +713,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 />
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Windows Credential Manager에 영구 자격 증명을 등록합니다. 배치 파일이나 스케줄러가 실행될 때 비밀번호 노출 없이 자동 인증됩니다.
+                {isEn
+                  ? 'Stores persistent credentials in Windows Credential Manager so batch scripts & Task Scheduler authenticate automatically without exposing passwords.'
+                  : 'Windows Credential Manager에 영구 자격 증명을 등록합니다. 배치 파일이나 스케줄러가 실행될 때 비밀번호 노출 없이 자동 인증됩니다.'}
               </p>
             </div>
 
@@ -638,8 +733,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                     <Zap className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-white">방법 2: net use 임시 세션 연결</h4>
-                    <span className="text-[11px] text-cyan-400 font-semibold">실시간 수동 작업 / 세션 해제형</span>
+                    <h4 className="text-sm font-bold text-white">
+                      {isEn ? 'Method 2: net use Temporary Session' : '방법 2: net use 임시 세션 연결'}
+                    </h4>
+                    <span className="text-[11px] text-cyan-400 font-semibold">
+                      {isEn ? 'Manual Run / Auto-Disconnect After Sync' : '실시간 수동 작업 / 세션 해제형'}
+                    </span>
                   </div>
                 </div>
                 <input
@@ -651,7 +750,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 />
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                동기화 직전에 SMB 세션을 연결하고, 작업 완료 후 자동으로 세션을 해제하여 보안을 유지합니다.
+                {isEn
+                  ? 'Mounts the SMB session right before synchronization and disconnects automatically once finished to maximize security.'
+                  : '동기화 직전에 SMB 세션을 연결하고, 작업 완료 후 자동으로 세션을 해제하여 보안을 유지합니다.'}
               </p>
             </div>
           </div>
@@ -662,7 +763,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div>
               <label className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5 mb-1.5">
                 <Server className="w-3.5 h-3.5 text-indigo-400" />
-                <span>NAS 서버 IP / 호스트명</span>
+                <span>{isEn ? 'NAS Server IP / Hostname' : 'NAS 서버 IP / 호스트명'}</span>
               </label>
               <input
                 type="text"
@@ -695,7 +796,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                     }));
                   }
                 }}
-                placeholder="예: 192.168.0.200 또는 NAS-SERVER"
+                placeholder={isEn ? 'e.g. 192.168.0.200 or NAS-SERVER' : '예: 192.168.0.200 또는 NAS-SERVER'}
                 className="w-full px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -704,7 +805,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div>
               <label className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5 mb-1.5">
                 <HardDrive className="w-3.5 h-3.5 text-cyan-400" />
-                <span>NAS 전체 UNC 공유 경로 (자동 연동)</span>
+                <span>{isEn ? 'Full UNC Share Path (Auto-Sync)' : 'NAS 전체 UNC 공유 경로 (자동 연동)'}</span>
               </label>
               <input
                 type="text"
@@ -726,7 +827,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                     }));
                   }
                 }}
-                placeholder="예: \\192.168.0.200"
+                placeholder={isEn ? 'e.g. \\\\192.168.0.200\\Backup' : '예: \\\\192.168.0.200'}
                 className="w-full px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -735,13 +836,13 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div>
               <label className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5 mb-1.5">
                 <User className="w-3.5 h-3.5 text-indigo-400" />
-                <span>사용자 계정 (Username)</span>
+                <span>{isEn ? 'Username' : '사용자 계정 (Username)'}</span>
               </label>
               <input
                 type="text"
                 value={nasConfig.username}
                 onChange={(e) => updateNasConfig({ username: e.target.value })}
-                placeholder="예: admin 또는 backup_user"
+                placeholder={isEn ? 'e.g. admin or backup_user' : '예: admin 또는 backup_user'}
                 className="w-full px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -751,7 +852,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
                   <Lock className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>비밀번호 (Password)</span>
+                  <span>{isEn ? 'Password' : '비밀번호 (Password)'}</span>
                 </label>
                 <button
                   type="button"
@@ -759,14 +860,14 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   className="text-xs text-slate-400 hover:text-slate-200 flex items-center space-x-1"
                 >
                   {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                  <span>{showPassword ? '숨기기' : '보기'}</span>
+                  <span>{showPassword ? (isEn ? 'Hide' : '숨기기') : (isEn ? 'Show' : '보기')}</span>
                 </button>
               </div>
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={nasConfig.password}
                 onChange={(e) => updateNasConfig({ password: e.target.value })}
-                placeholder="NAS 계정 비밀번호"
+                placeholder={isEn ? 'NAS account password' : 'NAS 계정 비밀번호'}
                 className="w-full px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -777,7 +878,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-2">
                 <Radio className="w-4 h-4 text-sky-400" />
-                <span className="text-xs font-bold text-sky-200">② 로컬 네트워크 NAS · 공유 폴더 자동 찾기</span>
+                <span className="text-xs font-bold text-sky-200">
+                  {isEn ? '② Auto-Discover LAN NAS & Shared Folders' : '② 로컬 네트워크 NAS · 공유 폴더 자동 찾기'}
+                </span>
                 <span className="text-[10px] text-slate-400">(SMB/445 · WS-Discovery · NetShareEnum)</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -788,7 +891,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-[11px] font-bold flex items-center space-x-1.5 transition-colors"
                 >
                   {isDiscoveringNas ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                  <span>{isDiscoveringNas ? '네트워크 NAS 탐색 중...' : '🔍 네트워크 NAS 자동 탐색'}</span>
+                  <span>{isDiscoveringNas ? (isEn ? 'Scanning LAN NAS...' : '네트워크 NAS 탐색 중...') : (isEn ? '🔍 Auto-Discover LAN NAS' : '🔍 네트워크 NAS 자동 탐색')}</span>
                 </button>
                 <button
                   type="button"
@@ -796,7 +899,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/40 text-indigo-200 text-[11px] font-semibold flex items-center space-x-1.5 transition-colors"
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-indigo-300" />
-                  <span>📂 입력 IP 공유폴더 조회</span>
+                  <span>{isEn ? '📂 Query Shares on Host' : '📂 입력 IP 공유폴더 조회'}</span>
                 </button>
               </div>
             </div>
@@ -809,7 +912,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
 
             {discoveredHosts.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-[10px] font-semibold text-slate-400">🖥️ 탐색된 NAS 장비 (클릭 시 공유 목록 전환):</div>
+                <div className="text-[10px] font-semibold text-slate-400">
+                  {isEn ? '🖥️ Discovered NAS Devices (Click to load shares):' : '🖥️ 탐색된 NAS 장비 (클릭 시 공유 목록 전환):'}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {discoveredHosts.map((h) => (
                     <button
@@ -829,7 +934,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
 
             {discoveredShares.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-[10px] font-semibold text-emerald-300">📂 백업 가능한 공유 폴더 (클릭 시 대상 경로에 즉시 적용):</div>
+                <div className="text-[10px] font-semibold text-emerald-300">
+                  {isEn ? '📂 Available Shared Folders (Click to apply to Target Path):' : '📂 백업 가능한 공유 폴더 (클릭 시 대상 경로에 즉시 적용):'}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {discoveredShares.map((s) => (
                     <button
@@ -855,7 +962,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-emerald-600/20 transition-all active:scale-95"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>🔑 {nasConfig.authMode === 'cmdkey' ? 'cmdkey 자격 증명 등록' : 'net use 연결 등록'}</span>
+              <span>
+                🔑{' '}
+                {nasConfig.authMode === 'cmdkey'
+                  ? (isEn ? 'Save cmdkey Credential' : 'cmdkey 자격 증명 등록')
+                  : (isEn ? 'Register net use Session' : 'net use 연결 등록')}
+              </span>
             </button>
 
             <button
@@ -864,7 +976,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               className="px-3.5 py-2 rounded-xl bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/40 text-amber-300 text-xs font-semibold flex items-center space-x-1.5 transition-all"
             >
               <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>⚡ NAS 최적화 옵션 자동 적용 (/FFT /ZB /R:2 /W:5)</span>
+              <span>
+                {isEn
+                  ? '⚡ Apply NAS Optimal Flags (/FFT /ZB /R:2 /W:5)'
+                  : '⚡ NAS 최적화 옵션 자동 적용 (/FFT /ZB /R:2 /W:5)'}
+              </span>
             </button>
 
             <button
@@ -878,7 +994,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               ) : (
                 <Wifi className="w-3.5 h-3.5 text-indigo-400" />
               )}
-              <span>📡 연결 및 쓰기 권한 진단</span>
+              <span>{isEn ? '📡 Test Connection & Write Access' : '📡 연결 및 쓰기 권한 진단'}</span>
             </button>
           </div>
 
@@ -888,10 +1004,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               <div className="flex items-center space-x-2">
                 <Layers className="w-4 h-4 text-sky-400" />
                 <h4 className="text-xs font-bold text-slate-200">
-                  현재 등록된 Windows 자격 증명 &amp; 활성 SMB 세션
+                  {isEn
+                    ? 'Registered Windows Credentials & Active SMB Sessions'
+                    : '현재 등록된 Windows 자격 증명 & 활성 SMB 세션'}
                 </h4>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-950 text-sky-300 border border-sky-800/50">
-                  총 {savedCredentials.length}개 감지
+                  {isEn ? `${savedCredentials.length} Detected` : `총 ${savedCredentials.length}개 감지`}
                 </span>
               </div>
               <button
@@ -901,13 +1019,15 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] transition-colors"
               >
                 <RefreshCw className={`w-3 h-3 ${isScanning ? 'animate-spin text-sky-400' : ''}`} />
-                <span>목록 새로고침</span>
+                <span>{isEn ? 'Refresh List' : '목록 새로고침'}</span>
               </button>
             </div>
 
             {savedCredentials.length === 0 ? (
               <p className="text-xs text-slate-500 italic py-2">
-                현재 시스템에 등록된 NAS 자격 증명이나 활성 세션이 없습니다. (깨끗한 상태)
+                {isEn
+                  ? 'No NAS credentials or active SMB sessions registered on this system. (Clean state)'
+                  : '현재 시스템에 등록된 NAS 자격 증명이나 활성 세션이 없습니다. (깨끗한 상태)'}
               </p>
             ) : (
               <div className="space-y-2">
@@ -936,11 +1056,11 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                           {item.target}
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          • 계정: <strong className="text-slate-300">{item.username}</strong>
+                          • {isEn ? 'Account:' : '계정:'} <strong className="text-slate-300">{item.username}</strong>
                         </span>
                         {item.driveLetter && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
-                            드라이브: {item.driveLetter}
+                            {isEn ? 'Drive:' : '드라이브:'} {item.driveLetter}
                           </span>
                         )}
                         <span className="text-[11px] text-slate-500">
@@ -953,18 +1073,18 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                           type="button"
                           onClick={() => handleLoadCredential(item)}
                           className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 text-[11px] font-medium flex items-center space-x-1 transition-colors"
-                          title="이 자격 증명을 입력창에 적용합니다."
+                          title={isEn ? 'Load this credential into the form above.' : '이 자격 증명을 입력창에 적용합니다.'}
                         >
-                          <span>📥 입력창에 적용</span>
+                          <span>{isEn ? '📥 Fill Form' : '📥 입력창에 적용'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteCredential(item.id, item.target)}
                           className="px-2 py-1 rounded bg-slate-800 hover:bg-red-900/40 text-red-400 border border-red-500/30 text-[11px] font-medium flex items-center space-x-1 transition-colors"
-                          title="이 자격 증명 또는 세션을 삭제/해제합니다."
+                          title={isEn ? 'Delete credential or disconnect session.' : '이 자격 증명 또는 세션을 삭제/해제합니다.'}
                         >
                           <Trash2 className="w-3 h-3" />
-                          <span>삭제</span>
+                          <span>{isEn ? 'Delete' : '삭제'}</span>
                         </button>
                       </div>
                     </div>
@@ -980,10 +1100,12 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               <div className="flex items-center space-x-2 flex-wrap">
                 <ShieldCheck className="w-4 h-4 text-indigo-400" />
                 <h4 className="text-xs font-bold text-indigo-200">
-                  보안 Windows 자격 증명 관리자 (cmdkey /add) 래퍼 미리보기
+                  {isEn
+                    ? 'Secure Windows Credential Manager (cmdkey /add) Wrapper Preview'
+                    : '보안 Windows 자격 증명 관리자 (cmdkey /add) 래퍼 미리보기'}
                 </h4>
                 <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 text-[10px] font-semibold">
-                  평문 미저장 기본값
+                  {isEn ? 'No Plaintext Saved by Default' : '평문 미저장 기본값'}
                 </span>
               </div>
 
@@ -999,7 +1121,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                         : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
                     }`}
                   >
-                    {fmt === 'cli' ? 'CLI' : fmt === 'batch' ? 'CMD 래퍼' : 'PowerShell'}
+                    {fmt === 'cli' ? 'CLI' : fmt === 'batch' ? (isEn ? 'CMD Wrapper' : 'CMD 래퍼') : 'PowerShell'}
                   </button>
                 ))}
                 {cmdkeyWrapperFormat === 'cli' && (
@@ -1009,17 +1131,17 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                     className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center space-x-1 transition-colors"
                   >
                     {revealCmdkeyPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>{revealCmdkeyPassword ? '마스킹' : '원본 보기'}</span>
+                    <span>{revealCmdkeyPassword ? (isEn ? 'Mask' : '마스킹') : (isEn ? 'Reveal' : '원본 보기')}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => handleCopy(cmdkeyWrapper.safeCopyText, 'cmdkey_wrapper')}
                   className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center space-x-1 transition-colors"
-                  title="평문 비밀번호를 제외하고 대화형(/pass) 또는 안전 래퍼만 복사합니다."
+                  title={isEn ? 'Copy safe interactive (/pass) wrapper without plaintext password.' : '평문 비밀번호를 제외하고 대화형(/pass) 또는 안전 래퍼만 복사합니다.'}
                 >
                   {copiedType === 'cmdkey_wrapper' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>안전 복사</span>
+                  <span>{isEn ? 'Safe Copy' : '안전 복사'}</span>
                 </button>
               </div>
             </div>
@@ -1042,7 +1164,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   onClick={() => handleCopy(cmdkeyWrapper.deleteCommand, 'cmdkey_delete')}
                   className="px-2 py-0.5 rounded bg-slate-800 hover:bg-red-900/40 text-red-300 border border-red-500/30 text-[10px] font-semibold transition-colors"
                 >
-                  {copiedType === 'cmdkey_delete' ? '복사됨' : '삭제 명령 복사'}
+                  {copiedType === 'cmdkey_delete' ? (isEn ? 'Copied' : '복사됨') : (isEn ? 'Copy Delete Cmd' : '삭제 명령 복사')}
                 </button>
               </div>
             </div>
@@ -1064,7 +1186,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                   ) : (
                     <CheckCircle2 className={`w-4 h-4 ${shareValidationReport.hasWarnings ? 'text-amber-400' : 'text-emerald-400'}`} />
                   )}
-                  <span>네트워크 공유 경로 자동 검증 결과: {shareValidationReport.summaryText}</span>
+                  <span>
+                    {isEn ? 'Network Share Auto-Validation Result:' : '네트워크 공유 경로 자동 검증 결과:'} {shareValidationReport.summaryText}
+                  </span>
                 </div>
                 {shareValidationReport.normalizedSharePath && (
                   <code className="text-[10px] font-mono bg-slate-950/80 px-2 py-0.5 rounded border border-slate-700 text-slate-200">
@@ -1097,7 +1221,9 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
               </div>
 
               <p className="text-[10px] text-slate-300/90 pt-1">
-                실시간 TCP 445 포트 · ICMP Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.
+                {isEn
+                  ? 'Live TCP 445 port, ICMP Ping, SMB folder access, and temp write/delete probes run inside the Windows WPF desktop app (.exe).'
+                  : '실시간 TCP 445 포트 · ICMP Ping · SMB 폴더 접근 및 임시 쓰기/삭제 프로브는 Windows WPF 데스크탑 앱(.exe)에서 실행됩니다.'}
               </p>
             </div>
           )}
@@ -1133,8 +1259,8 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 <FileCode className="w-4 h-4 text-indigo-400" />
                 <span>
                   {nasConfig.authMode === 'cmdkey'
-                    ? 'Windows 자격 증명 기반 Robocopy 실행 배치 스크립트'
-                    : 'net use 세션 자동 연결/해제 Robocopy 배치 스크립트'}
+                    ? (isEn ? 'Windows Credential-Based Robocopy Batch Script' : 'Windows 자격 증명 기반 Robocopy 실행 배치 스크립트')
+                    : (isEn ? 'net use Auto-Mount/Disconnect Robocopy Batch Script' : 'net use 세션 자동 연결/해제 Robocopy 배치 스크립트')}
                 </span>
               </span>
               <button
@@ -1142,7 +1268,7 @@ export const NasAuthManager: React.FC<NasAuthManagerProps> = ({
                 className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 hover:text-white text-xs font-semibold border border-indigo-500/30 transition-colors"
               >
                 {copiedType === 'nas_batch' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>배치 스크립트 (.bat) 전체 복사</span>
+                <span>{isEn ? 'Copy Full Batch (.bat)' : '배치 스크립트 (.bat) 전체 복사'}</span>
               </button>
             </div>
             <pre className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 overflow-x-auto max-h-48 leading-relaxed">

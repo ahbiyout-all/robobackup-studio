@@ -33,7 +33,7 @@ import {
   Timer
 } from 'lucide-react';
 import { BackupJob, RobocopyLogEntry, LogLevel, ScannedFileInfo, TelemetryDataPoint, BackupRunHistoryItem } from '../types';
-import { buildRobocopyCommand, evaluateFileExclusions } from '../utils/robocopy';
+import { buildRobocopyCommand, evaluateFileExclusions, isDryRunCustomFlags } from '../utils/robocopy';
 import { calculateEstimatedRemainingTime } from '../utils/eta';
 import { AppLanguage, t } from '../utils/i18n';
 import {
@@ -194,17 +194,18 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
   onIntegrityAlert,
 }) => {
   const lang: AppLanguage = language === 'en' ? 'en' : 'ko';
+  const isEn = lang === 'en';
   const isExpertMode = uiMode === 'expert';
   const [activeFilter, setActiveFilter] = useState<LogLevel | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
   const [isLiveStreamHudEnabled, setIsLiveStreamHudEnabled] = useState(true);
   const [isTerminalExpanded, setIsTerminalExpanded] = useState(false);
-  const [currentActiveFile, setCurrentActiveFile] = useState<string>('대기 중 (Ready)');
-  const [currentActiveDetail, setCurrentActiveDetail] = useState<string>('작업 시작 대기 중');
+  const [currentActiveFile, setCurrentActiveFile] = useState<string>('');
+  const [currentActiveDetail, setCurrentActiveDetail] = useState<string>('');
   const [latestLogMessage, setLatestLogMessage] = useState<string>('');
   const [unreadNewLogs, setUnreadNewLogs] = useState<number>(0);
-  const [estimatedRemainingText, setEstimatedRemainingText] = useState<string>('대기 중');
+  const [estimatedRemainingText, setEstimatedRemainingText] = useState<string>('');
   const [estimatedRemainingSeconds, setEstimatedRemainingSeconds] = useState<number>(0);
 
   // Final Backup Statistics Dashboard HUD State (v2.8.0 Option A)
@@ -223,6 +224,21 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
   const accumulatedBytesRef = useRef<number>(0);
   const filesToCopyRef = useRef<ScannedFileInfo[]>([]);
   const excludedFilesRef = useRef<{ file: ScannedFileInfo; exclusionReason: string; relativePath: string }[]>([]);
+  const excludedDirsCountRef = useRef<number>(0);
+  const integrityContextRef = useRef<{
+    enabled: boolean;
+    isDryRun: boolean;
+    exitCode: number;
+    checkedFiles: number;
+    matchedFiles: number;
+    skippedExcludedFiles: number;
+    skippedExcludedDirs: number;
+    prioritizedCount: number;
+    recoveredFiles: number;
+    remainingFailedFiles: number;
+    wasSampled: boolean;
+    mismatches: PostBackupIntegritySummary['topMismatches'];
+  } | null>(null);
   const effectiveTotalBytesRef = useRef<number>(0);
   const uniqueDirsRef = useRef<number>(1);
   const sequenceNumRef = useRef<number>(0);
@@ -331,7 +347,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           id: `log-load-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'INFO',
-          message: `[FOLDER LOADED] 실제 로컬 폴더 '${sampleFolderName || '선택 폴더'}' 로드 완료 (${realList.length}개 파일, ${crawled.totalDirs}개 하위 디렉터리 식별, ${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`,
+          message: isEn
+            ? `[FOLDER LOADED] Loaded local folder '${sampleFolderName || 'Selected Folder'}' (${realList.length} files, ${crawled.totalDirs} subdirectories, ${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`
+            : `[FOLDER LOADED] 실제 로컬 폴더 '${sampleFolderName || '선택 폴더'}' 로드 완료 (${realList.length}개 파일, ${crawled.totalDirs}개 하위 디렉터리 식별, ${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`,
         }
       ]
     }));
@@ -347,6 +365,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       const effectiveTotalFiles = filesToCopy.length;
       const uniqueDirs = uniqueDirsRef.current;
       const excludedFiles = excludedFilesRef.current;
+      const isDryRunFlag = isDryRunCustomFlags(currentJob.flags.customFlags);
 
       if (fileIndexRef.current >= filesToCopy.length) {
         // Finished
@@ -364,44 +383,73 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             ? (b / (1024 * 1024 * 1024)).toFixed(2) + ' g'
             : (b / (1024 * 1024)).toFixed(2) + ' m';
 
+        const logDirsCopied = isDryRunFlag ? 0 : uniqueDirs;
+        const logFilesCopied = isDryRunFlag ? 0 : effectiveTotalFiles;
+        const logFilesSkipped = isDryRunFlag ? effectiveTotalFiles + excludedFiles.length : excludedFiles.length;
+        const logBytesCopied = isDryRunFlag ? 0 : effectiveTotalBytes;
+        const logBytesSkipped = isDryRunFlag ? effectiveTotalBytes : excludedBytes;
+        const logTimesCopied = isDryRunFlag ? '0:00:00' : elapsedHms;
+
         const summaryHeader: RobocopyLogEntry = {
           id: `log-end-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'HEADER',
-          message: `-------------------------------------------------------------------------------\n               Total    Copied   Skipped  Mismatch    FAILED    Extras\n    Dirs :${String(uniqueDirs).padStart(10)} ${String(uniqueDirs).padStart(9)}         0         0         0         0\n   Files :${String(effectiveTotalFiles).padStart(10)} ${String(effectiveTotalFiles).padStart(9)} ${String(excludedFiles.length).padStart(9)}         0         0         0\n   Bytes :${formatLogCompactBytes(effectiveTotalBytes).padStart(10)} ${formatLogCompactBytes(effectiveTotalBytes).padStart(9)} ${formatLogCompactBytes(excludedBytes).padStart(9)}         0         0         0\n   Times :   ${elapsedHms}   ${elapsedHms}                       0:00:00   0:00:00\n\n   Speed :            ${speedBytesPerSec.toLocaleString()} Bytes/sec.\n   Speed :              ${(speedMbPerSec * 60).toFixed(1)} MB/min.\n-------------------------------------------------------------------------------`,
+          message: `-------------------------------------------------------------------------------${isDryRunFlag ? ' [DRY-RUN /L]' : ''}\n               Total    Copied   Skipped  Mismatch    FAILED    Extras\n    Dirs :${String(uniqueDirs).padStart(10)} ${String(logDirsCopied).padStart(9)} ${String(isDryRunFlag ? uniqueDirs : 0).padStart(9)}         0         0         0\n   Files :${String(effectiveTotalFiles).padStart(10)} ${String(logFilesCopied).padStart(9)} ${String(logFilesSkipped).padStart(9)}         0         0         0\n   Bytes :${formatLogCompactBytes(effectiveTotalBytes).padStart(10)} ${formatLogCompactBytes(logBytesCopied).padStart(9)} ${formatLogCompactBytes(logBytesSkipped).padStart(9)}         0         0         0\n   Times :   ${elapsedHms}   ${logTimesCopied}                       0:00:00   0:00:00\n\n   Speed :            ${speedBytesPerSec.toLocaleString()} Bytes/sec.\n   Speed :              ${(speedMbPerSec * 60).toFixed(1)} MB/min.\n-------------------------------------------------------------------------------`,
         };
 
-        setCurrentActiveFile('동기화 완료 (Completed)');
-        setCurrentActiveDetail(`총 ${effectiveTotalFiles}개 파일 동기화 완료 · 평균 속도: ${speedMbPerSec} MB/s`);
-        setLatestLogMessage('Robocopy 백업 작업이 정상 종료되었습니다 (ExitCode: 0/1)');
+        setCurrentActiveFile(
+          isDryRunFlag
+            ? (isEn ? 'Simulation (/L) Completed' : '시뮬레이션(/L) 완료')
+            : (isEn ? 'Completed' : '동기화 완료 (Completed)')
+        );
+        setCurrentActiveDetail(
+          isDryRunFlag
+            ? (isEn
+                ? `Dry-run previewed ${effectiveTotalFiles} file(s) · No files copied or deleted`
+                : `드라이런 사전 점검 ${effectiveTotalFiles}개 파일 · 실제 복사/삭제 없음`)
+            : (isEn
+                ? `Synced ${effectiveTotalFiles} files · Avg speed: ${speedMbPerSec} MB/s`
+                : `총 ${effectiveTotalFiles}개 파일 동기화 완료 · 평균 속도: ${speedMbPerSec} MB/s`)
+        );
+        setLatestLogMessage(
+          isDryRunFlag
+            ? (isEn
+                ? 'Robocopy dry-run (/L) simulation completed (ExitCode: 0)'
+                : 'Robocopy 드라이런(/L) 시뮬레이션이 완료되었습니다 (ExitCode: 0)')
+            : (isEn
+                ? 'Robocopy backup job completed normally (ExitCode: 0/1)'
+                : 'Robocopy 백업 작업이 정상 종료되었습니다 (ExitCode: 0/1)')
+        );
 
         const formattedBytes = formatByteSize(effectiveTotalBytes);
         const formattedSkippedBytes = formatByteSize(excludedBytes);
 
         const finalReport: RobocopySummaryReportState = {
           dirsTotal: String(uniqueDirs),
-          dirsCopied: String(uniqueDirs),
-          dirsSkipped: '0',
+          dirsCopied: isDryRunFlag ? '0' : String(uniqueDirs),
+          dirsSkipped: isDryRunFlag ? String(uniqueDirs) : '0',
           dirsMismatch: '0',
           dirsFailed: '0',
           dirsExtras: '0',
 
           filesTotal: String(effectiveTotalFiles),
-          filesCopied: String(effectiveTotalFiles),
-          filesSkipped: String(excludedFiles.length),
+          filesCopied: isDryRunFlag ? '0' : String(effectiveTotalFiles),
+          filesSkipped: isDryRunFlag
+            ? String(effectiveTotalFiles + excludedFiles.length)
+            : String(excludedFiles.length),
           filesMismatch: '0',
           filesFailed: '0',
           filesExtras: '0',
 
           bytesTotal: formattedBytes,
-          bytesCopied: formattedBytes,
-          bytesSkipped: formattedSkippedBytes,
+          bytesCopied: isDryRunFlag ? '0 B' : formattedBytes,
+          bytesSkipped: isDryRunFlag ? formattedBytes : formattedSkippedBytes,
           bytesMismatch: '0 B',
           bytesFailed: '0 B',
           bytesExtras: '0 B',
 
           timesTotal: elapsedHms,
-          timesCopied: elapsedHms,
+          timesCopied: isDryRunFlag ? '0:00:00' : elapsedHms,
           timesFailed: '0:00:00',
           timesExtras: '0:00:00',
 
@@ -409,37 +457,52 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           speedMegaBytesPerMin: `${(speedMbPerSec * 60).toFixed(1)} MB/min.`,
           endedTime: new Date().toLocaleString(),
 
-          exitCode: 1,
-          exitCodeTitle: '복사 완료 (성공)',
-          exitCodeDescription: '1개 이상의 파일 및 디렉터리가 대상 경로에 성공적으로 복사 및 동기화되었습니다.',
-          exitCodeBadgeColor: '#10b981',
+          exitCode: isDryRunFlag ? 0 : 1,
+          exitCodeTitle: isDryRunFlag
+            ? (isEn ? 'Simulation (/L) Completed (Dry-Run)' : '시뮬레이션(/L) 완료 (드라이런)')
+            : (isEn ? 'Copy Completed (Success)' : '복사 완료 (성공)'),
+          exitCodeDescription: isDryRunFlag
+            ? (isEn
+                ? 'Dry-run (/L) preview finished. No actual files were copied, overwritten, or deleted.'
+                : '드라이런(/L) 사전 시뮬레이션이 완료되었습니다. 실제 파일 복사·덮어쓰기·삭제는 수행되지 않았습니다.')
+            : (isEn
+                ? 'One or more files and directories were copied and synchronized successfully to the target path.'
+                : '1개 이상의 파일 및 디렉터리가 대상 경로에 성공적으로 복사 및 동기화되었습니다.'),
+          exitCodeBadgeColor: isDryRunFlag ? '#0284c7' : '#10b981',
         };
 
         setSummaryReport(finalReport);
         setHasSummaryReport(true);
         setIsSummaryExpanded(true);
 
-        const isDryRunFlag = /(?:^|\s)\/L(?:\s|$)/i.test(currentJob.flags.customFlags || '');
-        const postIntegrity = buildPostBackupIntegritySummary({
+        const integrityCtx = {
           enabled: currentJob.autoVerifyAfterBackup !== false,
           isDryRun: isDryRunFlag,
-          exitCode: 1,
+          exitCode: isDryRunFlag ? 0 : 1,
           checkedFiles: effectiveTotalFiles,
           matchedFiles: effectiveTotalFiles,
           skippedExcludedFiles: excludedFilesRef.current.length,
-          skippedExcludedDirs: 0,
+          skippedExcludedDirs: excludedDirsCountRef.current,
           prioritizedCount: effectiveTotalFiles,
           recoveredFiles: 0,
           remainingFailedFiles: 0,
           wasSampled: false,
-          mismatches: [],
+          mismatches: [] as PostBackupIntegritySummary['topMismatches'],
+        };
+        integrityContextRef.current = integrityCtx;
+        const postIntegrity = buildPostBackupIntegritySummary({
+          ...integrityCtx,
           language: lang,
         });
         setIntegritySummary(postIntegrity);
         setIsIntegritySummaryDismissed(false);
         onIntegrityAlert?.(postIntegrity);
 
-        setEstimatedRemainingText('0초 (동기화 완료)');
+        setEstimatedRemainingText(
+          isDryRunFlag
+            ? (isEn ? '0s (Dry-Run Completed)' : '0초 (시뮬레이션 완료)')
+            : (isEn ? '0s (Completed)' : '0초 (동기화 완료)')
+        );
         setEstimatedRemainingSeconds(0);
 
         const finalSpeedMbps = Math.round(speedMbPerSec * 8);
@@ -450,25 +513,26 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         // Ensure final telemetry point exists
         const finalSec = Math.max(1, Math.round(elapsedSec));
         telemetryHistoryRef.current.push({
-          timestamp: `${finalSec}초`,
+          timestamp: isEn ? `${finalSec}s` : `${finalSec}초`,
           elapsedSeconds: finalSec,
-          speedMbps: finalSpeedMbps,
-          speedMBs: speedMbPerSec,
-          copiedFiles: effectiveTotalFiles,
+          speedMbps: isDryRunFlag ? 0 : finalSpeedMbps,
+          speedMBs: isDryRunFlag ? 0 : speedMbPerSec,
+          copiedFiles: isDryRunFlag ? 0 : effectiveTotalFiles,
           totalFiles: effectiveTotalFiles,
-          copiedBytes: effectiveTotalBytes,
+          copiedBytes: isDryRunFlag ? 0 : effectiveTotalBytes,
           activeThreads: currentJob.flags.threads || 16,
         });
 
+        const baseJobName = currentJob.name || (isEn ? 'High-Speed Document Mirror' : '중요 문서 고속 미러 백업');
         const newHistoryItem: BackupRunHistoryItem = {
           id: `run-${Date.now()}`,
           runDate: new Date().toLocaleString(),
-          jobName: currentJob.name || '중요 문서 고속 미러 백업',
+          jobName: isDryRunFlag ? `${baseJobName} [Dry-Run /L]` : baseJobName,
           durationSeconds: finalSec,
           totalFiles: effectiveTotalFiles,
-          copiedFiles: effectiveTotalFiles,
+          copiedFiles: isDryRunFlag ? 0 : effectiveTotalFiles,
           totalBytes: effectiveTotalBytes,
-          copiedBytes: effectiveTotalBytes,
+          copiedBytes: isDryRunFlag ? 0 : effectiveTotalBytes,
           avgSpeedMbps: finalSpeedMbps,
           peakSpeedMbps,
           status: 'success',
@@ -479,14 +543,16 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           ...prev,
           status: 'completed',
           progressPercent: 100,
-          copiedBytes: effectiveTotalBytes,
-          copiedFiles: effectiveTotalFiles,
-          copiedDirs: uniqueDirs,
+          copiedBytes: isDryRunFlag ? 0 : effectiveTotalBytes,
+          copiedFiles: isDryRunFlag ? 0 : effectiveTotalFiles,
+          copiedDirs: isDryRunFlag ? 0 : uniqueDirs,
           totalDirs: uniqueDirs,
           currentSpeedMbps: finalSpeedMbps,
           remainingBytes: 0,
           estimatedRemainingSeconds: 0,
-          estimatedRemainingTimeFormatted: '0초 (동기화 완료)',
+          estimatedRemainingTimeFormatted: isDryRunFlag
+            ? (isEn ? '0s (Dry-Run Completed)' : '0초 (시뮬레이션 완료)')
+            : (isEn ? '0s (Completed)' : '0초 (동기화 완료)'),
           lastRunStatus: 'success',
           lastRun: new Date().toLocaleString(),
           logEntries: [...prev.logEntries, summaryHeader],
@@ -526,19 +592,29 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           ? `${(file.sizeBytes / (1024 * 1024)).toFixed(1)}m`
           : `${Math.ceil(file.sizeBytes / 1024)}k`;
 
-        const logMsg = `[#${sequenceNumRef.current}]            100%\tNew File\t${sizeFormatted}\t${file.relativePath}`;
+        const logMsg = isDryRunFlag
+          ? `[#${sequenceNumRef.current}] [DRY-RUN /L]\t${sizeFormatted}\t${file.relativePath}`
+          : `[#${sequenceNumRef.current}]            100%\tNew File\t${sizeFormatted}\t${file.relativePath}`;
 
         newEntries.push({
           id: `log-f-${Date.now()}-${sequenceNumRef.current}`,
           timestamp: new Date().toLocaleTimeString(),
-          level: 'PROGRESS',
+          level: isDryRunFlag ? 'INFO' : 'PROGRESS',
           message: logMsg,
           filePath: file.relativePath,
-          bytesTransferred: file.sizeBytes,
+          bytesTransferred: isDryRunFlag ? 0 : file.sizeBytes,
         });
 
         setCurrentActiveFile(file.name);
-        setCurrentActiveDetail(`[#${sequenceNumRef.current}] [신규 전송] ${file.relativePath} (${sizeFormatted})`);
+        setCurrentActiveDetail(
+          isDryRunFlag
+            ? (isEn
+                ? `[#${sequenceNumRef.current}] [Dry-Run Preview] ${file.relativePath} (${sizeFormatted})`
+                : `[#${sequenceNumRef.current}] [드라이런 점검] ${file.relativePath} (${sizeFormatted})`)
+            : (isEn
+                ? `[#${sequenceNumRef.current}] [New Transfer] ${file.relativePath} (${sizeFormatted})`
+                : `[#${sequenceNumRef.current}] [신규 전송] ${file.relativePath} (${sizeFormatted})`)
+        );
         setLatestLogMessage(logMsg);
       }
 
@@ -562,13 +638,13 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         telemetryHistoryRef.current[telemetryHistoryRef.current.length - 1].elapsedSeconds !== elapsedRound
       ) {
         telemetryHistoryRef.current.push({
-          timestamp: `${elapsedRound}초`,
+          timestamp: isEn ? `${elapsedRound}s` : `${elapsedRound}초`,
           elapsedSeconds: elapsedRound,
-          speedMbps,
-          speedMBs: currentSpeed,
-          copiedFiles: fileIndexRef.current,
+          speedMbps: isDryRunFlag ? 0 : speedMbps,
+          speedMBs: isDryRunFlag ? 0 : currentSpeed,
+          copiedFiles: isDryRunFlag ? 0 : fileIndexRef.current,
           totalFiles: effectiveTotalFiles,
-          copiedBytes: accumulatedBytesRef.current,
+          copiedBytes: isDryRunFlag ? 0 : accumulatedBytesRef.current,
           activeThreads: currentJob.flags.threads || 16,
         });
       }
@@ -576,11 +652,11 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       setCurrentJob((prev) => ({
         ...prev,
         progressPercent: currentPercent,
-        copiedFiles: fileIndexRef.current,
-        copiedDirs: copiedDirsRef.current,
+        copiedFiles: isDryRunFlag ? 0 : fileIndexRef.current,
+        copiedDirs: isDryRunFlag ? 0 : copiedDirsRef.current,
         totalDirs: uniqueDirs,
-        copiedBytes: accumulatedBytesRef.current,
-        currentSpeedMbps: speedMbps,
+        copiedBytes: isDryRunFlag ? 0 : accumulatedBytesRef.current,
+        currentSpeedMbps: isDryRunFlag ? 0 : speedMbps,
         remainingBytes,
         estimatedRemainingSeconds: eta.seconds,
         estimatedRemainingTimeFormatted: eta.formatted,
@@ -603,7 +679,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     if (rawFiles.length === 0) {
       setRunnerNotice({
         type: 'warn',
-        text: '백업할 실제 파일이 로드되지 않았습니다. 상단의 [📂 실제 폴더 불러오기]를 눌러 폴더를 선택해 주세요.',
+        text: isEn
+          ? 'No files loaded for backup. Click [Load Local Folder] above to pick a folder.'
+          : '백업할 실제 파일이 로드되지 않았습니다. 상단의 [📂 실제 폴더 불러오기]를 눌러 폴더를 선택해 주세요.',
       });
       return;
     }
@@ -618,11 +696,14 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     const effectiveTotalFiles = filesToCopy.length;
     
     // Recursive directory crawler to accurately count all hierarchical subdirectories
+    const allDirsCrawl = crawlDirectoryStructure(rawFiles, [], currentJob.sourcePath);
+    const nonExcludedDirsCrawl = crawlDirectoryStructure(rawFiles, currentJob.flags.excludeDirs, currentJob.sourcePath);
     const crawledDirs = crawlDirectoryStructure(filesToCopy, currentJob.flags.excludeDirs, currentJob.sourcePath);
     const uniqueDirs = Math.max(1, crawledDirs.totalDirs);
 
     filesToCopyRef.current = filesToCopy;
     excludedFilesRef.current = excludedFiles;
+    excludedDirsCountRef.current = Math.max(0, allDirsCrawl.totalDirs - nonExcludedDirsCrawl.totalDirs);
     effectiveTotalBytesRef.current = effectiveTotalBytes;
     uniqueDirsRef.current = uniqueDirs;
     fileIndexRef.current = 0;
@@ -634,6 +715,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     setSummaryReport(null);
     setHasSummaryReport(false);
     setIntegritySummary(null);
+    integrityContextRef.current = null;
     setIsIntegritySummaryDismissed(false);
 
     startTimeRef.current = performance.now();
@@ -686,7 +768,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         id: 'log-crawl',
         timestamp: startTimestamp.toLocaleTimeString(),
         level: 'INFO',
-        message: `   [디렉터리 크롤러] 대상 트리 재귀 크롤링 완료: 총 ${uniqueDirs}개 하위 디렉터리, ${effectiveTotalFiles}개 파일 식별`,
+        message: isEn
+          ? `   [Directory Crawler] Tree scan finished: ${uniqueDirs} subdirectories, ${effectiveTotalFiles} files identified`
+          : `   [디렉터리 크롤러] 대상 트리 재귀 크롤링 완료: 총 ${uniqueDirs}개 하위 디렉터리, ${effectiveTotalFiles}개 파일 식별`,
       },
       {
         id: 'log-8',
@@ -703,7 +787,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           id: `log-ex-${idx}`,
           timestamp: startTimestamp.toLocaleTimeString(),
           level: 'SKIPPED',
-          message: `   *EXCLUDED File           ${ex.relativePath} (${ex.exclusionReason || '제외 규칙 일치'})`,
+          message: `   *EXCLUDED File           ${ex.relativePath} (${ex.exclusionReason || (isEn ? 'Matched exclude filter' : '제외 규칙 일치')})`,
           filePath: ex.relativePath,
         });
       });
@@ -712,17 +796,19 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           id: `log-ex-more`,
           timestamp: startTimestamp.toLocaleTimeString(),
           level: 'SKIPPED',
-          message: `   *EXCLUDED File           ... 외 ${excludedFiles.length - 5}개 파일 제외됨`,
+          message: isEn
+            ? `   *EXCLUDED File           ... and ${excludedFiles.length - 5} more file(s) excluded`
+            : `   *EXCLUDED File           ... 외 ${excludedFiles.length - 5}개 파일 제외됨`,
         });
       }
     }
 
-    setEstimatedRemainingText('계산 중...');
+    setEstimatedRemainingText(isEn ? 'Calculating...' : '계산 중...');
     setEstimatedRemainingSeconds(0);
 
     telemetryHistoryRef.current = [
       {
-        timestamp: '0초',
+        timestamp: isEn ? '0s' : '0초',
         elapsedSeconds: 0,
         speedMbps: 0,
         speedMBs: 0,
@@ -746,7 +832,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       currentSpeedMbps: 520,
       remainingBytes: effectiveTotalBytes,
       estimatedRemainingSeconds: 0,
-      estimatedRemainingTimeFormatted: '계산 중...',
+      estimatedRemainingTimeFormatted: isEn ? 'Calculating...' : '계산 중...',
       failedCount: 0,
       logEntries: initialLogs,
       telemetryHistory: [...telemetryHistoryRef.current],
@@ -760,19 +846,23 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-    setEstimatedRemainingText('일시정지됨');
-    setCurrentActiveDetail('동기화 작업이 일시정지되었습니다. 계속하려면 재개를 누르세요.');
+    setEstimatedRemainingText(isEn ? 'Paused' : '일시정지됨');
+    setCurrentActiveDetail(
+      isEn ? 'Sync job paused. Click Resume to continue.' : '동기화 작업이 일시정지되었습니다. 계속하려면 재개를 누르세요.'
+    );
     setCurrentJob((prev) => ({
       ...prev,
       status: 'paused',
-      estimatedRemainingTimeFormatted: '일시정지됨',
+      estimatedRemainingTimeFormatted: isEn ? 'Paused' : '일시정지됨',
       logEntries: [
         ...prev.logEntries,
         {
           id: `log-pause-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'WARN',
-          message: `[❚❚ PAUSED] 사용자에 의해 동기화 진행이 일시정지되었습니다.`,
+          message: isEn
+            ? `[❚❚ PAUSED] Sync operation paused by user.`
+            : `[❚❚ PAUSED] 사용자에 의해 동기화 진행이 일시정지되었습니다.`,
         }
       ]
     }));
@@ -780,19 +870,21 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
 
   const resumeSimulation = () => {
     if (currentJob.status === 'running') return;
-    setEstimatedRemainingText('계산 중...');
-    setCurrentActiveDetail('동기화 작업을 계속 재개합니다.');
+    setEstimatedRemainingText(isEn ? 'Calculating...' : '계산 중...');
+    setCurrentActiveDetail(isEn ? 'Resuming sync operation.' : '동기화 작업을 계속 재개합니다.');
     setCurrentJob((prev) => ({
       ...prev,
       status: 'running',
-      estimatedRemainingTimeFormatted: '계산 중...',
+      estimatedRemainingTimeFormatted: isEn ? 'Calculating...' : '계산 중...',
       logEntries: [
         ...prev.logEntries,
         {
           id: `log-resume-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'INFO',
-          message: `[▶ RESUMED] 일시정지되었던 동기화 작업이 다시 재개되었습니다.`,
+          message: isEn
+            ? `[▶ RESUMED] Paused sync job resumed.`
+            : `[▶ RESUMED] 일시정지되었던 동기화 작업이 다시 재개되었습니다.`,
         }
       ]
     }));
@@ -867,8 +959,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       endedTime: new Date().toLocaleString(),
 
       exitCode: -1,
-      exitCodeTitle: '⏹️ 사용자 강제 중지 (중단됨)',
-      exitCodeDescription: `동기화 작업이 사용자에 의해 중간에 강제 중지되었습니다. 중지 시점까지 총 ${copiedCount.toLocaleString()}개 파일(${formattedCopiedBytes})이 안전하게 전송 및 동기화되었습니다.`,
+      exitCodeTitle: isEn ? '⏹️ Stopped by User (Aborted)' : '⏹️ 사용자 강제 중지 (중단됨)',
+      exitCodeDescription: isEn
+        ? `Sync job stopped by user. ${copiedCount.toLocaleString()} file(s) (${formattedCopiedBytes}) were safely transferred before stopping.`
+        : `동기화 작업이 사용자에 의해 중간에 강제 중지되었습니다. 중지 시점까지 총 ${copiedCount.toLocaleString()}개 파일(${formattedCopiedBytes})이 안전하게 전송 및 동기화되었습니다.`,
       exitCodeBadgeColor: '#f59e0b',
     };
 
@@ -876,11 +970,15 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     setHasSummaryReport(true);
     setIsSummaryExpanded(true);
 
-    setEstimatedRemainingText('중단됨');
+    setEstimatedRemainingText(isEn ? 'Stopped' : '중단됨');
     setEstimatedRemainingSeconds(0);
 
-    setCurrentActiveFile('동기화 중지됨 (Stopped)');
-    setCurrentActiveDetail(`사용자에 의해 작업 강제 중단됨 (현재까지 ${copiedCount}개 파일, ${formattedCopiedBytes} 완료)`);
+    setCurrentActiveFile(isEn ? 'Stopped' : '동기화 중지됨 (Stopped)');
+    setCurrentActiveDetail(
+      isEn
+        ? `Stopped by user (${copiedCount} files, ${formattedCopiedBytes} transferred)`
+        : `사용자에 의해 작업 강제 중단됨 (현재까지 ${copiedCount}개 파일, ${formattedCopiedBytes} 완료)`
+    );
     setCurrentJob((prev) => ({
       ...prev,
       status: 'idle',
@@ -888,14 +986,16 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       copiedBytes: copiedBytes,
       remainingBytes: Math.max(0, totalBytes - copiedBytes),
       estimatedRemainingSeconds: 0,
-      estimatedRemainingTimeFormatted: '중단됨',
+      estimatedRemainingTimeFormatted: isEn ? 'Stopped' : '중단됨',
       logEntries: [
         ...prev.logEntries,
         {
           id: `log-cancel-${Date.now()}`,
           timestamp: new Date().toLocaleTimeString(),
           level: 'WARN',
-          message: `[⏹ STOPPED] 사용자에 의해 Robocopy 프로세스가 강제 중지되었습니다 (현재까지 ${copiedCount}개 파일, ${formattedCopiedBytes} 전송 완료).`,
+          message: isEn
+            ? `[⏹ STOPPED] Robocopy process stopped by user (${copiedCount} files, ${formattedCopiedBytes} transferred).`
+            : `[⏹ STOPPED] 사용자에 의해 Robocopy 프로세스가 강제 중지되었습니다 (현재까지 ${copiedCount}개 파일, ${formattedCopiedBytes} 전송 완료).`,
         },
       ],
     }));
@@ -927,7 +1027,26 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
 
   const copySummaryReport = () => {
     if (!summaryReport) return;
-    const reportText = `===============================================================================
+    const reportText = isEn
+      ? `===============================================================================
+📊 ROBOCOPY FINAL BACKUP SUMMARY REPORT - ${summaryReport.exitCodeTitle} (ExitCode: ${summaryReport.exitCode})
+   Details  : ${summaryReport.exitCodeDescription}
+   Ended At : ${summaryReport.endedTime}
+-------------------------------------------------------------------------------
+             Total       Copied      Skipped     Mismatch       FAILED       Extras
+    Dirs : ${summaryReport.dirsTotal.padStart(10)} ${summaryReport.dirsCopied.padStart(10)} ${summaryReport.dirsSkipped.padStart(10)} ${summaryReport.dirsMismatch.padStart(10)} ${summaryReport.dirsFailed.padStart(10)} ${summaryReport.dirsExtras.padStart(10)}
+   Files : ${summaryReport.filesTotal.padStart(10)} ${summaryReport.filesCopied.padStart(10)} ${summaryReport.filesSkipped.padStart(10)} ${summaryReport.filesMismatch.padStart(10)} ${summaryReport.filesFailed.padStart(10)} ${summaryReport.filesExtras.padStart(10)}
+   Bytes : ${summaryReport.bytesTotal.padStart(10)} ${summaryReport.bytesCopied.padStart(10)} ${summaryReport.bytesSkipped.padStart(10)} ${summaryReport.bytesMismatch.padStart(10)} ${summaryReport.bytesFailed.padStart(10)} ${summaryReport.bytesExtras.padStart(10)}
+   Times : ${summaryReport.timesTotal.padStart(10)} ${summaryReport.timesCopied.padStart(10)}                         ${summaryReport.timesFailed.padStart(10)} ${summaryReport.timesExtras.padStart(10)}
+   Speed : ${summaryReport.speedBytesPerSec}
+   Speed : ${summaryReport.speedMegaBytesPerMin}
+===============================================================================
+[RoboBackup Studio v2.28.5]
+Source: ${currentJob.sourcePath}
+Target: ${currentJob.targetPath}
+Flags : ${command}
+===============================================================================`
+      : `===============================================================================
 📊 ROBOCOPY 최종 백업 통계 리포트 - ${summaryReport.exitCodeTitle} (ExitCode: ${summaryReport.exitCode})
    상세 진단: ${summaryReport.exitCodeDescription}
    종료 일시: ${summaryReport.endedTime}
@@ -940,19 +1059,51 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedBytesPerSec}
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
-[RoboBackup Studio v2.28.1]
+[RoboBackup Studio v2.28.5]
 원본: ${currentJob.sourcePath}
 대상: ${currentJob.targetPath}
 플래그: ${command}
 ===============================================================================`;
     navigator.clipboard.writeText(reportText);
-    setRunnerNotice({ type: 'info', text: '최종 백업 통계 리포트가 클립보드에 복사되었습니다.' });
+    setRunnerNotice({
+      type: 'info',
+      text: isEn ? 'Final backup summary report copied to clipboard.' : '최종 백업 통계 리포트가 클립보드에 복사되었습니다.',
+    });
     setTimeout(() => setRunnerNotice(null), 3500);
   };
 
   const downloadFullReport = () => {
     if (!summaryReport) return;
-    const reportText = `===============================================================================
+    const reportText = isEn
+      ? `===============================================================================
+📊 ROBOCOPY FINAL BACKUP SUMMARY REPORT - ${summaryReport.exitCodeTitle} (ExitCode: ${summaryReport.exitCode})
+   Details  : ${summaryReport.exitCodeDescription}
+   Ended At : ${summaryReport.endedTime}
+-------------------------------------------------------------------------------
+             Total       Copied      Skipped     Mismatch       FAILED       Extras
+    Dirs : ${summaryReport.dirsTotal.padStart(10)} ${summaryReport.dirsCopied.padStart(10)} ${summaryReport.dirsSkipped.padStart(10)} ${summaryReport.dirsMismatch.padStart(10)} ${summaryReport.dirsFailed.padStart(10)} ${summaryReport.dirsExtras.padStart(10)}
+   Files : ${summaryReport.filesTotal.padStart(10)} ${summaryReport.filesCopied.padStart(10)} ${summaryReport.filesSkipped.padStart(10)} ${summaryReport.filesMismatch.padStart(10)} ${summaryReport.filesFailed.padStart(10)} ${summaryReport.filesExtras.padStart(10)}
+   Bytes : ${summaryReport.bytesTotal.padStart(10)} ${summaryReport.bytesCopied.padStart(10)} ${summaryReport.bytesSkipped.padStart(10)} ${summaryReport.bytesMismatch.padStart(10)} ${summaryReport.bytesFailed.padStart(10)} ${summaryReport.bytesExtras.padStart(10)}
+   Times : ${summaryReport.timesTotal.padStart(10)} ${summaryReport.timesCopied.padStart(10)}                         ${summaryReport.timesFailed.padStart(10)} ${summaryReport.timesExtras.padStart(10)}
+   Speed : ${summaryReport.speedBytesPerSec}
+   Speed : ${summaryReport.speedMegaBytesPerMin}
+===============================================================================
+[Application Info]
+Product  : RoboBackup Studio v2.28.5
+Developer: AhBiYout (ahbiyoutvibe.blogspot.com)
+
+[Backup Job Details]
+Source Path : ${currentJob.sourcePath}
+Target Path : ${currentJob.targetPath}
+Command     : ${command}
+
+[Result]
+Final Status : ${summaryReport.exitCodeTitle}
+Exit Code    : ${summaryReport.exitCode}
+Completed At : ${summaryReport.endedTime}
+===============================================================================
+Generated automatically by RoboBackup Studio.`
+      : `===============================================================================
 📊 ROBOCOPY 최종 백업 통계 리포트 - ${summaryReport.exitCodeTitle} (ExitCode: ${summaryReport.exitCode})
    상세 진단: ${summaryReport.exitCodeDescription}
    종료 일시: ${summaryReport.endedTime}
@@ -966,7 +1117,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
      속도 :   ${summaryReport.speedMegaBytesPerMin}
 ===============================================================================
 [애플리케이션 정보]
-제품명: RoboBackup Studio v2.28.1
+제품명: RoboBackup Studio v2.28.5
 개발자: AhBiYout (ahbiyoutvibe.blogspot.com)
 
 [백업 작업 상세]
@@ -997,7 +1148,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
     } else {
       setRunnerNotice({
         type: 'warn',
-        text: '아직 완료된 백업 요약 리포트가 없습니다. 백업 작업을 먼저 실행해 주세요.',
+        text: isEn
+          ? 'No completed backup summary report yet. Please run a backup job first.'
+          : '아직 완료된 백업 요약 리포트가 없습니다. 백업 작업을 먼저 실행해 주세요.',
       });
     }
   };
@@ -1016,6 +1169,18 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, []);
+
+  // Re-localize integrity summary immediately when language toggles
+  useEffect(() => {
+    if (integrityContextRef.current) {
+      setIntegritySummary(
+        buildPostBackupIntegritySummary({
+          ...integrityContextRef.current,
+          language: lang,
+        })
+      );
+    }
+  }, [lang]);
 
   const downloadLogs = () => {
     const textContent = currentJob.logEntries.map((l) => `${l.timestamp} ${l.message}`).join('\n');
@@ -1073,8 +1238,14 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           <div className="flex items-center space-x-2.5">
             <Sparkles className="w-5 h-5 text-indigo-400 shrink-0" />
             <div>
-              <p className="font-bold text-white text-sm">실제 로컬 폴더를 연동하여 백업을 테스트하세요</p>
-              <p className="text-slate-300 mt-0.5">컴퓨터의 실제 디렉터리를 불러와 정확한 파일 용량, 전송 속도 및 예외 필터링 규칙을 실시간 검증할 수 있습니다.</p>
+              <p className="font-bold text-white text-sm">
+                {isEn ? 'Connect a real local folder to test backup rules' : '실제 로컬 폴더를 연동하여 백업을 테스트하세요'}
+              </p>
+              <p className="text-slate-300 mt-0.5">
+                {isEn
+                  ? 'Load an actual directory from your computer to verify exact file sizes, transfer speed, and exclusion rules in real time.'
+                  : '컴퓨터의 실제 디렉터리를 불러와 정확한 파일 용량, 전송 속도 및 예외 필터링 규칙을 실시간 검증할 수 있습니다.'}
+              </p>
             </div>
           </div>
           <button
@@ -1082,7 +1253,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold shrink-0 transition-all shadow-md active:scale-95 flex items-center space-x-1.5"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>📂 실제 폴더 불러오기</span>
+            <span>{isEn ? '📂 Load Local Folder' : '📂 실제 폴더 불러오기'}</span>
           </button>
         </div>
       )}
@@ -1121,7 +1292,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-lg">Robocopy 백업 실행 모니터</span>
+                <span className="font-bold text-lg">
+                  {isEn ? 'Robocopy Live Backup Monitor' : 'Robocopy 백업 실행 모니터'}
+                </span>
                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
                   currentJob.status === 'running'
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
@@ -1131,12 +1304,18 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                     ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
                     : 'bg-slate-800 text-slate-400 border border-slate-700'
                 }`}>
-                  {currentJob.status === 'running' ? '● 실행 중 (RUNNING)' : currentJob.status === 'paused' ? '❚❚ 일시정지' : currentJob.status === 'completed' ? '✓ 완료 (COMPLETED)' : '대기 중 (IDLE)'}
+                  {currentJob.status === 'running'
+                    ? (isEn ? '● RUNNING' : '● 실행 중 (RUNNING)')
+                    : currentJob.status === 'paused'
+                    ? (isEn ? '❚❚ PAUSED' : '❚❚ 일시정지')
+                    : currentJob.status === 'completed'
+                    ? (isEn ? '✓ COMPLETED' : '✓ 완료 (COMPLETED)')
+                    : (isEn ? 'IDLE' : '대기 중 (IDLE)')}
                 </span>
                 {currentJob.realFiles && currentJob.realFiles.length > 0 && (
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold flex items-center space-x-1">
                     <FileCheck className="w-3 h-3" />
-                    <span>실제 로컬 파일 ({currentJob.realFiles.length}개)</span>
+                    <span>{isEn ? `Local Files (${currentJob.realFiles.length})` : `실제 로컬 파일 (${currentJob.realFiles.length}개)`}</span>
                   </span>
                 )}
               </div>
@@ -1151,10 +1330,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             <button
               onClick={() => fileInputRef.current?.click()}
               className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition-all active:scale-95"
-              title="컴퓨터의 실제 로컬 폴더를 선택하여 실시간 복사 테스트를 실행합니다."
+              title={isEn ? 'Select a local folder on your PC for real-time copy verification.' : '컴퓨터의 실제 로컬 폴더를 선택하여 실시간 복사 테스트를 실행합니다.'}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>실제 폴더 지정</span>
+              <span>{isEn ? 'Select Folder' : '실제 폴더 지정'}</span>
             </button>
 
             {currentJob.status === 'idle' || currentJob.status === 'completed' ? (
@@ -1163,7 +1342,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all active:scale-95"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>백업 시작</span>
+                <span>{isEn ? 'Start Backup' : '백업 시작'}</span>
               </button>
             ) : currentJob.status === 'paused' ? (
               <button
@@ -1171,7 +1350,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm shadow-lg shadow-amber-600/20 transition-all active:scale-95"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>▶ 계속 재개 (Resume)</span>
+                <span>{isEn ? '▶ Resume' : '▶ 계속 재개 (Resume)'}</span>
               </button>
             ) : (
               <button
@@ -1179,7 +1358,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm shadow-lg shadow-amber-600/20 transition-all active:scale-95"
               >
                 <Pause className="w-4 h-4 fill-current" />
-                <span>❚❚ 일시정지 (Pause)</span>
+                <span>{isEn ? '❚❚ Pause' : '❚❚ 일시정지 (Pause)'}</span>
               </button>
             )}
 
@@ -1189,7 +1368,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 className="flex items-center space-x-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm shadow-lg shadow-rose-600/20 transition-all active:scale-95"
               >
                 <Square className="w-4 h-4 fill-current" />
-                <span>⏹ 백업 중지 (Stop)</span>
+                <span>{isEn ? '⏹ Stop' : '⏹ 백업 중지 (Stop)'}</span>
               </button>
             )}
           </div>
@@ -1199,7 +1378,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         <div className="space-y-3">
           <div className="flex justify-between items-end">
             <div>
-              <span className="text-xs font-semibold text-slate-400 block">전체 동기화 진행률</span>
+              <span className="text-xs font-semibold text-slate-400 block">
+                {isEn ? 'Overall Sync Progress' : '전체 동기화 진행률'}
+              </span>
               <span className="text-3xl font-extrabold text-blue-400 font-mono tracking-tight">
                 {currentJob.progressPercent}%
               </span>
@@ -1208,19 +1389,19 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               <div>
                 <span className="text-xs font-semibold text-slate-400 block flex items-center justify-end space-x-1">
                   <Clock className="w-3.5 h-3.5 text-sky-400 inline mr-1" />
-                  <span>남은 예상 시간 (ETA)</span>
+                  <span>{isEn ? 'Estimated Remaining (ETA)' : '남은 예상 시간 (ETA)'}</span>
                 </span>
                 <span className="text-xl font-bold text-sky-400 font-mono">
-                  {estimatedRemainingText}
+                  {estimatedRemainingText || (isEn ? 'Ready' : '대기 중')}
                 </span>
               </div>
               <div>
-                <span className="text-xs font-semibold text-slate-400 block">전송 속도</span>
+                <span className="text-xs font-semibold text-slate-400 block">{isEn ? 'Transfer Speed' : '전송 속도'}</span>
                 <span className="text-xl font-bold text-emerald-400 font-mono">
                   {currentJob.status === 'running'
                     ? `${(currentJob.currentSpeedMbps / 8).toFixed(1)} MB/s`
                     : currentJob.status === 'completed'
-                    ? `${(currentJob.currentSpeedMbps / 8).toFixed(1)} MB/s (평균)`
+                    ? `${(currentJob.currentSpeedMbps / 8).toFixed(1)} MB/s ${isEn ? '(Avg)' : '(평균)'}`
                     : '0 MB/s'}
                 </span>
               </div>
@@ -1236,19 +1417,19 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 pt-2 text-center">
             <div 
-              title="복사 완료된 파일 수 / 전체 대상 파일 수"
+              title={isEn ? 'Copied files / Total target files' : '복사 완료된 파일 수 / 전체 대상 파일 수'}
               className="p-3 rounded-xl bg-slate-950/60 border border-slate-800"
             >
-              <span className="text-[11px] text-slate-400 block">복사된 파일 수</span>
+              <span className="text-[11px] text-slate-400 block">{isEn ? 'Files Copied' : '복사된 파일 수'}</span>
               <span className="text-sm font-bold text-sky-400 font-mono">
                 {currentJob.copiedFiles} / {currentJob.totalFiles}
               </span>
             </div>
             <div 
-              title="복사 완료된 하위 디렉터리 수 / 전체 대상 디렉터리 수 (재귀 크롤러 집계)"
+              title={isEn ? 'Copied subdirectories / Total directories (Recursive crawler)' : '복사 완료된 하위 디렉터리 수 / 전체 대상 디렉터리 수 (재귀 크롤러 집계)'}
               className="p-3 rounded-xl bg-slate-950/60 border border-slate-800"
             >
-              <span className="text-[11px] text-slate-400 block">복사된 디렉터리 수</span>
+              <span className="text-[11px] text-slate-400 block">{isEn ? 'Directories Copied' : '복사된 디렉터리 수'}</span>
               <span className="text-sm font-bold text-purple-400 font-mono">
                 {currentJob.copiedDirs ?? 0} / {currentJob.totalDirs ?? (uniqueDirsRef.current || 1)}
               </span>
@@ -1261,50 +1442,54 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 />
               </div>
               <span className="text-[10px] text-purple-300 block mt-0.5 font-mono">
-                {Math.min(100, Math.round(((currentJob.copiedDirs ?? 0) / Math.max(1, currentJob.totalDirs ?? 1)) * 100))}% 완료
+                {Math.min(100, Math.round(((currentJob.copiedDirs ?? 0) / Math.max(1, currentJob.totalDirs ?? 1)) * 100))}% {isEn ? 'Done' : '완료'}
               </span>
             </div>
             <div 
-              title="전송 완료된 데이터 용량 / 전체 복사 용량"
+              title={isEn ? 'Transferred bytes / Total bytes' : '전송 완료된 데이터 용량 / 전체 복사 용량'}
               className="p-3 rounded-xl bg-slate-950/60 border border-slate-800"
             >
-              <span className="text-[11px] text-slate-400 block">복사 용량 (전체)</span>
+              <span className="text-[11px] text-slate-400 block">{isEn ? 'Data Copied (Total)' : '복사 용량 (전체)'}</span>
               <span className="text-sm font-bold text-amber-400 font-mono">
                 {formatBytes(currentJob.copiedBytes)} / {formatBytes(currentJob.totalBytes)}
               </span>
               <span className="text-[10px] text-slate-500 block mt-0.5 font-mono">
-                (남음: {formatBytes(Math.max(0, currentJob.totalBytes - currentJob.copiedBytes))})
+                ({isEn ? 'Left' : '남음'}: {formatBytes(Math.max(0, currentJob.totalBytes - currentJob.copiedBytes))})
               </span>
             </div>
             <div 
-              title="현재 전송 속도와 남은 데이터 용량 기준 실시간 계산된 예상 완료 시간"
+              title={isEn ? 'Real-time ETA calculated from transfer speed and remaining size' : '현재 전송 속도와 남은 데이터 용량 기준 실시간 계산된 예상 완료 시간'}
               className="p-3 rounded-xl bg-sky-950/20 border border-sky-500/30"
             >
               <span className="text-[11px] text-sky-300 font-semibold block flex items-center justify-center space-x-1">
                 <Clock className="w-3 h-3 text-sky-400 inline mr-0.5" />
-                <span>남은 예상 시간 (ETA)</span>
+                <span>{isEn ? 'Time Left (ETA)' : '남은 예상 시간 (ETA)'}</span>
               </span>
               <span className="text-sm font-bold text-sky-300 font-mono">
-                {estimatedRemainingText}
+                {estimatedRemainingText || (isEn ? 'Ready' : '대기 중')}
               </span>
               <span className="text-[10px] text-slate-400 block mt-0.5">
-                {currentJob.status === 'running' ? '실시간 속도 기반 계산' : currentJob.status === 'completed' ? '동기화 완료' : '대기 상태'}
+                {currentJob.status === 'running'
+                  ? (isEn ? 'Live speed estimate' : '실시간 속도 기반 계산')
+                  : currentJob.status === 'completed'
+                  ? (isEn ? 'Sync complete' : '동기화 완료')
+                  : (isEn ? 'Standby' : '대기 상태')}
               </span>
             </div>
             <div 
-              title="병렬 파일 복사 멀티스레드 수 (/MT)"
+              title={isEn ? 'Multi-thread parallel copy count (/MT)' : '병렬 파일 복사 멀티스레드 수 (/MT)'}
               className="p-3 rounded-xl bg-slate-950/60 border border-slate-800"
             >
-              <span className="text-[11px] text-slate-400 block">스레드 수 (/MT)</span>
+              <span className="text-[11px] text-slate-400 block">{isEn ? 'Threads (/MT)' : '스레드 수 (/MT)'}</span>
               <span className="text-sm font-bold text-blue-400 font-mono">
                 {currentJob.flags.threads} Threads
               </span>
             </div>
             <div 
-              title="파일 전송 중 발생한 I/O 오류 및 재시도 횟수"
+              title={isEn ? 'I/O errors and retries during transfer' : '파일 전송 중 발생한 I/O 오류 및 재시도 횟수'}
               className="p-3 rounded-xl bg-slate-950/60 border border-slate-800"
             >
-              <span className="text-[11px] text-slate-400 block">오류/재시도</span>
+              <span className="text-[11px] text-slate-400 block">{isEn ? 'Errors / Retries' : '오류/재시도'}</span>
               <span className="text-sm font-bold text-emerald-400 font-mono">
                 {currentJob.failedCount || 0} Errors
               </span>
@@ -1334,17 +1519,19 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               
               <div className="min-w-0">
                 <div className="flex items-center space-x-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">현재 전송 파일:</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {isEn ? 'Active File:' : '현재 전송 파일:'}
+                  </span>
                   <span className="text-xs font-mono font-bold text-sky-300 truncate">
-                    {currentActiveFile}
+                    {currentActiveFile || (isEn ? 'Ready' : '대기 중 (Ready)')}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center space-x-2">
-                  <span>{currentActiveDetail}</span>
+                  <span>{currentActiveDetail || (isEn ? 'Waiting to start job' : '작업 시작 대기 중')}</span>
                   {currentJob.status === 'running' && (
                     <span className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-sky-950/80 border border-sky-800/60 text-sky-300 font-mono text-[10px]">
                       <Clock className="w-3 h-3 text-sky-400 shrink-0" />
-                      <span>ETA: {estimatedRemainingText} · 남음: {formatBytes(Math.max(0, currentJob.totalBytes - currentJob.copiedBytes))}</span>
+                      <span>ETA: {estimatedRemainingText} · {isEn ? 'Left' : '남음'}: {formatBytes(Math.max(0, currentJob.totalBytes - currentJob.copiedBytes))}</span>
                     </span>
                   )}
                 </div>
@@ -1354,9 +1541,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             {/* Latest raw console output ticker */}
             <div className="hidden lg:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-400 max-w-md shrink-0">
               <Terminal className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span className="text-slate-500 shrink-0">최신 스트림:</span>
+              <span className="text-slate-500 shrink-0">{isEn ? 'Latest Stream:' : '최신 스트림:'}</span>
               <span className="text-slate-300 truncate" title={latestLogMessage}>
-                {latestLogMessage || '작업 대기 중...'}
+                {latestLogMessage || (isEn ? 'Waiting for job...' : '작업 대기 중...')}
               </span>
             </div>
           </div>
@@ -1412,17 +1599,54 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const rawFiles = getExecutableFiles();
+                    const reEval = evaluateFileExclusions(rawFiles, currentJob.flags);
+                    const allDirsRe = crawlDirectoryStructure(rawFiles, [], currentJob.sourcePath);
+                    const nonExDirsRe = crawlDirectoryStructure(rawFiles, currentJob.flags.excludeDirs, currentJob.sourcePath);
+                    const excludedDirsCount = Math.max(0, allDirsRe.totalDirs - nonExDirsRe.totalDirs);
+                    const checkedFiles = reEval.includedFiles.length;
+                    const isDryRun = isDryRunCustomFlags(currentJob.flags.customFlags);
+                    const normSrc = currentJob.sourcePath.trim().replace(/[\\/]+$/g, '').toLowerCase();
+                    const normDst = currentJob.targetPath.trim().replace(/[\\/]+$/g, '').toLowerCase();
+                    const hasInvalidPaths =
+                      !normSrc ||
+                      !normDst ||
+                      normSrc === normDst ||
+                      normDst.startsWith(normSrc + '\\') ||
+                      normDst.startsWith(normSrc + '/');
+                    const reportExit = summaryReport?.exitCode ?? 1;
+                    const effectiveExit = hasInvalidPaths ? 16 : reportExit < 0 ? 8 : reportExit;
+                    const copiedSoFar = Number(summaryReport?.filesCopied ?? checkedFiles);
+                    const existingRemaining = integritySummary.remainingFailedFiles;
+                    const honestMatched =
+                      effectiveExit >= 16
+                        ? 0
+                        : reportExit < 0
+                          ? Math.min(checkedFiles, Math.max(0, copiedSoFar))
+                          : Math.max(0, checkedFiles - existingRemaining);
+                    const honestRemaining =
+                      effectiveExit >= 16
+                        ? checkedFiles
+                        : reportExit < 0
+                          ? Math.max(existingRemaining, Math.max(0, checkedFiles - honestMatched))
+                          : existingRemaining;
+                    const nextCtx = {
+                      enabled: !isDryRun,
+                      isDryRun,
+                      exitCode: effectiveExit,
+                      checkedFiles,
+                      matchedFiles: honestMatched,
+                      skippedExcludedFiles: reEval.excludedFiles.length,
+                      skippedExcludedDirs: excludedDirsCount,
+                      prioritizedCount: checkedFiles,
+                      recoveredFiles: integritySummary.recoveredFiles,
+                      remainingFailedFiles: honestRemaining,
+                      wasSampled: integritySummary.wasSampled,
+                      mismatches: integritySummary.topMismatches,
+                    };
+                    integrityContextRef.current = nextCtx;
                     const refreshed = buildPostBackupIntegritySummary({
-                      enabled: currentJob.autoVerifyAfterBackup !== false,
-                      isDryRun: /(?:^|\s)\/L(?:\s|$)/i.test(currentJob.flags.customFlags || ''),
-                      exitCode: summaryReport?.exitCode ?? 1,
-                      checkedFiles: integritySummary.checkedFiles,
-                      matchedFiles: integritySummary.checkedFiles,
-                      skippedExcludedFiles: integritySummary.skippedExcludedFiles,
-                      prioritizedCount: integritySummary.prioritizedCount,
-                      recoveredFiles: integritySummary.needsAttention ? integritySummary.remainingFailedFiles : 0,
-                      remainingFailedFiles: 0,
-                      mismatches: [],
+                      ...nextCtx,
                       language: lang,
                     });
                     setIntegritySummary(refreshed);
@@ -1453,9 +1677,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             </div>
             <p className="text-xs text-slate-200">{integritySummary.alertMessage}</p>
             <p className="text-[11px] font-mono text-slate-400">
-              {language === 'en'
-                ? `Checked ${integritySummary.checkedFiles} · Matched ${integritySummary.matchedFiles} · Prioritized ${integritySummary.prioritizedCount}${integritySummary.skippedExcludedFiles > 0 ? ` · Excluded ${integritySummary.skippedExcludedFiles}` : ''}${integritySummary.recoveredFiles > 0 ? ` · Recovered ${integritySummary.recoveredFiles}` : ''}`
-                : `검사 ${integritySummary.checkedFiles}개 · 일치 ${integritySummary.matchedFiles}개 · 우선 ${integritySummary.prioritizedCount}개${integritySummary.skippedExcludedFiles > 0 ? ` · 제외 ${integritySummary.skippedExcludedFiles}개` : ''}${integritySummary.recoveredFiles > 0 ? ` · 자동복구 ${integritySummary.recoveredFiles}개` : ''}`}
+              {lang === 'en'
+                ? `Checked ${integritySummary.checkedFiles} · Matched ${integritySummary.matchedFiles} · Prioritized ${integritySummary.prioritizedCount}${integritySummary.skippedExcludedFiles > 0 || integritySummary.skippedExcludedDirs > 0 ? ` · Excluded ${integritySummary.skippedExcludedFiles} file(s)/${integritySummary.skippedExcludedDirs} dir(s)` : ''}${integritySummary.recoveredFiles > 0 ? ` · Recovered ${integritySummary.recoveredFiles}` : ''}`
+                : `검사 ${integritySummary.checkedFiles}개 · 일치 ${integritySummary.matchedFiles}개 · 우선 ${integritySummary.prioritizedCount}개${integritySummary.skippedExcludedFiles > 0 || integritySummary.skippedExcludedDirs > 0 ? ` · 제외 ${integritySummary.skippedExcludedFiles}파일/${integritySummary.skippedExcludedDirs}폴더` : ''}${integritySummary.recoveredFiles > 0 ? ` · 자동복구 ${integritySummary.recoveredFiles}개` : ''}`}
             </p>
             {integritySummary.topMismatches.length > 0 && (
               <div className="space-y-1 pt-1">
@@ -1477,16 +1701,18 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
               <div className="flex items-center space-x-2.5 flex-wrap gap-y-1">
                 <span className="text-lg">📊</span>
-                <span className="font-bold text-white text-sm">최종 백업 통계 대시보드 리포트</span>
+                <span className="font-bold text-white text-sm">
+                  {isEn ? 'Final Backup Statistics Dashboard' : '최종 백업 통계 대시보드 리포트'}
+                </span>
                 
                 {/* Status Badge */}
                 <div className="px-2.5 py-0.5 rounded-md bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center space-x-1">
                   <span>{summaryReport.exitCodeTitle}</span>
-                  <span className="text-emerald-400/80">(코드: {summaryReport.exitCode})</span>
+                  <span className="text-emerald-400/80">({isEn ? 'Code' : '코드'}: {summaryReport.exitCode})</span>
                 </div>
 
                 <span className="text-[11px] text-slate-400">
-                  완료 일시: <strong className="text-slate-300">{summaryReport.endedTime}</strong>
+                  {isEn ? 'Completed' : '완료 일시'}: <strong className="text-slate-300">{summaryReport.endedTime}</strong>
                 </span>
               </div>
 
@@ -1495,31 +1721,31 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 <button
                   onClick={copySummaryReport}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 hover:text-white text-xs font-medium transition-colors border border-slate-700/60 flex items-center space-x-1.5"
-                  title="전체 통계표를 텍스트 형식으로 클립보드에 복사"
+                  title={isEn ? 'Copy summary table as text to clipboard' : '전체 통계표를 텍스트 형식으로 클립보드에 복사'}
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>리포트 복사</span>
+                  <span>{isEn ? 'Copy Report' : '리포트 복사'}</span>
                 </button>
                 <button
                   onClick={downloadFullReport}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 hover:text-white text-xs font-medium transition-colors border border-slate-700/60 flex items-center space-x-1.5"
-                  title="상세 백업 결과 리포트를 .txt 파일로 다운로드"
+                  title={isEn ? 'Download detailed backup summary as .txt file' : '상세 백업 결과 리포트를 .txt 파일로 다운로드'}
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>리포트 다운로드 (.txt)</span>
+                  <span>{isEn ? 'Download (.txt)' : '리포트 다운로드 (.txt)'}</span>
                 </button>
                 <button
                   onClick={() => setIsSummaryExpanded(!isSummaryExpanded)}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-colors border border-slate-700/60 flex items-center space-x-1"
-                  title="상세 통계표 접기/펼치기"
+                  title={isEn ? 'Collapse / Expand stats table' : '상세 통계표 접기/펼치기'}
                 >
                   {isSummaryExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  <span>{isSummaryExpanded ? '접기' : '펼치기'}</span>
+                  <span>{isSummaryExpanded ? (isEn ? 'Collapse' : '접기') : (isEn ? 'Expand' : '펼치기')}</span>
                 </button>
                 <button
                   onClick={() => setHasSummaryReport(false)}
                   className="p-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 transition-colors"
-                  title="HUD 닫기"
+                  title={isEn ? 'Close HUD' : 'HUD 닫기'}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1533,47 +1759,47 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {/* Card 1: Dirs */}
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm">
-                    <span className="text-[11px] text-slate-400 block">📁 디렉터리 (Dirs)</span>
+                    <span className="text-[11px] text-slate-400 block">{isEn ? '📁 Directories (Dirs)' : '📁 디렉터리 (Dirs)'}</span>
                     <div className="flex items-baseline space-x-1 mt-1 font-mono">
                       <span className="text-lg font-bold text-sky-400">{summaryReport.dirsCopied}</span>
                       <span className="text-xs text-slate-500">/ {summaryReport.dirsTotal}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      건너뜀: <span className="text-amber-400">{summaryReport.dirsSkipped}</span> · 불일치: {summaryReport.dirsMismatch}
+                      {isEn ? 'Skipped' : '건너뜀'}: <span className="text-amber-400">{summaryReport.dirsSkipped}</span> · {isEn ? 'Mismatch' : '불일치'}: {summaryReport.dirsMismatch}
                     </span>
                   </div>
 
                   {/* Card 2: Files */}
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm">
-                    <span className="text-[11px] text-slate-400 block">📄 파일 (Files)</span>
+                    <span className="text-[11px] text-slate-400 block">{isEn ? '📄 Files' : '📄 파일 (Files)'}</span>
                     <div className="flex items-baseline space-x-1 mt-1 font-mono">
                       <span className="text-lg font-bold text-emerald-400">{summaryReport.filesCopied}</span>
                       <span className="text-xs text-slate-500">/ {summaryReport.filesTotal}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      실패: <span className="text-rose-400 font-bold">{summaryReport.filesFailed}</span> · 추가: <span className="text-sky-400">{summaryReport.filesExtras}</span>
+                      {isEn ? 'Failed' : '실패'}: <span className="text-rose-400 font-bold">{summaryReport.filesFailed}</span> · {isEn ? 'Extras' : '추가'}: <span className="text-sky-400">{summaryReport.filesExtras}</span>
                     </span>
                   </div>
 
                   {/* Card 3: Bytes */}
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm">
-                    <span className="text-[11px] text-slate-400 block">💾 복사 용량 (Bytes)</span>
+                    <span className="text-[11px] text-slate-400 block">{isEn ? '💾 Bytes Copied' : '💾 복사 용량 (Bytes)'}</span>
                     <div className="flex items-baseline space-x-1 mt-1 font-mono">
                       <span className="text-lg font-bold text-amber-400">{summaryReport.bytesCopied}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block truncate">
-                      전체: {summaryReport.bytesTotal} · 건너뜀: {summaryReport.bytesSkipped}
+                      {isEn ? 'Total' : '전체'}: {summaryReport.bytesTotal} · {isEn ? 'Skipped' : '건너뜀'}: {summaryReport.bytesSkipped}
                     </span>
                   </div>
 
                   {/* Card 4: Speed & Time */}
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm">
-                    <span className="text-[11px] text-slate-400 block">⏱️ 소요 시간 &amp; 속도</span>
+                    <span className="text-[11px] text-slate-400 block">{isEn ? '⏱️ Duration & Speed' : '⏱️ 소요 시간 & 속도'}</span>
                     <div className="flex items-baseline space-x-1 mt-1 font-mono">
                       <span className="text-lg font-bold text-purple-400">{summaryReport.timesCopied}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block truncate">
-                      속도: <span className="text-sky-300">{summaryReport.speedBytesPerSec}</span>
+                      {isEn ? 'Speed' : '속도'}: <span className="text-sky-300">{summaryReport.speedBytesPerSec}</span>
                     </span>
                   </div>
                 </div>
@@ -1584,19 +1810,19 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                     <table className="w-full text-xs text-left">
                       <thead className="bg-slate-900/90 text-[11px] font-bold text-slate-400 border-b border-slate-800">
                         <tr>
-                          <th className="py-2 px-3">구분 항목</th>
-                          <th className="py-2 px-3 text-center text-slate-300">전체 (Total)</th>
-                          <th className="py-2 px-3 text-center text-emerald-400">복사됨 (Copied) 🟢</th>
-                          <th className="py-2 px-3 text-center text-amber-400">건너뜀 (Skipped) 🟡</th>
-                          <th className="py-2 px-3 text-center text-orange-400">불일치 (Mismatch) 🟠</th>
-                          <th className="py-2 px-3 text-center text-rose-400">실패 (Failed) 🔴</th>
-                          <th className="py-2 px-3 text-center text-sky-400">추가 (Extras) 🔵</th>
+                          <th className="py-2 px-3">{isEn ? 'Category' : '구분 항목'}</th>
+                          <th className="py-2 px-3 text-center text-slate-300">{isEn ? 'Total' : '전체 (Total)'}</th>
+                          <th className="py-2 px-3 text-center text-emerald-400">{isEn ? 'Copied 🟢' : '복사됨 (Copied) 🟢'}</th>
+                          <th className="py-2 px-3 text-center text-amber-400">{isEn ? 'Skipped 🟡' : '건너뜀 (Skipped) 🟡'}</th>
+                          <th className="py-2 px-3 text-center text-orange-400">{isEn ? 'Mismatch 🟠' : '불일치 (Mismatch) 🟠'}</th>
+                          <th className="py-2 px-3 text-center text-rose-400">{isEn ? 'Failed 🔴' : '실패 (Failed) 🔴'}</th>
+                          <th className="py-2 px-3 text-center text-sky-400">{isEn ? 'Extras 🔵' : '추가 (Extras) 🔵'}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-900 font-mono text-[11px]">
                         {/* Dirs */}
                         <tr className="hover:bg-slate-900/40">
-                          <td className="py-2 px-3 font-sans font-bold text-sky-300">📁 디렉터리</td>
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">{isEn ? '📁 Dirs' : '📁 디렉터리'}</td>
                           <td className="py-2 px-3 text-center text-slate-200">{summaryReport.dirsTotal}</td>
                           <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.dirsCopied}</td>
                           <td className="py-2 px-3 text-center text-amber-400">{summaryReport.dirsSkipped}</td>
@@ -1606,7 +1832,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                         </tr>
                         {/* Files */}
                         <tr className="hover:bg-slate-900/40">
-                          <td className="py-2 px-3 font-sans font-bold text-sky-300">📄 파일</td>
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">{isEn ? '📄 Files' : '📄 파일'}</td>
                           <td className="py-2 px-3 text-center text-slate-200">{summaryReport.filesTotal}</td>
                           <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.filesCopied}</td>
                           <td className="py-2 px-3 text-center text-amber-400">{summaryReport.filesSkipped}</td>
@@ -1616,7 +1842,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                         </tr>
                         {/* Bytes */}
                         <tr className="hover:bg-slate-900/40">
-                          <td className="py-2 px-3 font-sans font-bold text-sky-300">💾 바이트</td>
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">{isEn ? '💾 Bytes' : '💾 바이트'}</td>
                           <td className="py-2 px-3 text-center text-slate-200">{summaryReport.bytesTotal}</td>
                           <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.bytesCopied}</td>
                           <td className="py-2 px-3 text-center text-amber-400">{summaryReport.bytesSkipped}</td>
@@ -1626,7 +1852,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                         </tr>
                         {/* Times */}
                         <tr className="hover:bg-slate-900/40">
-                          <td className="py-2 px-3 font-sans font-bold text-sky-300">⏱️ 소요 시간</td>
+                          <td className="py-2 px-3 font-sans font-bold text-sky-300">{isEn ? '⏱️ Times' : '⏱️ 소요 시간'}</td>
                           <td className="py-2 px-3 text-center text-slate-200">{summaryReport.timesTotal}</td>
                           <td className="py-2 px-3 text-center text-emerald-400 font-bold">{summaryReport.timesCopied}</td>
                           <td className="py-2 px-3 text-center text-slate-600">-</td>
@@ -1642,11 +1868,11 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 {/* Bottom Diagnosis Bar */}
                 <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center space-x-1.5 text-slate-300">
-                    <span className="font-bold text-slate-400">💡 상세 진단:</span>
+                    <span className="font-bold text-slate-400">{isEn ? '💡 Diagnosis:' : '💡 상세 진단:'}</span>
                     <span>{summaryReport.exitCodeDescription}</span>
                   </div>
                   <div className="text-[11px] text-slate-400 shrink-0 font-mono">
-                    분당 속도: <span className="text-indigo-300 font-bold">{summaryReport.speedMegaBytesPerMin}</span>
+                    {isEn ? 'Rate/min' : '분당 속도'}: <span className="text-indigo-300 font-bold">{summaryReport.speedMegaBytesPerMin}</span>
                   </div>
                 </div>
               </div>
@@ -1660,7 +1886,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
           <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center space-x-1 mr-1">
               <FileText className="w-3.5 h-3.5 text-blue-400" />
-              <span>로그 필터:</span>
+              <span>{isEn ? 'Filter:' : '로그 필터:'}</span>
             </span>
             {(['ALL', 'PROGRESS', 'INFO', 'WARN', 'ERROR', 'HEADER'] as const).map((filter) => (
               <button
@@ -1685,7 +1911,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="로그 검색..."
+                placeholder={isEn ? 'Search logs...' : '로그 검색...'}
                 className="w-full pl-8 pr-3 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -1697,7 +1923,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                   ? 'bg-sky-950/70 border-sky-500/60 text-sky-300 font-semibold shadow-sm shadow-sky-500/20' 
                   : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
               }`}
-              title="새 로그가 수신될 때 화면을 항상 최신 위치로 자동 유지(스크롤)합니다."
+              title={isEn ? 'Automatically keep scrolled to latest log lines.' : '새 로그가 수신될 때 화면을 항상 최신 위치로 자동 유지(스크롤)합니다.'}
             >
               <input
                 type="checkbox"
@@ -1712,7 +1938,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 }}
                 className="w-3.5 h-3.5 rounded text-sky-500 focus:ring-sky-400 bg-slate-900 border-slate-700 cursor-pointer"
               />
-              <span className="text-[11px]">⬇ 최신위치(v)</span>
+              <span className="text-[11px]">{isEn ? '⬇ Auto-Scroll' : '⬇ 최신위치(v)'}</span>
               {unreadNewLogs > 0 && !autoScroll && (
                 <span className="px-1.5 py-0.2 bg-rose-500 text-white text-[9px] font-bold rounded-full animate-pulse ml-1">
                   +{unreadNewLogs > 99 ? '99+' : unreadNewLogs}
@@ -1728,17 +1954,17 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
                 onChange={(e) => setIsLiveStreamHudEnabled(e.target.checked)}
                 className="w-3.5 h-3.5 rounded text-emerald-600"
               />
-              <span className="text-[11px] font-medium">최신 복사 HUD</span>
+              <span className="text-[11px] font-medium">{isEn ? 'Live Copy HUD' : '최신 복사 HUD'}</span>
             </label>
 
             {/* Open Summary Report HUD Button */}
             <button
               onClick={openSummaryHud}
               className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 hover:text-white text-xs font-bold transition-colors border border-indigo-700/60"
-              title="최근 완료된 백업 요약 통계 대시보드 HUD 열기"
+              title={isEn ? 'Open latest backup summary statistics HUD' : '최근 완료된 백업 요약 통계 대시보드 HUD 열기'}
             >
               <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
-              <span>📊 요약 통계</span>
+              <span>{isEn ? '📊 Summary' : '📊 요약 통계'}</span>
             </button>
 
             {/* Quick Live Controls inside Toolbar */}
@@ -1746,10 +1972,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               <button
                 onClick={pauseSimulation}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm"
-                title="프로세스 일시정지"
+                title={isEn ? 'Pause process' : '프로세스 일시정지'}
               >
                 <Pause className="w-3.5 h-3.5 fill-current" />
-                <span>일시정지</span>
+                <span>{isEn ? 'Pause' : '일시정지'}</span>
               </button>
             )}
 
@@ -1757,10 +1983,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               <button
                 onClick={resumeSimulation}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm"
-                title="프로세스 계속 재개"
+                title={isEn ? 'Resume process' : '프로세스 계속 재개'}
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>재개</span>
+                <span>{isEn ? 'Resume' : '재개'}</span>
               </button>
             )}
 
@@ -1768,10 +1994,10 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
               <button
                 onClick={cancelSimulation}
                 className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 shadow-sm"
-                title="백업 프로세스 강제 중지"
+                title={isEn ? 'Force stop backup process' : '백업 프로세스 강제 중지'}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>중지</span>
+                <span>{isEn ? 'Stop' : '중지'}</span>
               </button>
             )}
 
@@ -1779,7 +2005,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             <button
               onClick={() => setIsTerminalExpanded(!isTerminalExpanded)}
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-              title={isTerminalExpanded ? "콘솔 높이 축소" : "콘솔 높이 확장"}
+              title={isTerminalExpanded ? (isEn ? 'Collapse console height' : '콘솔 높이 축소') : (isEn ? 'Expand console height' : '콘솔 높이 확장')}
             >
               {isTerminalExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
@@ -1788,7 +2014,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             <button
               onClick={clearLogs}
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-              title="콘솔 로그 비우기"
+              title={isEn ? 'Clear console logs' : '콘솔 로그 비우기'}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -1797,7 +2023,7 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             <button
               onClick={downloadLogs}
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-              title="Robocopy Log 다운로드 (.log)"
+              title={isEn ? 'Download Robocopy Log (.log)' : 'Robocopy Log 다운로드 (.log)'}
             >
               <Download className="w-4 h-4" />
             </button>
@@ -1814,7 +2040,9 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
         >
           {filteredLogs.length === 0 ? (
             <div className="text-slate-600 italic py-12 text-center">
-              기록된 로그가 없습니다. 상단의 '백업 시작' 또는 '실제 폴더 지정' 버튼을 눌러 작업을 실행하세요.
+              {isEn
+                ? "No logs recorded yet. Click 'Start Backup' or 'Select Folder' above to run a job."
+                : "기록된 로그가 없습니다. 상단의 '백업 시작' 또는 '실제 폴더 지정' 버튼을 눌러 작업을 실행하세요."}
             </div>
           ) : (
             filteredLogs.map((entry, idx) => {
@@ -1853,7 +2081,11 @@ export const LiveRunner: React.FC<LiveRunnerProps> = ({
             className="absolute bottom-4 right-6 z-20 flex items-center space-x-2 px-3.5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xl shadow-blue-500/40 animate-bounce transition-all cursor-pointer"
           >
             <ArrowDownCircle className="w-4 h-4 text-white" />
-            <span>새로운 복사 스트림 {unreadNewLogs}건 수신 중 [최신위치(v)로 이동]</span>
+            <span>
+              {isEn
+                ? `${unreadNewLogs} new stream event(s) [Jump to Latest]`
+                : `새로운 복사 스트림 ${unreadNewLogs}건 수신 중 [최신위치(v)로 이동]`}
+            </span>
           </button>
         )}
 

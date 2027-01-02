@@ -23,6 +23,7 @@ namespace RoboBackupStudio.Core
         public bool IsTrayEnabled { get; set; } = true;
         public bool ShowStartNotifications { get; set; } = true;
         public bool ShowCompletionNotifications { get; set; } = true;
+        public bool ShowScheduledNotifications { get; set; } = true;
 
         public SystemTrayNotifier(Action onOpenWindow, Action onStartBackupNow, Action onExitApplication)
         {
@@ -102,6 +103,7 @@ namespace RoboBackupStudio.Core
 
         public void NotifyBackupStarted(string source, string destination, bool isScheduled = false)
         {
+            if (isScheduled && !ShowScheduledNotifications) return;
             if (!ShowStartNotifications) return;
             string prefix = isScheduled ? "⏰ [예약 백업 시작]" : "⚡ [백업 작업 시작]";
             string shortSource = GetShortPath(source);
@@ -116,6 +118,7 @@ namespace RoboBackupStudio.Core
 
         public void NotifyBackupCompleted(string source, string destination, int exitCode, int copiedFiles, TimeSpan elapsed, bool isScheduled = false)
         {
+            if (isScheduled && !ShowScheduledNotifications) return;
             if (!ShowCompletionNotifications) return;
             bool isSuccess = RobocopyExitCodeAnalyzer.Analyze(exitCode).IsSuccess;
             string prefix = isScheduled 

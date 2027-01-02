@@ -148,7 +148,7 @@ export const SnapshotRetentionPanel: React.FC<SnapshotRetentionPanelProps> = ({
 
   const handleExportJson = () => {
     if (!previewPlan) return;
-    const json = exportRetentionReportToJson(previewPlan, 'v2.28.1');
+    const json = exportRetentionReportToJson(previewPlan, 'v2.28.5');
     const stamp = new Date().toISOString().slice(0, 10);
     triggerDownload(`robobackup_retention_${stamp}.json`, json, 'application/json;charset=utf-8');
     onLog?.('INFO', `[Retention Report] Exported JSON (${previewPlan.decisions.length} rows).`);

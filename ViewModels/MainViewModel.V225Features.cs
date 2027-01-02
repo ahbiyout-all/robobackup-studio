@@ -53,6 +53,8 @@ namespace RoboBackupStudio.ViewModels
         // [v2.28.0] Post-Backup Integrity Check Summary & Alert Flow
         private PostBackupIntegritySummary? _lastIntegritySummary;
         private bool _isIntegritySummaryDismissed;
+        private IntegrityVerificationResult? _lastIntegrityVerifyResult;
+        private (bool Enabled, bool IsDryRun, int ExitCode, int RecoveredFiles, int RemainingFailedFiles)? _lastPostSummaryContext;
 
         private string _historySummaryText = "저장된 백업 실행 이력이 없습니다.";
         private string _historyStatusText = "실행 이력은 %LOCALAPPDATA%\\RoboBackupStudio\\history_v1.json에 최대 500건 보관됩니다.";
@@ -308,7 +310,33 @@ namespace RoboBackupStudio.ViewModels
 
         public bool IsSimpleMode => !IsExpertMode;
 
-        public string UiModeLabel => IsExpertMode ? "전문가 모드" : "간편 모드";
+        public string UiModeLabel => LocalizationService.Translate(_currentLanguage, IsExpertMode ? "ui_mode.label_expert" : "ui_mode.label_simple");
+        public string UiModeSimpleButtonText => LocalizationService.Translate(_currentLanguage, "ui_mode.simple");
+        public string UiModeExpertButtonText => LocalizationService.Translate(_currentLanguage, "ui_mode.expert");
+        public string UiModeSimpleBannerTitleText => LocalizationService.Translate(_currentLanguage, "ui_mode.simple_banner_title");
+        public string UiModeSimpleBannerDescText => LocalizationService.Translate(_currentLanguage, "ui_mode.simple_banner_desc");
+        public string UiModeSwitchToExpertText => LocalizationService.Translate(_currentLanguage, "ui_mode.switch_to_expert");
+        public string UiModeAutoVerifyLabelText => LocalizationService.Translate(_currentLanguage, "ui_mode.auto_verify_label");
+        public string IntegrityRetryButtonText => LocalizationService.Translate(_currentLanguage, "integrity.retry_failed");
+        public string IntegrityOpenHubButtonText => LocalizationService.Translate(_currentLanguage, "integrity.open_hub");
+        public string IntegrityDismissButtonText => LocalizationService.Translate(_currentLanguage, "integrity.dismiss");
+        public string TabDesignerHeaderText => LocalizationService.Translate(_currentLanguage, "tab.designer");
+        public string TabRunnerHeaderText => LocalizationService.Translate(_currentLanguage, "tab.runner");
+        public string TabSchedulerHeaderText => LocalizationService.Translate(_currentLanguage, "tab.scheduler");
+        public string TabCleanupHeaderText => LocalizationService.Translate(_currentLanguage, "tab.cleanup");
+        public string TabHelpHeaderText => LocalizationService.Translate(_currentLanguage, "tab.help");
+        public string ThemeDarkLabelText => LocalizationService.Translate(_currentLanguage, "theme.dark");
+        public string ThemeGreyLabelText => LocalizationService.Translate(_currentLanguage, "theme.grey");
+        public string ThemeWhiteLabelText => LocalizationService.Translate(_currentLanguage, "theme.white");
+        public string ThemeBeigeLabelText => LocalizationService.Translate(_currentLanguage, "theme.beige");
+        public string StatusPrefixText => LocalizationService.Translate(_currentLanguage, "status.label");
+        public string CustomFlagsLabelText => LocalizationService.Translate(_currentLanguage, "flags.custom_label");
+        public string CustomFlagsHintText => LocalizationService.Translate(_currentLanguage, "flags.custom_hint");
+        public string SchedulerWeeklyDaysLabelText => LocalizationService.Translate(_currentLanguage, "scheduler.weekly_days");
+        public string SchedulerIntervalMinutesLabelText => LocalizationService.Translate(_currentLanguage, "scheduler.interval_minutes");
+        public string FooterDeveloperLabelText => LocalizationService.Translate(_currentLanguage, "footer.developer");
+        public string FooterGithubText => LocalizationService.Translate(_currentLanguage, "footer.github");
+        public string FooterBlogText => LocalizationService.Translate(_currentLanguage, "footer.blog");
 
         public PostBackupIntegritySummary? LastIntegritySummary => _lastIntegritySummary;
 
@@ -324,11 +352,11 @@ namespace RoboBackupStudio.ViewModels
 
         public string IntegritySummaryBadgeText => (_lastIntegritySummary?.Status) switch
         {
-            "passed" => "검증 통과",
-            "recovered" => "자동 복구 완료",
-            "warning" => "확인 필요",
-            "failed" => "검증 실패",
-            _ => "검증 건너뜀"
+            "passed" => LocalizationService.Translate(_currentLanguage, "integrity.badge_passed"),
+            "recovered" => LocalizationService.Translate(_currentLanguage, "integrity.badge_recovered"),
+            "warning" => LocalizationService.Translate(_currentLanguage, "integrity.badge_warning"),
+            "failed" => LocalizationService.Translate(_currentLanguage, "integrity.badge_failed"),
+            _ => LocalizationService.Translate(_currentLanguage, "integrity.badge_skipped")
         };
 
         public string IntegritySummaryToneBackground => (_lastIntegritySummary?.Status) switch
@@ -359,6 +387,15 @@ namespace RoboBackupStudio.ViewModels
             {
                 if (_lastIntegritySummary == null) return string.Empty;
                 var s = _lastIntegritySummary;
+                if (IsEnglishLanguage)
+                {
+                    string skippedEn = (s.SkippedExcludedFiles > 0 || s.SkippedExcludedDirs > 0)
+                        ? $" · Excluded {s.SkippedExcludedFiles} file(s)/{s.SkippedExcludedDirs} dir(s)"
+                        : string.Empty;
+                    string recoveredEn = s.RecoveredFiles > 0 ? $" · Recovered {s.RecoveredFiles}" : string.Empty;
+                    string failedEn = s.RemainingFailedFiles > 0 ? $" · Remaining {s.RemainingFailedFiles}" : string.Empty;
+                    return $"Checked {s.CheckedFiles} · Matched {s.MatchedFiles} · Prioritized {s.PrioritizedCount}{recoveredEn}{failedEn}{skippedEn}";
+                }
                 string skipped = (s.SkippedExcludedFiles > 0 || s.SkippedExcludedDirs > 0)
                     ? $" · 제외 {s.SkippedExcludedFiles}파일/{s.SkippedExcludedDirs}폴더"
                     : string.Empty;
@@ -368,9 +405,20 @@ namespace RoboBackupStudio.ViewModels
             }
         }
 
-        private void ApplyIntegritySummary(PostBackupIntegritySummary summary)
+        private void ApplyIntegritySummary(
+            PostBackupIntegritySummary summary,
+            IntegrityVerificationResult? verifyResult = null,
+            (bool Enabled, bool IsDryRun, int ExitCode, int RecoveredFiles, int RemainingFailedFiles)? context = null)
         {
             _lastIntegritySummary = summary;
+            if (verifyResult != null || context != null)
+            {
+                _lastIntegrityVerifyResult = verifyResult;
+            }
+            if (context != null)
+            {
+                _lastPostSummaryContext = context;
+            }
             _isIntegritySummaryDismissed = false;
             IntegritySummaryMismatches.Clear();
             foreach (var m in summary.TopMismatches)
@@ -387,6 +435,61 @@ namespace RoboBackupStudio.ViewModels
             OnPropertyChanged(nameof(IntegritySummaryHeadline));
             OnPropertyChanged(nameof(IntegritySummaryAlertMessage));
             OnPropertyChanged(nameof(IntegritySummaryMetricsText));
+        }
+
+        private void NotifyV225LocalizedTexts()
+        {
+            OnPropertyChanged(nameof(UiModeLabel));
+            OnPropertyChanged(nameof(UiModeSimpleButtonText));
+            OnPropertyChanged(nameof(UiModeExpertButtonText));
+            OnPropertyChanged(nameof(UiModeSimpleBannerTitleText));
+            OnPropertyChanged(nameof(UiModeSimpleBannerDescText));
+            OnPropertyChanged(nameof(UiModeSwitchToExpertText));
+            OnPropertyChanged(nameof(UiModeAutoVerifyLabelText));
+            OnPropertyChanged(nameof(IntegrityRetryButtonText));
+            OnPropertyChanged(nameof(IntegrityOpenHubButtonText));
+            OnPropertyChanged(nameof(IntegrityDismissButtonText));
+            OnPropertyChanged(nameof(TabDesignerHeaderText));
+            OnPropertyChanged(nameof(TabRunnerHeaderText));
+            OnPropertyChanged(nameof(TabSchedulerHeaderText));
+            OnPropertyChanged(nameof(TabCleanupHeaderText));
+            OnPropertyChanged(nameof(TabHelpHeaderText));
+            OnPropertyChanged(nameof(ThemeDarkLabelText));
+            OnPropertyChanged(nameof(ThemeGreyLabelText));
+            OnPropertyChanged(nameof(ThemeWhiteLabelText));
+            OnPropertyChanged(nameof(ThemeBeigeLabelText));
+            OnPropertyChanged(nameof(StatusPrefixText));
+            OnPropertyChanged(nameof(CustomFlagsLabelText));
+            OnPropertyChanged(nameof(CustomFlagsHintText));
+            OnPropertyChanged(nameof(SchedulerWeeklyDaysLabelText));
+            OnPropertyChanged(nameof(SchedulerIntervalMinutesLabelText));
+            OnPropertyChanged(nameof(FooterDeveloperLabelText));
+            OnPropertyChanged(nameof(FooterGithubText));
+            OnPropertyChanged(nameof(FooterBlogText));
+
+            if (_lastPostSummaryContext.HasValue && _lastIntegritySummary != null)
+            {
+                var ctx = _lastPostSummaryContext.Value;
+                var relocalized = BackupIntegrityService.BuildPostBackupSummary(
+                    enabled: ctx.Enabled,
+                    isDryRun: ctx.IsDryRun,
+                    exitCode: ctx.ExitCode,
+                    verifyResult: _lastIntegrityVerifyResult,
+                    recoveredFiles: ctx.RecoveredFiles,
+                    remainingFailedFiles: ctx.RemainingFailedFiles,
+                    isEnglish: IsEnglishLanguage);
+                _lastIntegritySummary = relocalized;
+                OnPropertyChanged(nameof(LastIntegritySummary));
+                OnPropertyChanged(nameof(IntegritySummaryBadgeText));
+                OnPropertyChanged(nameof(IntegritySummaryHeadline));
+                OnPropertyChanged(nameof(IntegritySummaryAlertMessage));
+                OnPropertyChanged(nameof(IntegritySummaryMetricsText));
+            }
+            else
+            {
+                OnPropertyChanged(nameof(IntegritySummaryBadgeText));
+                OnPropertyChanged(nameof(IntegritySummaryMetricsText));
+            }
         }
 
         private void InitializeV225Features()
@@ -422,6 +525,8 @@ namespace RoboBackupStudio.ViewModels
             ExportHistoryCsvCommand = new RelayCommand(_ => ExportHistoryCsvFromVm(), _ => BackupHistoryEntries.Count > 0);
             ClearHistoryCommand = new RelayCommand(_ => ClearHistoryFromVm(), _ => BackupHistoryEntries.Count > 0);
 
+            ExtractedFailedFiles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanRetryIntegrityMismatches));
+
             LoadGlobalPolicyIntoVm();
             LoadBackupHistoryFromVm();
         }
@@ -450,7 +555,12 @@ namespace RoboBackupStudio.ViewModels
                 RetentionMaxSnapshots = RetentionMaxSnapshots,
                 RetentionMaxAgeDays = RetentionMaxAgeDays,
                 RetentionMaxTotalSizeMb = RetentionMaxTotalSizeMb,
-                PreferExpertMode = IsExpertMode
+                PreferExpertMode = IsExpertMode,
+                IsMinimizeToTrayEnabled = IsMinimizeToTrayEnabled,
+                IsTrayNotificationEnabled = IsTrayNotificationEnabled,
+                IsBackupTriggerNotifyEnabled = IsBackupTriggerNotifyEnabled,
+                IsBackupCompleteNotifyEnabled = IsBackupCompleteNotifyEnabled,
+                IsScheduledBackupNotifyEnabled = IsScheduledBackupNotifyEnabled
             }.Normalized();
         }
 
@@ -482,10 +592,28 @@ namespace RoboBackupStudio.ViewModels
                 _retentionMaxAgeDays = p.RetentionMaxAgeDays;
                 _retentionMaxTotalSizeMb = p.RetentionMaxTotalSizeMb;
                 _isExpertMode = p.PreferExpertMode;
+                _isMinimizeToTrayEnabled = p.IsMinimizeToTrayEnabled;
+                _isTrayNotificationEnabled = p.IsTrayNotificationEnabled;
+                _isBackupTriggerNotifyEnabled = p.IsBackupTriggerNotifyEnabled;
+                _isBackupCompleteNotifyEnabled = p.IsBackupCompleteNotifyEnabled;
+                _isScheduledBackupNotifyEnabled = p.IsScheduledBackupNotifyEnabled;
+
+                if (TrayNotifier != null)
+                {
+                    TrayNotifier.IsTrayEnabled = _isTrayNotificationEnabled;
+                    TrayNotifier.ShowStartNotifications = _isBackupTriggerNotifyEnabled;
+                    TrayNotifier.ShowCompletionNotifications = _isBackupCompleteNotifyEnabled;
+                    TrayNotifier.ShowScheduledNotifications = _isScheduledBackupNotifyEnabled;
+                }
 
                 OnPropertyChanged(nameof(IsExpertMode));
                 OnPropertyChanged(nameof(IsSimpleMode));
                 OnPropertyChanged(nameof(UiModeLabel));
+                OnPropertyChanged(nameof(IsMinimizeToTrayEnabled));
+                OnPropertyChanged(nameof(IsTrayNotificationEnabled));
+                OnPropertyChanged(nameof(IsBackupTriggerNotifyEnabled));
+                OnPropertyChanged(nameof(IsBackupCompleteNotifyEnabled));
+                OnPropertyChanged(nameof(IsScheduledBackupNotifyEnabled));
                 OnPropertyChanged(nameof(EnableMassDeleteGuard));
                 OnPropertyChanged(nameof(MaxMirrorDeletePercent));
                 OnPropertyChanged(nameof(MaxMirrorDeleteCount));
@@ -674,8 +802,24 @@ namespace RoboBackupStudio.ViewModels
                 }
             }
 
+            else
+            {
+                var distinctFailed = failedCandidates
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                await RunOnUiThreadAsync(() =>
+                {
+                    ExtractedFailedFiles.Clear();
+                    foreach (var f in distinctFailed)
+                        ExtractedFailedFiles.Add(f);
+                    OnPropertyChanged(nameof(CanRetryIntegrityMismatches));
+                });
+            }
+
+            bool effectiveSummaryEnabled = shouldAutoVerify || recoveredFiles > 0 || remainingFailed > 0 || adjustedExit >= 8;
             var postSummaryModel = BackupIntegrityService.BuildPostBackupSummary(
-                enabled: shouldAutoVerify,
+                enabled: effectiveSummaryEnabled,
                 isDryRun: false,
                 exitCode: adjustedExit,
                 verifyResult: lastVerifyResult,
@@ -685,7 +829,10 @@ namespace RoboBackupStudio.ViewModels
 
             await RunOnUiThreadAsync(() =>
             {
-                ApplyIntegritySummary(postSummaryModel);
+                ApplyIntegritySummary(
+                    postSummaryModel,
+                    lastVerifyResult,
+                    (effectiveSummaryEnabled, false, adjustedExit, recoveredFiles, remainingFailed));
                 if (postSummaryModel.NeedsAttention)
                 {
                     TrayNotifier?.ShowNotification(
@@ -825,7 +972,10 @@ namespace RoboBackupStudio.ViewModels
                     recoveredFiles: 0,
                     remainingFailedFiles: result.Mismatches.Count,
                     isEnglish: IsEnglishLanguage);
-                ApplyIntegritySummary(manualSummary);
+                ApplyIntegritySummary(
+                    manualSummary,
+                    result,
+                    (true, false, result.Passed ? 1 : 8, 0, result.Mismatches.Count));
             }
             catch (Exception ex)
             {
@@ -859,19 +1009,24 @@ namespace RoboBackupStudio.ViewModels
             {
                 IntegrityStatusText = "현재 로그에서 ERROR / 오류 / RETRY LIMIT 실패 파일이 발견되지 않았습니다.";
             }
+            OnPropertyChanged(nameof(CanRetryIntegrityMismatches));
         }
 
         private async Task RetryExtractedFailedFilesFromVmAsync()
         {
             if (ExtractedFailedFiles.Count == 0) return;
             IsIntegrityCheckBusy = true;
-            IntegrityStatusText = "추출된 실패 파일 제한적 재시도 중...";
+            IntegrityStatusText = IsEnglishLanguage
+                ? "Retrying extracted failed files (bounded)..."
+                : "추출된 실패 파일 제한적 재시도 중...";
             try
             {
+                var targets = ExtractedFailedFiles.ToList();
+                int previouslyRecovered = _lastIntegritySummary?.RecoveredFiles ?? 0;
                 var res = await FailedFileRetryService.ExecuteBoundedRetryAsync(
                     SourcePath,
                     DestinationPath,
-                    ExtractedFailedFiles.ToList(),
+                    targets,
                     maxRounds: Math.Max(1, MaxAutoRetryRounds),
                     excludedFiles: ExcludedFiles,
                     excludedDirs: ExcludedDirs);
@@ -880,6 +1035,65 @@ namespace RoboBackupStudio.ViewModels
                 ExtractedFailedFiles.Clear();
                 foreach (var f in res.StillFailedFiles)
                     ExtractedFailedFiles.Add(f);
+
+                IntegrityVerificationResult updatedVerify;
+                if (AutoVerifyHashAfterBackup && Directory.Exists(SourcePath) && Directory.Exists(DestinationPath))
+                {
+                    updatedVerify = await BackupIntegrityService.VerifyBackupIntegrityAsync(
+                        SourcePath,
+                        DestinationPath,
+                        VerifyIntegritySampleCount,
+                        excludedFiles: ExcludedFiles,
+                        excludedDirs: ExcludedDirs,
+                        priorityFiles: targets);
+                }
+                else
+                {
+                    var stillSet = new HashSet<string>(res.StillFailedFiles, StringComparer.OrdinalIgnoreCase);
+                    int prevChecked = Math.Max(_lastIntegritySummary?.CheckedFiles ?? 0, targets.Count);
+                    var remainingMismatches = (_lastIntegrityVerifyResult?.Mismatches ?? new List<FileIntegrityMismatch>())
+                        .Where(m => stillSet.Contains(m.RelativePath))
+                        .ToList();
+                    foreach (var f in res.StillFailedFiles)
+                    {
+                        if (!remainingMismatches.Any(m => string.Equals(m.RelativePath, f, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            remainingMismatches.Add(new FileIntegrityMismatch
+                            {
+                                RelativePath = f,
+                                Reason = "error",
+                                Detail = IsEnglishLanguage ? "Retry failed" : "재시도 후에도 복구 실패"
+                            });
+                        }
+                    }
+                    updatedVerify = new IntegrityVerificationResult
+                    {
+                        CheckedFiles = prevChecked,
+                        MatchedFiles = Math.Max(0, prevChecked - res.StillFailedFiles.Count),
+                        SkippedExcludedFiles = _lastIntegritySummary?.SkippedExcludedFiles ?? 0,
+                        SkippedExcludedDirs = _lastIntegritySummary?.SkippedExcludedDirs ?? 0,
+                        TotalCandidates = prevChecked,
+                        PrioritizedCount = _lastIntegritySummary?.PrioritizedCount ?? targets.Count,
+                        WasSampled = _lastIntegritySummary?.WasSampled ?? false,
+                        Mismatches = remainingMismatches
+                    };
+                }
+
+                int totalRecovered = previouslyRecovered + res.RecoveredFiles;
+                int remainingCount = res.StillFailedFiles.Count;
+                int summaryExit = remainingCount == 0 ? 1 : 8;
+                var refreshedSummary = BackupIntegrityService.BuildPostBackupSummary(
+                    enabled: true,
+                    isDryRun: false,
+                    exitCode: summaryExit,
+                    verifyResult: updatedVerify,
+                    recoveredFiles: totalRecovered,
+                    remainingFailedFiles: remainingCount,
+                    isEnglish: IsEnglishLanguage);
+                ApplyIntegritySummary(
+                    refreshedSummary,
+                    updatedVerify,
+                    (true, false, summaryExit, totalRecovered, remainingCount));
             }
             catch (Exception ex)
             {
@@ -888,6 +1102,7 @@ namespace RoboBackupStudio.ViewModels
             finally
             {
                 IsIntegrityCheckBusy = false;
+                OnPropertyChanged(nameof(CanRetryIntegrityMismatches));
             }
         }
 

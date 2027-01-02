@@ -237,21 +237,27 @@ export function evaluateDiskSpaceThresholds(
   targetPath: string,
   freeBytes: number,
   requiredBytes = 0,
-  reserveMb = 512
+  reserveMb = 512,
+  language: 'ko' | 'en' = 'ko'
 ): DiskSpaceEvaluation {
+  const isEn = language === 'en';
   const target = (targetPath ?? '').trim();
   if (!target) {
     return {
       status: 'warn',
       canProceed: false,
-      message: '대상 경로가 비어 있어 디스크 여유 공간을 확인할 수 없습니다.',
+      message: isEn
+        ? 'Destination path is empty; free disk space cannot be checked.'
+        : '대상 경로가 비어 있어 디스크 여유 공간을 확인할 수 없습니다.',
     };
   }
   if (target.startsWith('\\\\') || target.startsWith('//')) {
     return {
       status: 'info',
       canProceed: true,
-      message: 'UNC 네트워크 경로는 로컬 DriveInfo 조회가 제한되어 건너뜁니다.',
+      message: isEn
+        ? 'UNC network path skips local DriveInfo free-space lookup.'
+        : 'UNC 네트워크 경로는 로컬 DriveInfo 조회가 제한되어 건너뜁니다.',
     };
   }
 
@@ -261,20 +267,26 @@ export function evaluateDiskSpaceThresholds(
     return {
       status: 'insufficient',
       canProceed: false,
-      message: '여유 공간 부족: 필요 용량 및 예비 공간을 확보하세요.',
+      message: isEn
+        ? 'Insufficient free space: free up required capacity plus reserve space.'
+        : '여유 공간 부족: 필요 용량 및 예비 공간을 확보하세요.',
     };
   }
   if (freeBytes < Math.max(reserveBytes * 2, 1024 * 1024 * 1024)) {
     return {
       status: 'warn',
       canProceed: true,
-      message: '여유 공간 주의: 디스크 잔여 용량이 임계치에 근접했습니다.',
+      message: isEn
+        ? 'Low disk space warning: destination volume is approaching threshold.'
+        : '여유 공간 주의: 디스크 잔여 용량이 임계치에 근접했습니다.',
     };
   }
   return {
     status: 'ok',
     canProceed: true,
-    message: '여유 공간 정상: 백업을 안전하게 시작할 수 있습니다.',
+    message: isEn
+      ? 'Disk space healthy: safe to start backup.'
+      : '여유 공간 정상: 백업을 안전하게 시작할 수 있습니다.',
   };
 }
 
@@ -307,7 +319,11 @@ export function computeHistorySummary(entries: BackupHistoryEntry[]): BackupHist
   };
 }
 
-export function exportHistoryToCsv(entries: BackupHistoryEntry[]): string {
+export function exportHistoryToCsv(
+  entries: BackupHistoryEntry[],
+  language: 'ko' | 'en' = 'ko'
+): string {
+  const isEn = language === 'en';
   const header =
     'Timestamp,Trigger,Profile,Status,DryRun,ExitCode,FilesCopied,FilesFailed,BytesCopied,DurationSec,SourcePath,TargetPath,SnapshotPath,Summary';
   const rows = entries.map((e) =>
@@ -315,7 +331,9 @@ export function exportHistoryToCsv(entries: BackupHistoryEntry[]): string {
       sanitizeCsvCell(e.timestampUtc.replace('T', ' ').slice(0, 19)),
       sanitizeCsvCell(e.triggerSource),
       sanitizeCsvCell(e.profileName),
-      sanitizeCsvCell(e.isDryRun ? 'DRY-RUN' : e.success ? '성공' : '실패'),
+      sanitizeCsvCell(
+        e.isDryRun ? 'DRY-RUN' : e.success ? (isEn ? 'Success' : '성공') : (isEn ? 'Failed' : '실패')
+      ),
       e.isDryRun ? 'true' : 'false',
       String(e.exitCode),
       String(e.filesCopied),
@@ -355,6 +373,11 @@ export interface GlobalAutomationPolicy {
   retentionMaxSnapshots: number;
   retentionMaxAgeDays: number;
   retentionMaxTotalSizeMb: number;
+  isMinimizeToTrayEnabled: boolean;
+  isTrayNotificationEnabled: boolean;
+  isBackupTriggerNotifyEnabled: boolean;
+  isBackupCompleteNotifyEnabled: boolean;
+  isScheduledBackupNotifyEnabled: boolean;
   updatedAtUtc: string;
 }
 
@@ -379,6 +402,11 @@ export const DEFAULT_GLOBAL_AUTOMATION_POLICY: GlobalAutomationPolicy = {
   retentionMaxSnapshots: 0,
   retentionMaxAgeDays: 0,
   retentionMaxTotalSizeMb: 0,
+  isMinimizeToTrayEnabled: true,
+  isTrayNotificationEnabled: true,
+  isBackupTriggerNotifyEnabled: true,
+  isBackupCompleteNotifyEnabled: true,
+  isScheduledBackupNotifyEnabled: true,
   updatedAtUtc: '',
 };
 
@@ -444,6 +472,26 @@ export function normalizeGlobalAutomationPolicy(
       10000000,
       base.retentionMaxTotalSizeMb
     ),
+    isMinimizeToTrayEnabled:
+      typeof input.isMinimizeToTrayEnabled === 'boolean'
+        ? input.isMinimizeToTrayEnabled
+        : base.isMinimizeToTrayEnabled,
+    isTrayNotificationEnabled:
+      typeof input.isTrayNotificationEnabled === 'boolean'
+        ? input.isTrayNotificationEnabled
+        : base.isTrayNotificationEnabled,
+    isBackupTriggerNotifyEnabled:
+      typeof input.isBackupTriggerNotifyEnabled === 'boolean'
+        ? input.isBackupTriggerNotifyEnabled
+        : base.isBackupTriggerNotifyEnabled,
+    isBackupCompleteNotifyEnabled:
+      typeof input.isBackupCompleteNotifyEnabled === 'boolean'
+        ? input.isBackupCompleteNotifyEnabled
+        : base.isBackupCompleteNotifyEnabled,
+    isScheduledBackupNotifyEnabled:
+      typeof input.isScheduledBackupNotifyEnabled === 'boolean'
+        ? input.isScheduledBackupNotifyEnabled
+        : base.isScheduledBackupNotifyEnabled,
     updatedAtUtc: typeof input.updatedAtUtc === 'string' ? input.updatedAtUtc : '',
   };
 }
@@ -535,6 +583,33 @@ export function resolveScheduledTaskAction(opts: {
       ? '배치 스크립트(.bat) 자동 폴백 (실행 파일 미감지)'
       : '배치 스크립트(.bat) 폴백 모드',
   };
+}
+
+export function splitCommandLineForTaskXml(commandLine: string): {
+  command: string;
+  arguments: string;
+} {
+  const trimmed = (commandLine || '').trim();
+  if (!trimmed) {
+    return { command: 'cmd.exe', arguments: '' };
+  }
+  if (trimmed.startsWith('"')) {
+    const closeIdx = trimmed.indexOf('"', 1);
+    if (closeIdx > 1) {
+      return {
+        command: trimmed.slice(1, closeIdx),
+        arguments: trimmed.slice(closeIdx + 1).trim(),
+      };
+    }
+  }
+  const spaceIdx = trimmed.indexOf(' ');
+  if (spaceIdx > 0) {
+    return {
+      command: trimmed.slice(0, spaceIdx),
+      arguments: trimmed.slice(spaceIdx + 1).trim(),
+    };
+  }
+  return { command: trimmed, arguments: '' };
 }
 
 export interface TargetedRetryCommand {

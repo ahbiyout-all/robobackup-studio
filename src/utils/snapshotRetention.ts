@@ -381,7 +381,7 @@ export function exportRetentionReportToCsv(plan: RetentionPlanSummary): string {
 
 export function exportRetentionReportToJson(
   plan: RetentionPlanSummary,
-  appVersion = 'v2.28.1'
+  appVersion = 'v2.28.5'
 ): string {
   return JSON.stringify(
     {

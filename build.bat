@@ -26,7 +26,7 @@ set "APP_NAME=RoboBackupStudio"
 
 set "PATCH_FILE=docs\PATCH_NOTES.md"
 
-set "VERSION=v2.28.1"
+set "VERSION=v2.28.5"
 
 
 

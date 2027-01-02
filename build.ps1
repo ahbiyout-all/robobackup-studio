@@ -11,12 +11,12 @@ Write-Host "====================================================================
 
 $AppName = "RoboBackupStudio"
 $PatchFile = "docs\PATCH_NOTES.md"
-$Version = "v2.28.1"
+$Version = "v2.28.5"
 
 if (Test-Path $PatchFile) {
-    $lines = Get-Content $PatchFile
+    $lines = Get-Content -Path $PatchFile -Encoding UTF8
     foreach ($line in $lines) {
-        if ($line -match '##\s+📌\s+\[(v[0-9\.]+)\]') {
+        if ($line -match '^##.*\[(v[0-9]+\.[0-9]+\.[0-9]+)\]') {
             $Version = $matches[1]
             break
         }

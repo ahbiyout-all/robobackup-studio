@@ -1083,7 +1083,18 @@ export function generateSchtasksCommand(job: BackupJob): string {
   } else if (job.schedule.frequency === 'hourly') {
     scheduleArgs = `/sc HOURLY /mo 1 /st ${job.schedule.dailyTime || '00:00'}`;
   } else if (job.schedule.frequency === 'interval') {
-    scheduleArgs = `/sc MINUTE /mo ${job.schedule.intervalMinutes || 60}`;
+    const rawMins = Number(job.schedule.intervalMinutes);
+    const clampedMins = Number.isFinite(rawMins) && rawMins > 0
+      ? Math.min(1440, Math.max(1, Math.round(rawMins)))
+      : 60;
+    if (clampedMins >= 1440 && clampedMins % 1440 === 0) {
+      scheduleArgs = `/sc DAILY /st ${job.schedule.dailyTime || '03:00'}`;
+    } else if (clampedMins < 60 || clampedMins % 60 !== 0) {
+      scheduleArgs = `/sc MINUTE /mo ${Math.min(1439, clampedMins)}`;
+    } else {
+      const hours = Math.min(23, Math.max(1, Math.floor(clampedMins / 60)));
+      scheduleArgs = `/sc HOURLY /mo ${hours} /st ${job.schedule.dailyTime || '03:00'}`;
+    }
   } else {
     scheduleArgs = `/sc ONLOGON`;
   }
@@ -1114,10 +1125,92 @@ const XML_WEEKDAY_MAP: Record<string, string> = {
   Sat: 'Saturday',
 };
 
-export function generateTaskSchedulerXml(job: BackupJob): string {
+export function formatLocalDateIso(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export interface BackupPathValidation {
+  isValid: boolean;
+  reasonCode: 'ok' | 'empty' | 'same_path' | 'target_inside_source' | 'source_inside_target';
+  message: string;
+}
+
+export function validateBackupPaths(
+  sourcePath: string,
+  targetPath: string,
+  language: 'ko' | 'en' = 'ko'
+): BackupPathValidation {
+  const isEn = language === 'en';
+  const norm = (raw: string) =>
+    (raw || '')
+      .trim()
+      .replace(/\//g, '\\')
+      .replace(/\\+$/, '')
+      .toLowerCase();
+
+  const src = norm(sourcePath);
+  const dst = norm(targetPath);
+
+  if (!src || !dst) {
+    return {
+      isValid: false,
+      reasonCode: 'empty',
+      message: isEn
+        ? 'Please specify both Source and Target folders before registering in Task Scheduler.'
+        : '스케줄러에 등록하기 전에 원본 폴더와 대상 폴더 경로를 모두 입력해 주세요.',
+    };
+  }
+
+  if (src === dst) {
+    return {
+      isValid: false,
+      reasonCode: 'same_path',
+      message: isEn
+        ? 'Source and Target paths cannot be identical.'
+        : '원본 폴더와 대상 폴더 경로가 동일할 수 없습니다.',
+    };
+  }
+
+  if (dst.startsWith(src + '\\')) {
+    return {
+      isValid: false,
+      reasonCode: 'target_inside_source',
+      message: isEn
+        ? 'Target folder cannot be located inside the Source folder (prevents infinite copy loops).'
+        : '대상 폴더가 원본 폴더 내부에 포함될 수 없습니다 (무한 복사 루프 방지).',
+    };
+  }
+
+  if (src.startsWith(dst + '\\')) {
+    return {
+      isValid: false,
+      reasonCode: 'source_inside_target',
+      message: isEn
+        ? 'Source folder cannot be located inside the Target folder.'
+        : '원본 폴더가 대상 폴더 내부에 포함될 수 없습니다.',
+    };
+  }
+
+  return { isValid: true, reasonCode: 'ok', message: '' };
+}
+
+export interface TaskSchedulerXmlAction {
+  command: string;
+  arguments: string;
+}
+
+export function generateTaskSchedulerXml(
+  job: BackupJob,
+  actionOverride?: TaskSchedulerXmlAction
+): string {
   const robocopyCmd = buildRobocopyCommand(job.sourcePath, job.targetPath, job.flags);
-  const startDateStr = new Date().toISOString().split('T')[0];
+  const startDateStr = formatLocalDateIso();
   const startTimeStr = `${job.schedule.dailyTime || '03:00'}:00`;
+  const execCommand = actionOverride?.command?.trim() || 'cmd.exe';
+  const execArguments = actionOverride
+    ? actionOverride.arguments
+    : `/c ${robocopyCmd}`;
 
   let triggerXml = '';
   if (job.schedule.frequency === 'hourly') {
@@ -1198,9 +1291,18 @@ ${triggerXml}
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>cmd.exe</Command>
-      <Arguments>/c ${escapeXml(robocopyCmd)}</Arguments>
+      <Command>${escapeXml(execCommand)}</Command>
+      <Arguments>${escapeXml(execArguments)}</Arguments>
     </Exec>
   </Actions>
 </Task>`;
 }
+
+export function isDryRunCustomFlags(customFlags?: string): boolean {
+  if (!customFlags || typeof customFlags !== 'string') return false;
+  return customFlags
+    .trim()
+    .split(/\s+/)
+    .some((tok) => tok.trim().replace(/^["']|["']$/g, '').toUpperCase() === '/L');
+}
+
